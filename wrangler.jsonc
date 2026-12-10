@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "angus-api",
+  "main": "services/api/src/index.ts",
+  "compatibility_date": "2026-12-10",
+  "observability": {
+    "enabled": true
+  }
+}
