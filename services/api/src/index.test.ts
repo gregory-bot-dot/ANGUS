@@ -1,13 +1,12 @@
+
+import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import api from "./index.js";
 
 describe("ANGUS API", () => {
   it("répond correctement au contrôle de santé", async () => {
-    const request = new Request(
+    const response = await exports.default.fetch(
       "https://angus.local/api/v1/health"
     );
-
-    const response = await api.fetch(request);
     const data = await response.json();
 
     expect(response.status).toBe(200);
@@ -17,11 +16,9 @@ describe("ANGUS API", () => {
   });
 
   it("refuse une route inconnue", async () => {
-    const request = new Request(
+    const response = await exports.default.fetch(
       "https://angus.local/api/v1/unknown"
     );
-
-    const response = await api.fetch(request);
     const data = await response.json();
 
     expect(response.status).toBe(404);
@@ -29,12 +26,10 @@ describe("ANGUS API", () => {
   });
 
   it("refuse une mauvaise méthode HTTP", async () => {
-    const request = new Request(
+    const response = await exports.default.fetch(
       "https://angus.local/api/v1/health",
       { method: "POST" }
     );
-
-    const response = await api.fetch(request);
 
     expect(response.status).toBe(404);
   });
