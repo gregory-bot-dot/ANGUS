@@ -1,0 +1,19 @@
+# Dépendances
+node_modules/
+
+# Cloudflare Wrangler
+.wrangler/
+.dev.vars
+
+# Fichiers générés
+dist/
+coverage/
+
+# Environnement local
+.env
+.env.*
+!.env.example
+
+# Système
+.DS_Store
+Thumbs.db
