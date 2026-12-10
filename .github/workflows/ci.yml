@@ -1,3 +1,4 @@
+
 name: ANGUS CI
 
 on:
@@ -33,3 +34,6 @@ jobs:
 
       - name: Exécuter les tests
         run: npm test
+
+      - name: Vérifier la compilation Cloudflare
+        run: npx wrangler deploy --dry-run
