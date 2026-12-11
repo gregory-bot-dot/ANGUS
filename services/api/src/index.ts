@@ -1,12 +1,22 @@
 
-import type { CoreRequest, RequestInput } from "../../../packages/contracts/src/index.js";
+import type {
+  CoreRequest,
+  RequestInput,
+} from "../../../packages/contracts/src/index.js";
 import { processRequest } from "../../../packages/core/src/index.js";
 import { authenticateRequest } from "./auth.js";
+import {
+  buildAuthenticatedContext,
+} from "./context.js";
+import type {
+  PermissionsDatabase,
+} from "./permissions.js";
 
 const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
+  DB: PermissionsDatabase;
 }
 
 function errorResponse(
@@ -79,12 +89,32 @@ export default {
         );
       }
 
+      let context;
+
+      try {
+        context = await buildAuthenticatedContext(
+          identity,
+          env.DB
+        );
+      } catch {
+        return errorResponse(
+          "PERMISSIONS_UNAVAILABLE",
+          "Impossible de vérifier les permissions.",
+          503
+        );
+      }
+
+      if (!context.permissions.includes("read")) {
+        return errorResponse(
+          "FORBIDDEN",
+          "Permission de lecture non accordée.",
+          403
+        );
+      }
+
       const coreRequest: CoreRequest = {
         requestId: crypto.randomUUID(),
-        context: {
-          identity,
-          permissions: [],
-        },
+        context,
         message: input.message.trim(),
         ...(input.conversationId
           ? { conversationId: input.conversationId }
