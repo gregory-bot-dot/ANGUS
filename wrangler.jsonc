@@ -1,9 +1,11 @@
-
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "angus-api",
   "main": "services/api/src/index.ts",
   "compatibility_date": "2026-12-10",
+  "vars": {
+    "ANGUS_FIREBASE_PROJECT_ID": "angus-55e6d"
+  },
   "observability": {
     "enabled": true
   },
