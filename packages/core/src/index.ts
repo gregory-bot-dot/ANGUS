@@ -12,8 +12,10 @@ export function processRequest(
   if (
     !request ||
     !request.requestId ||
-    !request.userId ||
-    !request.message?.trim()
+    !request.context?.identity?.userId ||
+    !request.context.identity.issuer ||
+    !request.message?.trim() ||
+    !Array.isArray(request.context.permissions)
   ) {
     return {
       requestId,
@@ -33,6 +35,7 @@ export function processRequest(
     metadata: {
       stage: "core-foundation",
       processed: true,
+      userId: request.context.identity.userId,
     },
   };
 }
