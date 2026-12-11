@@ -28,3 +28,13 @@ WHERE NOT EXISTS (
     AND permission = 'read'
     AND revoked_at IS NULL
 );
+SELECT user_id, permission, granted_at, granted_by
+FROM user_permissions
+WHERE user_id = 'REMPLACER_PAR_UID_FIREBASE'
+  AND revoked_at IS NULL;
+UPDATE user_permissions
+SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE user_id = 'REMPLACER_PAR_UID_FIREBASE'
+  AND permission = 'read'
+  AND revoked_at IS NULL;
+
