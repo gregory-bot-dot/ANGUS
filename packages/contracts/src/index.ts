@@ -21,10 +21,9 @@ export interface RequestInput {
 
 export interface CoreRequest {
   requestId: string;
-  userId: string;
+  context: AuthenticatedContext;
   message: string;
   conversationId?: string;
-  permissions: PermissionLevel[];
   createdAt: string;
 }
 
