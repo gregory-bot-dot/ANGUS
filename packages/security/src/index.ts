@@ -1,5 +1,4 @@
 
-import type { PermissionLevel } from "../../contracts/src/index.js";
 import type {
   AuthenticatedContext,
   PermissionLevel,
