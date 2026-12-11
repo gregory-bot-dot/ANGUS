@@ -1,6 +1,5 @@
-
-import type { AuthenticatedIdentity } from "../../packages/contracts/src/index.js";
-import { verifyFirebaseIdToken } from "../../packages/security/src/index.js";
+import type { AuthenticatedIdentity } from "../../../packages/contracts/src/index.js";
+import { verifyFirebaseIdToken } from "../../../packages/security/src/index.js";
 
 export interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
