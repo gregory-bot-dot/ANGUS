@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Mettre à jour npm
+        run: npm install --global npm@11.6.0
+
       - name: Installer les dépendances
         run: npm install
 
