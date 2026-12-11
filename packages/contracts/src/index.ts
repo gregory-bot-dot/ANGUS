@@ -52,3 +52,10 @@ export interface AuthenticatedIdentity {
   authenticatedAt: string;
 }
 
+/**
+ * Contexte de sécurité construit exclusivement par l'API.
+ */
+export interface AuthenticatedContext {
+  identity: AuthenticatedIdentity;
+  permissions: PermissionLevel[];
+}
