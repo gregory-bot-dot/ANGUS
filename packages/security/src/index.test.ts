@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   hasPermission,
   canPerformAction,
+  isPermissionLevel,
+  isPermissionList,
 } from "./index.js";
 
 describe("ANGUS Security", () => {
