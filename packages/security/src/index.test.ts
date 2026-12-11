@@ -32,5 +32,27 @@ describe("ANGUS Security", () => {
     expect(
       canPerformAction(["sensitive"], "sensitive", true)
     ).toBe(true);
+    it("reconnaît une permission valide", () => {
+    expect(isPermissionLevel("read")).toBe(true);
+  });
+
+  it("refuse une permission inconnue", () => {
+    expect(isPermissionLevel("admin")).toBe(false);
+  });
+
+  it("refuse une valeur qui n'est pas une chaîne", () => {
+    expect(isPermissionLevel(null)).toBe(false);
+  });
+
+  it("reconnaît une liste de permissions valides", () => {
+    expect(isPermissionList(["read", "modify"])).toBe(true);
+  });
+
+  it("refuse une liste contenant une permission inconnue", () => {
+    expect(isPermissionList(["read", "admin"])).toBe(false);
+  });
+
+  it("refuse une valeur qui n'est pas une liste", () => {
+    expect(isPermissionList("read")).toBe(false);
   });
 });
