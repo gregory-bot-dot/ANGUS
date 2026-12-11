@@ -40,3 +40,15 @@ export interface AngusError {
   message: string;
   requestId?: string;
 }
+
+
+/**
+ * Identité vérifiée par l'API après authentification.
+ * Ne peut pas être construite à partir des données du navigateur.
+ */
+export interface AuthenticatedIdentity {
+  userId: string;
+  issuer: string;
+  authenticatedAt: string;
+}
+
