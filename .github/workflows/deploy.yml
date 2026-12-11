@@ -1,0 +1,42 @@
+name: ANGUS — Déploiement Cloudflare
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Déployer ANGUS API
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v6
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Mettre à jour npm
+        run: npm install --global npm@11.6.0
+
+      - name: Installer les dépendances
+        run: npm install
+
+      - name: Vérifier TypeScript
+        run: npm run typecheck
+
+      - name: Exécuter les tests
+        run: npm test
+
+      - name: Déployer sur Cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
