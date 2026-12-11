@@ -25,6 +25,19 @@ describe("ANGUS CORE", () => {
     expect(result.requestId).toBe("test-001");
     expect(result.metadata?.processed).toBe(true);
     expect(result.metadata?.userId).toBe("user-001");
+  it("refuse un contexte contenant une permission inconnue", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        permissions: ["admin"] as any,
+      },
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.metadata?.code).toBe("INVALID_REQUEST");
+  });
+});
   });
 
   it("refuse un message vide", () => {
