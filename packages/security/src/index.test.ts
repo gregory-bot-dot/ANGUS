@@ -5,6 +5,7 @@ import {
   canPerformAction,
   isPermissionLevel,
   isPermissionList,
+  isAuthenticatedContext,
 } from "./index.js";
 
 describe("ANGUS Security", () => {
@@ -56,5 +57,59 @@ describe("ANGUS Security", () => {
 
   it("refuse une valeur qui n'est pas une liste", () => {
     expect(isPermissionList("read")).toBe(false);
+  });
+});
+
+describe("Authenticated context", () => {
+  const validContext = {
+    identity: {
+      userId: "user-001",
+      issuer: "https://securetoken.google.com/angus",
+      authenticatedAt: "2026-12-10T00:00:00.000Z",
+    },
+    permissions: ["read", "modify"],
+  };
+
+  it("accepte un contexte authentifié valide", () => {
+    expect(isAuthenticatedContext(validContext)).toBe(true);
+  });
+
+  it("refuse un contexte absent", () => {
+    expect(isAuthenticatedContext(null)).toBe(false);
+  });
+
+  it("refuse une identité sans utilisateur", () => {
+    expect(
+      isAuthenticatedContext({
+        ...validContext,
+        identity: { ...validContext.identity, userId: "" },
+      })
+    ).toBe(false);
+  });
+
+  it("refuse une identité sans émetteur", () => {
+    expect(
+      isAuthenticatedContext({
+        ...validContext,
+        identity: { ...validContext.identity, issuer: "" },
+      })
+    ).toBe(false);
+  });
+
+  it("refuse une permission inconnue", () => {
+    expect(
+      isAuthenticatedContext({
+        ...validContext,
+        permissions: ["read", "admin"],
+      })
+    ).toBe(false);
+  });
+
+  it("refuse une liste de permissions absente", () => {
+    expect(
+      isAuthenticatedContext({
+        identity: validContext.identity,
+      })
+    ).toBe(false);
   });
 });
