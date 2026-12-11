@@ -32,7 +32,9 @@ describe("ANGUS Security", () => {
     expect(
       canPerformAction(["sensitive"], "sensitive", true)
     ).toBe(true);
-    it("reconnaît une permission valide", () => {
+  });
+
+  it("reconnaît une permission valide", () => {
     expect(isPermissionLevel("read")).toBe(true);
   });
 
