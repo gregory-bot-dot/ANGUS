@@ -1,22 +1,30 @@
+
 import { describe, expect, it } from "vitest";
 import { processRequest } from "./index.js";
 import type { CoreRequest } from "../../contracts/src/index.js";
 
 const validRequest: CoreRequest = {
   requestId: "test-001",
-  userId: "user-001",
+  context: {
+    identity: {
+      userId: "user-001",
+      issuer: "https://securetoken.google.com/angus",
+      authenticatedAt: "2026-12-10T00:00:00.000Z",
+    },
+    permissions: ["read"],
+  },
   message: "Bonjour ANGUS",
-  permissions: ["read"],
   createdAt: "2026-12-10T00:00:00.000Z",
 };
 
 describe("ANGUS CORE", () => {
-  it("accepte une demande valide", () => {
+  it("accepte une demande avec un contexte authentifié valide", () => {
     const result = processRequest(validRequest);
 
     expect(result.status).toBe("success");
     expect(result.requestId).toBe("test-001");
     expect(result.metadata?.processed).toBe(true);
+    expect(result.metadata?.userId).toBe("user-001");
   });
 
   it("refuse un message vide", () => {
@@ -29,10 +37,32 @@ describe("ANGUS CORE", () => {
     expect(result.metadata?.code).toBe("INVALID_REQUEST");
   });
 
-  it("refuse un utilisateur absent", () => {
+  it("refuse une identité absente", () => {
     const result = processRequest({
       ...validRequest,
-      userId: "",
+      context: {
+        ...validRequest.context,
+        identity: {
+          ...validRequest.context.identity,
+          userId: "",
+        },
+      },
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.metadata?.code).toBe("INVALID_REQUEST");
+  });
+
+  it("refuse un émetteur absent", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        identity: {
+          ...validRequest.context.identity,
+          issuer: "",
+        },
+      },
     });
 
     expect(result.status).toBe("error");
