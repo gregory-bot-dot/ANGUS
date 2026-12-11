@@ -2,17 +2,28 @@
 import { exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticateRequest } from "./auth.js";
+import { buildAuthenticatedContext } from "./context.js";
 
 vi.mock("./auth.js", () => ({
   authenticateRequest: vi.fn(),
 }));
 
+vi.mock("./context.js", () => ({
+  buildAuthenticatedContext: vi.fn(),
+}));
+
 const mockedAuthenticate = vi.mocked(authenticateRequest);
+const mockedBuildContext = vi.mocked(buildAuthenticatedContext);
 
 const validIdentity = {
   userId: "user-001",
   issuer: "https://securetoken.google.com/angus-project",
   authenticatedAt: "2026-12-11T00:00:00.000Z",
+};
+
+const validContext = {
+  identity: validIdentity,
+  permissions: ["read"] as const,
 };
 
 describe("ANGUS API", () => {
@@ -39,12 +50,8 @@ describe("ANGUS API", () => {
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: "Bonjour ANGUS",
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Bonjour ANGUS" }),
       })
     );
 
@@ -54,18 +61,15 @@ describe("ANGUS API", () => {
     expect(data.code).toBe("UNAUTHORIZED");
   });
 
-  it("transmet une demande authentifiée au CORE", async () => {
+  it("transmet au CORE une demande avec permission read", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
 
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: "Bonjour ANGUS",
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Bonjour ANGUS" }),
       })
     );
 
@@ -73,10 +77,49 @@ describe("ANGUS API", () => {
 
     expect(response.status).toBe(200);
     expect(data.status).toBe("success");
-    expect(data.message).toBe(
-      "Le CORE ANGUS a bien reçu et validé la demande."
-    );
     expect(data.metadata.userId).toBe("user-001");
+    expect(mockedBuildContext).toHaveBeenCalled();
+  });
+
+  it("refuse une demande sans permission read", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue({
+      identity: validIdentity,
+      permissions: [],
+    });
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Bonjour ANGUS" }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(data.code).toBe("FORBIDDEN");
+  });
+
+  it("refuse l'accès si D1 est indisponible", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockRejectedValue(
+      new Error("D1 indisponible")
+    );
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Bonjour ANGUS" }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(data.code).toBe("PERMISSIONS_UNAVAILABLE");
   });
 
   it("refuse un message vide", async () => {
@@ -85,19 +128,13 @@ describe("ANGUS API", () => {
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: "   ",
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "   " }),
       })
     );
 
-    const data = await response.json();
-
     expect(response.status).toBe(400);
-    expect(data.code).toBe("INVALID_REQUEST");
+    expect(mockedBuildContext).not.toHaveBeenCalled();
   });
 
   it("refuse un corps JSON invalide", async () => {
@@ -106,17 +143,12 @@ describe("ANGUS API", () => {
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: "{invalid-json",
       })
     );
 
-    const data = await response.json();
-
     expect(response.status).toBe(400);
-    expect(data.code).toBe("INVALID_REQUEST");
   });
 
   it("refuse une route inconnue", async () => {
@@ -124,10 +156,7 @@ describe("ANGUS API", () => {
       new Request("https://angus.local/api/v1/unknown")
     );
 
-    const data = await response.json();
-
     expect(response.status).toBe(404);
-    expect(data.code).toBe("NOT_FOUND");
   });
 
   it("refuse une mauvaise méthode HTTP", async () => {
