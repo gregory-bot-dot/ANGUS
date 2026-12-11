@@ -12,5 +12,9 @@
   "include": [
     "packages/**/*.ts",
     "services/**/*.ts"
+    ],
+  "exclude": [
+    "**/*.test.ts"
   ]
+}
 }
