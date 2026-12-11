@@ -104,3 +104,4 @@ export function isAuthenticatedContext(
     isPermissionList(context.permissions)
   );
 }
+export { verifyFirebaseIdToken } from "./firebase-token.js";
