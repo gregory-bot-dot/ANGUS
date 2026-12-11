@@ -1,8 +1,9 @@
-
 import type {
   CoreRequest,
   CoreResponse,
 } from "../../contracts/src/index.js";
+
+import { isAuthenticatedContext } from "../../security/src/index.js";
 
 export function processRequest(
   request: CoreRequest
@@ -12,10 +13,8 @@ export function processRequest(
   if (
     !request ||
     !request.requestId ||
-    !request.context?.identity?.userId ||
-    !request.context.identity.issuer ||
-    !request.message?.trim() ||
-    !Array.isArray(request.context.permissions)
+    !isAuthenticatedContext(request.context) ||
+    !request.message?.trim()
   ) {
     return {
       requestId,
