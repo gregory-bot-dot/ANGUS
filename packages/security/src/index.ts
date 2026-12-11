@@ -1,6 +1,9 @@
 
 import type { PermissionLevel } from "../../contracts/src/index.js";
-
+import type {
+  AuthenticatedContext,
+  PermissionLevel,
+} from "../../contracts/src/index.js";
 const PERMISSION_LEVELS = [
   "read",
   "prepare",
@@ -61,4 +64,44 @@ export function canPerformAction(
   }
 
   return true;
+}
+/**
+ * Vérifie intégralement un contexte authentifié.
+ */
+export function isAuthenticatedContext(
+  value: unknown
+): value is AuthenticatedContext {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("identity" in value) ||
+    !("permissions" in value)
+  ) {
+    return false;
+  }
+
+  const context = value as Record<string, unknown>;
+  const identity = context.identity;
+
+  if (
+    typeof identity !== "object" ||
+    identity === null ||
+    !("userId" in identity) ||
+    !("issuer" in identity) ||
+    !("authenticatedAt" in identity)
+  ) {
+    return false;
+  }
+
+  const authenticatedIdentity = identity as Record<string, unknown>;
+
+  return (
+    typeof authenticatedIdentity.userId === "string" &&
+    authenticatedIdentity.userId.trim().length > 0 &&
+    typeof authenticatedIdentity.issuer === "string" &&
+    authenticatedIdentity.issuer.trim().length > 0 &&
+    typeof authenticatedIdentity.authenticatedAt === "string" &&
+    authenticatedIdentity.authenticatedAt.trim().length > 0 &&
+    isPermissionList(context.permissions)
+  );
 }
