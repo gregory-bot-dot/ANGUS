@@ -5,7 +5,11 @@ import type {
 } from "../../../packages/contracts/src/index.js";
 import { processRequest } from "../../../packages/core/src/index.js";
 import { getSkillsForMessage } from "../../../packages/core/src/skills.js";
-import { createAIProvider } from "./providers/factory.js";
+import {
+  createAIProvider,
+  createFallbackProvider,
+} from "./providers/factory.js";
+import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
 import {
   buildAuthenticatedContext,
@@ -203,21 +207,40 @@ export default {
 
       if (result.status === "success") {
         try {
-          const provider = createAIProvider(env);
+                    const provider = createAIProvider(env);
+          const fallbackProvider = createFallbackProvider(env);
 
-result.message = await provider.generate({
-  message: coreRequest.message,
-  skills: getSkillsForMessage(
-    coreRequest.message,
-    context.permissions
-  ),
-});
+          const providerRequest = {
+            message: coreRequest.message,
+            skills: getSkillsForMessage(
+              coreRequest.message,
+              context.permissions
+            ),
+          };
+
+          let activeProvider = provider;
+
+          try {
+            result.message = await provider.generate(providerRequest);
+          } catch (error) {
+            if (
+              !fallbackProvider ||
+              !isFallbackEligible(error)
+            ) {
+              throw error;
+            }
+
+            activeProvider = fallbackProvider;
+            result.message = await fallbackProvider.generate(
+              providerRequest
+            );
+          }
 
           result.metadata = {
             ...result.metadata,
             stage: "ai-response",
-            provider: provider.id,
-            model: provider.model,
+            provider: activeProvider.id,
+            model: activeProvider.model,
           };
         } catch {
           return withCors(
