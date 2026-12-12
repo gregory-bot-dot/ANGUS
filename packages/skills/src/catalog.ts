@@ -13,6 +13,15 @@ const DEFAULT_SKILLS: SkillManifest[] = [
     tools: [],
     permissions: ["prepare"],
     tags: ["organisation", "planning", "taches"],
+    aliases: [
+      "organiser",
+      "planifier",
+      "programme",
+      "priorites",
+      "etapes",
+      "todo",
+      "liste de taches",
+    ],
   },
   {
     id: "recherche",
@@ -24,6 +33,15 @@ const DEFAULT_SKILLS: SkillManifest[] = [
     tools: [],
     permissions: ["read"],
     tags: ["recherche", "analyse", "information"],
+    aliases: [
+      "chercher",
+      "trouver",
+      "explique",
+      "documentation",
+      "comparaison",
+      "renseignements",
+      "informations",
+    ],
   },
   {
     id: "redaction",
@@ -35,6 +53,16 @@ const DEFAULT_SKILLS: SkillManifest[] = [
     tools: [],
     permissions: ["prepare"],
     tags: ["redaction", "texte", "document"],
+    aliases: [
+      "ecrire",
+      "redige",
+      "courriel",
+      "email",
+      "mail",
+      "message",
+      "lettre",
+      "reformuler",
+    ],
   },
 ];
 
