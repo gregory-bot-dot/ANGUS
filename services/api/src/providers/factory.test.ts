@@ -1,6 +1,5 @@
 
 import { describe, expect, it } from "vitest";
-import { createAIProvider } from "./factory.js";
 import {
   createAIProvider,
   createFallbackProvider,
