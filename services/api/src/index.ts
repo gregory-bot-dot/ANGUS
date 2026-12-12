@@ -29,7 +29,22 @@ function errorResponse(
     { status }
   );
 }
+const ALLOWED_ORIGIN = "https://gregory-bot-dot.github.io";
 
+function withCors(response: Response, origin: string | null): Response {
+  const headers = new Headers(response.headers);
+
+  if (origin === ALLOWED_ORIGIN) {
+    headers.set("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+    headers.set("Vary", "Origin");
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 export default {
   async fetch(
     request: Request,
