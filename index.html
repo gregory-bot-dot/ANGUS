@@ -304,11 +304,15 @@ apiTestButton.addEventListener("click", async () => {
       form.hidden = true;
       googleButton.hidden = true;
       logoutButton.hidden = false;
+      apiTestButton.hidden = false;
+      apiStatus.textContent = "";
     } else {
       status.textContent = "Connectez-vous pour accéder à ANGUS.";
       form.hidden = false;
       googleButton.hidden = false;
       logoutButton.hidden = true;
+      apiTestButton.hidden = true;
+      apiStatus.textContent = "";
     }
   });
 </script>
