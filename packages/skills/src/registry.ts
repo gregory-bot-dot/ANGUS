@@ -70,6 +70,32 @@ export class SkillRegistry {
     );
   }
 
+  selectForMessage(
+    message: string,
+    granted: readonly PermissionLevel[]
+  ): SkillManifest[] {
+    const normalizedMessage = message
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+    if (!normalizedMessage.trim()) {
+      return [];
+    }
+
+    return this.availableForPermissions(granted).filter(
+      (skill) =>
+        skill.tags.some((tag) => {
+          const normalizedTag = tag
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+
+          return normalizedMessage.includes(normalizedTag);
+        })
+    );
+  }
+
   unregister(id: string): boolean {
     return this.skills.delete(id);
   }
