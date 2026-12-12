@@ -11,7 +11,7 @@ interface OpenRouterResponse {
     };
   }>;
 }
-
+import { ProviderError } from "./provider-error.js";
 export class OpenRouterProvider implements AIProvider {
   readonly id = "openrouter";
   readonly model: string;
@@ -84,8 +84,8 @@ export class OpenRouterProvider implements AIProvider {
     );
 
     if (!response.ok) {
-      throw new Error("OpenRouter request failed");
-    }
+  throw new ProviderError("openrouter", response.status);
+}
 
     const data = await response.json() as OpenRouterResponse;
     const content = data.choices?.[0]?.message?.content?.trim();
