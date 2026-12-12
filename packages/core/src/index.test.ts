@@ -61,6 +61,49 @@ describe("ANGUS CORE", () => {
           userId: "",
         },
       },
+
+  it("transmet la compétence Recherche avec la permission read", () => {
+    const result = processRequest(validRequest);
+
+    expect(result.metadata?.skills).toEqual([
+      {
+        id: "recherche",
+        name: "Recherche",
+        description:
+          "Analyse une question et organise les informations utiles.",
+      },
+    ]);
+  });
+
+  it("transmet Organisation et Rédaction avec prepare", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        permissions: ["prepare"],
+      },
+    });
+
+    expect(result.metadata?.skills).toHaveLength(2);
+    expect(
+      (result.metadata?.skills as Array<{ id: string }>).map(
+        (skill) => skill.id
+      )
+    ).toEqual(["organisation", "redaction"]);
+  });
+
+  it("ne transmet aucune compétence sans permission adaptée", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        permissions: ["sensitive"],
+      },
+    });
+
+    expect(result.metadata?.skills).toEqual([]);
+  });
+
     });
 
     expect(result.status).toBe("error");
