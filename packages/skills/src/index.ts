@@ -11,3 +11,7 @@ export type {
 export {
   SkillRegistry,
 } from "./registry.js";
+
+export {
+  createDefaultSkillRegistry,
+} from "./catalog.js";
