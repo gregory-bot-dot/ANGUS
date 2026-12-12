@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateGroqResponse } from "./groq.js";
+import { ProviderError } from "./providers/provider-error.js";
 
 describe("ANGUS — Groq et compétences", () => {
   afterEach(() => {
@@ -91,5 +92,19 @@ describe("ANGUS — Groq et compétences", () => {
 
     expect(prompt).toContain("Recherche uniquement.");
     expect(prompt).not.toContain("Rédaction");
+  });
+  it("remonte une erreur structurée lorsque Groq dépasse son quota", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("Rate limit exceeded", { status: 429 })
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      generateGroqResponse("Bonjour ANGUS", "test-api-key")
+    ).rejects.toMatchObject({
+      provider: "groq",
+      status: 429,
+    });
   });
 });
