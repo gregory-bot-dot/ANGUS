@@ -28,4 +28,16 @@ describe("isFallbackEligible", () => {
       false
     );
   });
+  it("autorise le basculement en cas d'erreur réseau", () => {
+    expect(
+      isFallbackEligible(new TypeError("Failed to fetch"))
+    ).toBe(true);
+  });
+
+  it("autorise le basculement en cas de délai dépassé", () => {
+    const error = new Error("Request timed out");
+    error.name = "TimeoutError";
+
+    expect(isFallbackEligible(error)).toBe(true);
+  });
 });
