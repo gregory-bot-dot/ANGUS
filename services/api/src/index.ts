@@ -201,14 +201,15 @@ export default {
 
       if (result.status === "success") {
         try {
-          result.message = await generateGroqResponse(
-  coreRequest.message,
-  env.GROQ_API_KEY,
-  getSkillsForMessage(
-  coreRequest.message,
-  context.permissions
-)
-);
+          const provider = createAIProvider(env);
+
+result.message = await provider.generate({
+  message: coreRequest.message,
+  skills: getSkillsForMessage(
+    coreRequest.message,
+    context.permissions
+  ),
+});
 
           result.metadata = {
             ...result.metadata,
