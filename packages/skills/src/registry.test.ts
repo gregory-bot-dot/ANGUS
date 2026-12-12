@@ -157,7 +157,46 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
       registry.get("calendar-helper")?.permissions
     ).toEqual(["read"]);
   });
+  it("sélectionne une compétence selon le contenu du message", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
 
+    const selected = registry.selectForMessage(
+      "Aide-moi à faire du planning",
+      ["read"]
+    );
+
+    expect(selected).toHaveLength(1);
+    expect(selected[0].id).toBe("calendar-helper");
+  });
+
+  it("ignore les différences de majuscules et d'accents", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        tags: ["redaction"],
+      })
+    );
+
+    expect(
+      registry.selectForMessage("RÉDACTION", ["read"])
+    ).toHaveLength(1);
+  });
+
+  it("ne sélectionne jamais une compétence sans permission suffisante", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        permissions: ["read", "modify"],
+      })
+    );
+
+    expect(
+      registry.selectForMessage("planning", ["read"])
+    ).toHaveLength(0);
+  });
   it("supprime une compétence", () => {
     const registry = new SkillRegistry();
     registry.register(createSkill());
