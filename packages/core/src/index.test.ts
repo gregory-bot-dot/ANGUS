@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { processRequest } from "./index.js";
 import type { CoreRequest } from "../../contracts/src/index.js";
-import { getAvailableSkills } from "./skills.js";
+import {
+  getAvailableSkills,
+  getSkillsForMessage,
+} from "./skills.js";
 
 const validRequest: CoreRequest = {
   requestId: "test-001",
@@ -145,5 +148,35 @@ describe("ANGUS CORE", () => {
     });
 
     expect(result.metadata?.skills).toEqual([]);
+  });
+  it("sélectionne Organisation pour une demande de planning", () => {
+    const skills = getSkillsForMessage(
+      "Aide-moi à faire du planning",
+      ["prepare"]
+    );
+
+    expect(skills.map((skill) => skill.id)).toEqual([
+      "organisation",
+    ]);
+  });
+
+  it("sélectionne Rédaction pour une demande de rédaction", () => {
+    const skills = getSkillsForMessage(
+      "Prépare une rédaction",
+      ["prepare"]
+    );
+
+    expect(skills.map((skill) => skill.id)).toEqual([
+      "redaction",
+    ]);
+  });
+
+  it("ne sélectionne pas une compétence non autorisée", () => {
+    const skills = getSkillsForMessage(
+      "Aide-moi à faire du planning",
+      ["read"]
+    );
+
+    expect(skills).toEqual([]);
   });
 });
