@@ -101,12 +101,12 @@ export default {
 
       try {
         input = await request.json() as RequestInput;
-      } catch {
-        return errorResponse(
+            } catch {
+        return withCors(errorResponse(
           "INVALID_REQUEST",
           "Corps de requête invalide.",
           400
-        );
+        ), origin);
       }
 
       if (
