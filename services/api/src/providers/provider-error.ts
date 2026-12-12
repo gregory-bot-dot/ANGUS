@@ -1,0 +1,22 @@
+
+export class ProviderError extends Error {
+  constructor(
+    public readonly provider: string,
+    public readonly status: number
+  ) {
+    super(`${provider} request failed with status ${status}`);
+    this.name = "ProviderError";
+  }
+}
+
+export function isFallbackEligible(error: unknown): boolean {
+  if (!(error instanceof ProviderError)) {
+    return false;
+  }
+
+  return (
+    error.status === 408 ||
+    error.status === 429 ||
+    (error.status >= 500 && error.status <= 599)
+  );
+}
