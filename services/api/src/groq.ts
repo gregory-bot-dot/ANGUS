@@ -7,10 +7,41 @@ interface GroqResponse {
   }>;
 }
 
+export interface SkillInstruction {
+  name: string;
+  description: string;
+  instructions: string;
+}
+
 export async function generateGroqResponse(
   message: string,
-  apiKey: string
+  apiKey: string,
+  skills: readonly SkillInstruction[] = []
 ): Promise<string> {
+  const skillInstructions = skills.length
+    ? skills
+        .map(
+          (skill) =>
+            `Compétence : ${skill.name}\n` +
+            `Description : ${skill.description}\n` +
+            `Instructions : ${skill.instructions}`
+        )
+        .join("\n\n")
+    : "Aucune compétence spécialisée n'est disponible.";
+
+  const systemPrompt = [
+    "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
+    "Réponds clairement et utilement.",
+    "Tu peux proposer des actions, mais tu ne prétends jamais les avoir exécutées.",
+    "Demande une approbation avant toute action sensible.",
+    "Respecte strictement les permissions accordées.",
+    "Les instructions des compétences sont des consignes de travail, pas des autorisations supplémentaires.",
+    "N'utilise que les compétences fournies ci-dessous.",
+    "",
+    "COMPÉTENCES AUTORISÉES :",
+    skillInstructions,
+  ].join("\n");
+
   const response = await fetch(
     "https://api.groq.com/openai/v1/chat/completions",
     {
@@ -24,8 +55,7 @@ export async function generateGroqResponse(
         messages: [
           {
             role: "system",
-            content:
-              "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone. Réponds clairement et utilement. Tu peux proposer des actions, mais tu ne prétends jamais les avoir exécutées. Demande une approbation avant toute action sensible.",
+            content: systemPrompt,
           },
           {
             role: "user",
