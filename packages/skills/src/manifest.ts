@@ -10,6 +10,7 @@ export interface SkillManifest {
   tools: string[];
   permissions: PermissionLevel[];
   tags: string[];
+  aliases?: string[];
 }
 
 export interface SkillValidationResult {
@@ -105,6 +106,18 @@ export function validateSkillManifest(
     )
   ) {
     errors.push("Liste des catégories invalide.");
+  }
+
+  if (
+    manifest.aliases !== undefined &&
+    (!Array.isArray(manifest.aliases) ||
+      !manifest.aliases.every(
+        (alias) =>
+          typeof alias === "string" &&
+          alias.trim().length > 0
+      ))
+  ) {
+    errors.push("Liste des synonymes invalide.");
   }
 
   return {
