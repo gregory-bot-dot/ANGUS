@@ -73,27 +73,42 @@ export class SkillRegistry {
     );
   }
 
-  selectForMessage(
+    selectForMessage(
     message: string,
     granted: readonly PermissionLevel[]
   ): SkillManifest[] {
-    const normalize = (value: string): string =>
+    const normalize = (value: string): string[] =>
       value
         .toLowerCase()
         .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
+        .replace(/[\u0300-\u036f]/g, "")
+        .match(/[\p{L}\p{N}]+/gu) ?? [];
 
-    const normalizedMessage = normalize(message);
+    const messageTokens = normalize(message);
 
-    if (!normalizedMessage.trim()) {
+    if (messageTokens.length === 0) {
       return [];
     }
+
+    const containsPhrase = (keyword: string): boolean => {
+      const keywordTokens = normalize(keyword);
+
+      if (keywordTokens.length === 0) {
+        return false;
+      }
+
+      return messageTokens.some((_, index) =>
+        keywordTokens.every(
+          (token, offset) =>
+            messageTokens[index + offset] === token
+        )
+      );
+    };
 
     return this.availableForPermissions(granted).filter(
       (skill) =>
         [...skill.tags, ...(skill.aliases ?? [])].some(
-          (keyword) =>
-            normalizedMessage.includes(normalize(keyword))
+          containsPhrase
         )
     );
   }
