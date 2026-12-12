@@ -178,18 +178,18 @@ export async function archiveMemory(
   }
 
   const result = await database
-    .prepare(
-      `UPDATE memory_entries
-      SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?
-      AND user_id = ?
-      AND archived_at IS NULL`
-    )
-    .bind(memoryId, userId)
-    .run();
+  .prepare(
+    `UPDATE memory_entries
+    SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = ?
+    AND user_id = ?
+    AND archived_at IS NULL`
+  )
+  .bind(memoryId, userId)
+  .run();
 
-  return {
-    status: "archived",
-  };
+return {
+  status: result.meta?.changes ? "archived" : "not_found",
+};
 }
