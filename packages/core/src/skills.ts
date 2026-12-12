@@ -12,3 +12,12 @@ export function getAvailableSkills(
 ): SkillManifest[] {
   return skillRegistry.availableForPermissions(permissions);
 }
+export function getSkillsForMessage(
+  message: string,
+  permissions: readonly PermissionLevel[]
+): SkillManifest[] {
+  return skillRegistry.selectForMessage(
+    message,
+    permissions
+  );
+}
