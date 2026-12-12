@@ -334,6 +334,123 @@ apiTestButton.addEventListener("click", async () => {
   }
 });
 
+const memoryPanel = document.getElementById("memory-panel");
+const memoryStatus = document.getElementById("memory-status");
+const memoryList = document.getElementById("memory-list");
+const memoryForm = document.getElementById("memory-form");
+
+const MEMORY_API =
+  "https://angus-api.pasquet-gregory.workers.dev/api/v1/memory";
+
+async function memoryRequest(path = "", options = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Connexion requise.");
+
+  const token = await user.getIdToken();
+
+  const response = await fetch(MEMORY_API + path, {
+    ...options,
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...options.headers
+    }
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Erreur MEMORY.");
+  }
+
+  return result;
+}
+
+async function loadMemories() {
+  memoryStatus.textContent = "Chargement des souvenirs…";
+  memoryList.replaceChildren();
+
+  try {
+    const result = await memoryRequest();
+    const memories = result.memories || [];
+
+    memoryStatus.textContent = memories.length
+      ? `${memories.length} souvenir(s) enregistré(s)`
+      : "Aucun souvenir enregistré pour le moment.";
+
+    memories.forEach(memory => {
+      const card = document.createElement("article");
+      card.className = "module";
+
+      const title = document.createElement("h4");
+      title.textContent = memory.title;
+
+      const category = document.createElement("p");
+      category.textContent = memory.category;
+
+      const content = document.createElement("p");
+      content.textContent = memory.content;
+
+      const archive = document.createElement("button");
+      archive.type = "button";
+      archive.textContent = "Archiver";
+
+      archive.addEventListener("click", async () => {
+        if (!confirm("Archiver ce souvenir ?")) return;
+
+        try {
+          await memoryRequest(
+            "/" + encodeURIComponent(memory.id),
+            { method: "DELETE" }
+          );
+          await loadMemories();
+        } catch (error) {
+          memoryStatus.textContent = error.message;
+        }
+      });
+
+      card.append(title, category, content, archive);
+      memoryList.append(card);
+    });
+  } catch (error) {
+    memoryStatus.textContent = error.message;
+  }
+}
+
+memoryForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!document.getElementById("memory-approved").checked) {
+    return;
+  }
+
+  const submitButton = memoryForm.querySelector(
+    'button[type="submit"]'
+  );
+  submitButton.disabled = true;
+  memoryStatus.textContent = "Enregistrement en cours…";
+
+  try {
+    await memoryRequest("", {
+      method: "POST",
+      body: JSON.stringify({
+        category: document.getElementById("memory-category").value,
+        title: document.getElementById("memory-title").value,
+        content: document.getElementById("memory-content").value,
+        approved: true
+      })
+    });
+
+    memoryForm.reset();
+    memoryStatus.textContent = "Souvenir enregistré.";
+    await loadMemories();
+  } catch (error) {
+    memoryStatus.textContent = error.message;
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
   onAuthStateChanged(auth, (user) => {
     if (user) {
       status.textContent = "Connecté : " + user.email;
