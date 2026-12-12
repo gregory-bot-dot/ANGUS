@@ -61,6 +61,47 @@ describe("ANGUS CORE", () => {
           userId: "",
         },
       },
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.metadata?.code).toBe("INVALID_REQUEST");
+  });
+
+  it("refuse un émetteur absent", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        identity: {
+          ...validRequest.context.identity,
+          issuer: "",
+        },
+      },
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.metadata?.code).toBe("INVALID_REQUEST");
+  });
+
+  it("ne propose que les compétences autorisées en lecture", () => {
+    const skills = getAvailableSkills(["read"]);
+
+    expect(skills.map((skill) => skill.id)).toEqual(["recherche"]);
+  });
+
+  it("propose les compétences de préparation avec la permission exacte", () => {
+    const skills = getAvailableSkills(["prepare"]);
+
+    expect(skills.map((skill) => skill.id)).toEqual([
+      "organisation",
+      "redaction",
+    ]);
+  });
+
+  it("ne propose aucune compétence sans permission correspondante", () => {
+    expect(getAvailableSkills([])).toEqual([]);
+    expect(getAvailableSkills(["sensitive"])).toEqual([]);
+  });
 
   it("transmet la compétence Recherche avec la permission read", () => {
     const result = processRequest(validRequest);
@@ -102,46 +143,5 @@ describe("ANGUS CORE", () => {
     });
 
     expect(result.metadata?.skills).toEqual([]);
-  });
-
-    });
-
-    expect(result.status).toBe("error");
-    expect(result.metadata?.code).toBe("INVALID_REQUEST");
-  });
-
-  it("refuse un émetteur absent", () => {
-    const result = processRequest({
-      ...validRequest,
-      context: {
-        ...validRequest.context,
-        identity: {
-          ...validRequest.context.identity,
-          issuer: "",
-        },
-      },
-    });
-
-    expect(result.status).toBe("error");
-    expect(result.metadata?.code).toBe("INVALID_REQUEST");
-  });
-  it("ne propose que les compétences autorisées en lecture", () => {
-    const skills = getAvailableSkills(["read"]);
-
-    expect(skills.map((skill) => skill.id)).toEqual(["recherche"]);
-  });
-
-  it("propose les compétences de préparation avec la permission exacte", () => {
-    const skills = getAvailableSkills(["prepare"]);
-
-    expect(skills.map((skill) => skill.id)).toEqual([
-      "organisation",
-      "redaction",
-    ]);
-  });
-
-  it("ne propose aucune compétence sans permission correspondante", () => {
-    expect(getAvailableSkills([])).toEqual([]);
-    expect(getAvailableSkills(["sensitive"])).toEqual([]);
   });
 });
