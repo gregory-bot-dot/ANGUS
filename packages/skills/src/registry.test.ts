@@ -54,6 +54,20 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
 
     expect(registry.size).toBe(0);
   });
+  
+  it("refuse une compétence sans aucune permission", () => {
+    const registry = new SkillRegistry();
+
+    expect(() =>
+      registry.register(
+        createSkill({
+          permissions: [],
+        })
+      )
+    ).toThrow("Permissions invalides.");
+
+    expect(registry.size).toBe(0);
+  });
 
   it("liste les compétences enregistrées", () => {
     const registry = new SkillRegistry();
