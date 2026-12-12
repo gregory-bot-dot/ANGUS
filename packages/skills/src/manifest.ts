@@ -20,6 +20,8 @@ export interface SkillValidationResult {
 
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+const TOOL_ID_PATTERN =
+  /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 
 const ALLOWED_PERMISSIONS: PermissionLevel[] = [
   "read",
@@ -81,13 +83,15 @@ export function validateSkillManifest(
     !Array.isArray(manifest.tools) ||
     !manifest.tools.every(
       (tool) =>
-        typeof tool === "string" && tool.trim().length > 0
-    )
+        typeof tool === "string" &&
+        TOOL_ID_PATTERN.test(tool)
+    ) ||
+    new Set(manifest.tools).size !== manifest.tools.length
   ) {
     errors.push("Liste des outils invalide.");
   }
 
-    if (
+  if (
     !Array.isArray(manifest.permissions) ||
     manifest.permissions.length === 0 ||
     !manifest.permissions.every(
