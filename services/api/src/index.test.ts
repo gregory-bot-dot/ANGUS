@@ -17,6 +17,7 @@ vi.mock("./providers/factory.js", () => ({
     model: "test-model",
     generate: vi.fn().mockResolvedValue("Réponse de test"),
   })),
+  createFallbackProvider: vi.fn(() => null),
 }));
 
 const mockedAuthenticate = vi.mocked(authenticateRequest);
