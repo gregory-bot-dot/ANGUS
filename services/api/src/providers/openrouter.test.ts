@@ -112,6 +112,30 @@ describe("OpenRouterProvider", () => {
     });
   });
 
+  it("signale le dépassement du quota OpenRouter", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("Rate limit exceeded", { status: 429 })
+      )
+    );
+
+    const provider = new OpenRouterProvider(
+      "test-api-key",
+      "test-model"
+    );
+
+    await expect(
+      provider.generate({
+        message: "Test",
+        skills: [],
+      })
+    ).rejects.toMatchObject({
+      provider: "openrouter",
+      status: 429,
+    });
+  });
+
   it("refuse une réponse vide", async () => {
     vi.stubGlobal(
       "fetch",
