@@ -183,7 +183,7 @@ if (result.status === "success" && env.GROQ_API_KEY) {
 }
 
 return withCors(Response.json(result), origin);
-
+}
         return withCors(errorResponse(
       "NOT_FOUND",
       "Route introuvable.",
