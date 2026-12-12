@@ -6,7 +6,7 @@ interface GroqResponse {
     };
   }>;
 }
-
+import { ProviderError } from "./providers/provider-error.js";
 export interface SkillInstruction {
   name: string;
   description: string;
@@ -70,8 +70,8 @@ export async function generateGroqResponse(
   );
 
   if (!response.ok) {
-    throw new Error("Groq request failed");
-  }
+  throw new ProviderError("groq", response.status);
+}
 
   const data = await response.json() as GroqResponse;
   const content = data.choices?.[0]?.message?.content?.trim();
