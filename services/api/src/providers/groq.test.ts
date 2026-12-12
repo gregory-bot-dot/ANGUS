@@ -1,0 +1,55 @@
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { generateGroqResponse } from "../groq.js";
+import { GroqProvider } from "./groq.js";
+
+vi.mock("../groq.js", () => ({
+  generateGroqResponse: vi.fn(),
+}));
+
+describe("GroqProvider", () => {
+  beforeEach(() => {
+    vi.mocked(generateGroqResponse).mockReset();
+  });
+
+  it("expose son identifiant et son modèle", () => {
+    const provider = new GroqProvider("test-api-key");
+
+    expect(provider.id).toBe("groq");
+    expect(provider.model).toBe("openai/gpt-oss-120b");
+  });
+
+  it("refuse une clé API vide", () => {
+    expect(() => new GroqProvider("")).toThrow(
+      "Groq API key is required"
+    );
+  });
+
+  it("transmet la demande et les compétences au moteur Groq", async () => {
+    vi.mocked(generateGroqResponse).mockResolvedValue(
+      "Réponse de test"
+    );
+
+    const provider = new GroqProvider("test-api-key");
+
+    const request = {
+      message: "Organise cette journée",
+      skills: [
+        {
+          name: "Organisation",
+          description: "Organise les tâches.",
+          instructions: "Classe les priorités.",
+        },
+      ],
+    };
+
+    const result = await provider.generate(request);
+
+    expect(result).toBe("Réponse de test");
+    expect(generateGroqResponse).toHaveBeenCalledWith(
+      request.message,
+      "test-api-key",
+      request.skills
+    );
+  });
+});
