@@ -4,6 +4,7 @@ import type {
   RequestInput,
 } from "../../../packages/contracts/src/index.js";
 import { processRequest } from "../../../packages/core/src/index.js";
+import { generateGroqResponse } from "./groq.js";
 import { authenticateRequest } from "./auth.js";
 import {
   buildAuthenticatedContext,
@@ -17,6 +18,7 @@ const API_PREFIX = "/api/v1";
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase;
+  GROQ_API_KEY?: string;
 }
 
 function errorResponse(
@@ -157,10 +159,30 @@ export default {
         createdAt: new Date().toISOString(),
       };
 
-      const result = processRequest(coreRequest);
+     const result = processRequest(coreRequest);
 
-            return withCors(Response.json(result), origin);
-    }
+if (result.status === "success" && env.GROQ_API_KEY) {
+  try {
+    result.message = await generateGroqResponse(
+      coreRequest.message,
+      env.GROQ_API_KEY
+    );
+    result.metadata = {
+      ...result.metadata,
+      stage: "ai-response",
+      provider: "groq",
+      model: "openai/gpt-oss-120b",
+    };
+  } catch {
+    return withCors(errorResponse(
+      "AI_PROVIDER_UNAVAILABLE",
+      "Le moteur IA est momentanément indisponible. Réessaie dans un instant.",
+      502
+    ), origin);
+  }
+}
+
+return withCors(Response.json(result), origin);
 
         return withCors(errorResponse(
       "NOT_FOUND",
