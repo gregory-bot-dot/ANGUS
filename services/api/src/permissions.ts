@@ -14,6 +14,7 @@ interface D1QueryResult<T> {
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   all<T>(): Promise<D1QueryResult<T>>;
+  run(): Promise<{ meta?: { changes?: number } }>;
 }
 
 export interface PermissionsDatabase {
