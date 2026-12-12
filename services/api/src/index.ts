@@ -117,12 +117,11 @@ export default {
           typeof input.conversationId !== "string"
         )
       ) {
-        return errorResponse(
+                return withCors(errorResponse(
           "INVALID_REQUEST",
           "Message ou conversation invalide.",
           400
-        );
-      }
+        ), origin);
 
       let context;
 
