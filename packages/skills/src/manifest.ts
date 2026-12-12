@@ -87,8 +87,9 @@ export function validateSkillManifest(
     errors.push("Liste des outils invalide.");
   }
 
-  if (
+    if (
     !Array.isArray(manifest.permissions) ||
+    manifest.permissions.length === 0 ||
     !manifest.permissions.every(
       (permission) =>
         ALLOWED_PERMISSIONS.includes(
