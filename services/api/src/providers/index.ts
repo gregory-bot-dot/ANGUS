@@ -5,3 +5,4 @@ export type {
 } from "./types.js";
 
 export { GroqProvider } from "./groq.js";
+export { OpenRouterProvider } from "./openrouter.js";
