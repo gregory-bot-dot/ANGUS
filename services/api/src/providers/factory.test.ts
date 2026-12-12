@@ -25,4 +25,14 @@ describe("createAIProvider", () => {
       })
     ).toThrow("No AI provider is configured");
   });
+  it("crée OpenRouter comme fournisseur de secours", () => {
+    const provider = createFallbackProvider({
+      GROQ_API_KEY: "groq-test-key",
+      OPENROUTER_API_KEY: "openrouter-test-key",
+      OPENROUTER_MODEL: "openai/gpt-4o-mini",
+    });
+
+    expect(provider?.id).toBe("openrouter");
+    expect(provider?.model).toBe("openai/gpt-4o-mini");
+  });
 });
