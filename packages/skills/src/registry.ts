@@ -37,7 +37,6 @@ export class SkillRegistry {
 
   get(id: string): SkillManifest | undefined {
     const manifest = this.skills.get(id);
-
     return manifest ? this.clone(manifest) : undefined;
   }
 
@@ -52,6 +51,10 @@ export class SkillRegistry {
   }
 
   findByTags(tags: string[]): SkillManifest[] {
+    if (tags.length === 0) {
+      return [];
+    }
+
     return this.list().filter((manifest) =>
       tags.every((tag) => manifest.tags.includes(tag))
     );
@@ -73,5 +76,9 @@ export class SkillRegistry {
 
   clear(): void {
     this.skills.clear();
+  }
+
+  get size(): number {
+    return this.skills.size;
   }
 }
