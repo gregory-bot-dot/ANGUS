@@ -247,6 +247,66 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
       registry.selectForMessage("planning", ["read"])
     ).toHaveLength(0);
   });
+    it("sélectionne plusieurs compétences pour une demande combinée", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        id: "research-helper",
+        name: "Recherche",
+        tags: ["recherche"],
+        permissions: ["read"],
+      })
+    );
+
+    registry.register(
+      createSkill({
+        id: "writing-helper",
+        name: "Rédaction",
+        tags: ["redaction"],
+        permissions: ["prepare"],
+      })
+    );
+
+    const selected = registry.selectForMessage(
+      "Recherche des informations puis redige un document",
+      ["read", "prepare"]
+    );
+
+    expect(selected.map((skill) => skill.id)).toEqual([
+      "research-helper",
+      "writing-helper",
+    ]);
+  });
+
+  it("exclut une compétence si ses permissions ne sont pas accordées", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        id: "research-helper",
+        tags: ["recherche"],
+        permissions: ["read"],
+      })
+    );
+
+    registry.register(
+      createSkill({
+        id: "writing-helper",
+        tags: ["redaction"],
+        permissions: ["prepare"],
+      })
+    );
+
+    const selected = registry.selectForMessage(
+      "Recherche puis redige un document",
+      ["read"]
+    );
+
+    expect(selected.map((skill) => skill.id)).toEqual([
+      "research-helper",
+    ]);
+  });
   it("supprime une compétence", () => {
     const registry = new SkillRegistry();
     registry.register(createSkill());
