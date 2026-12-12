@@ -132,12 +132,11 @@ export default {
           env.DB
         );
       } catch {
-        return errorResponse(
+                return withCors(errorResponse(
           "PERMISSIONS_UNAVAILABLE",
           "Impossible de vérifier les permissions.",
           503
-        );
-      }
+        ), origin);
 
       if (!context.permissions.includes("read")) {
         return errorResponse(
