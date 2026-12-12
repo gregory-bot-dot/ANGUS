@@ -159,7 +159,7 @@ export default {
 
       const result = processRequest(coreRequest);
 
-      return Response.json(result);
+            return withCors(Response.json(result), origin);
     }
 
     return errorResponse(
