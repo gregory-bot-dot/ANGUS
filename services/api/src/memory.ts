@@ -26,7 +26,7 @@ interface MemoryQueryResult<T> {
 interface MemoryStatement {
   bind(...values: unknown[]): MemoryStatement;
   all<T>(): Promise<MemoryQueryResult<T>>;
-  run(): Promise<unknown>;
+  run(): Promise<{ meta?: { changes?: number } }>;
 }
 
 export interface MemoryDatabase {
