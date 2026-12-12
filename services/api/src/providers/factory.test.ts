@@ -1,7 +1,10 @@
 
 import { describe, expect, it } from "vitest";
 import { createAIProvider } from "./factory.js";
-
+import {
+  createAIProvider,
+  createFallbackProvider,
+} from "./factory.js";
 describe("createAIProvider", () => {
   it("sélectionne Groq lorsque la clé est configurée", () => {
     const provider = createAIProvider({
