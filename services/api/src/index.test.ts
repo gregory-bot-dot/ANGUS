@@ -11,6 +11,13 @@ vi.mock("./auth.js", () => ({
 vi.mock("./context.js", () => ({
   buildAuthenticatedContext: vi.fn(),
 }));
+vi.mock("./providers/factory.js", () => ({
+  createAIProvider: vi.fn(() => ({
+    id: "test-provider",
+    model: "test-model",
+    generate: vi.fn().mockResolvedValue("Réponse de test"),
+  })),
+}));
 
 const mockedAuthenticate = vi.mocked(authenticateRequest);
 const mockedBuildContext = vi.mocked(buildAuthenticatedContext);
