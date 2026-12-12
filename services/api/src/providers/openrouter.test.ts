@@ -89,7 +89,7 @@ describe("OpenRouterProvider", () => {
     );
   });
 
-  it("signale une erreur lorsque OpenRouter répond en échec", async () => {
+    it("signale une erreur lorsque OpenRouter répond en échec", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -103,14 +103,15 @@ describe("OpenRouterProvider", () => {
     );
 
     await expect(
-  provider.generate({
-    message: "Test",
-    skills: [],
-  })
-).rejects.toMatchObject({
-  provider: "openrouter",
-  status: 500,
-});
+      provider.generate({
+        message: "Test",
+        skills: [],
+      })
+    ).rejects.toMatchObject({
+      provider: "openrouter",
+      status: 500,
+    });
+  });
 
   it("refuse une réponse vide", async () => {
     vi.stubGlobal(
