@@ -162,10 +162,10 @@ export default {
             return withCors(Response.json(result), origin);
     }
 
-    return errorResponse(
+        return withCors(errorResponse(
       "NOT_FOUND",
       "Route introuvable.",
       404
-    );
+    ), origin);
   },
 };
