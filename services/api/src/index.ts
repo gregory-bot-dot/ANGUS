@@ -12,6 +12,7 @@ import {
 import type {
   PermissionsDatabase,
 } from "./permissions.js";
+import { handleMemoryRequest } from "./memory-routes.js";
 
 const API_PREFIX = "/api/v1";
 
@@ -31,9 +32,13 @@ function errorResponse(
     { status }
   );
 }
+
 const ALLOWED_ORIGIN = "https://gregory-bot-dot.github.io";
 
-function withCors(response: Response, origin: string | null): Response {
+function withCors(
+  response: Response,
+  origin: string | null
+): Response {
   const headers = new Headers(response.headers);
 
   if (origin === ALLOWED_ORIGIN) {
@@ -47,68 +52,91 @@ function withCors(response: Response, origin: string | null): Response {
     headers,
   });
 }
+
 export default {
   async fetch(
     request: Request,
     env: ApiEnvironment
-    ): Promise<Response> {
+  ): Promise<Response> {
     const origin = request.headers.get("Origin");
+    const url = new URL(request.url);
+    const pathname = url.pathname;
+
+    const isMemoryPath =
+      pathname === `${API_PREFIX}/memory` ||
+      /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
     if (
       request.method === "OPTIONS" &&
-      new URL(request.url).pathname === `${API_PREFIX}/requests`
+      (
+        pathname === `${API_PREFIX}/requests` ||
+        isMemoryPath
+      )
     ) {
       if (origin !== ALLOWED_ORIGIN) {
         return new Response(null, { status: 403 });
       }
 
-      return withCors(new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Methods": "POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Authorization, Content-Type",
-          "Access-Control-Max-Age": "86400",
-        },
-      }), origin);
+      return withCors(
+        new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Methods": isMemoryPath
+              ? "GET, POST, DELETE, OPTIONS"
+              : "POST, OPTIONS",
+            "Access-Control-Allow-Headers":
+              "Authorization, Content-Type",
+            "Access-Control-Max-Age": "86400",
+          },
+        }),
+        origin
+      );
     }
-
-    const url = new URL(request.url);
 
     if (
       request.method === "GET" &&
-      url.pathname === `${API_PREFIX}/health`
+      pathname === `${API_PREFIX}/health`
     ) {
-            return withCors(Response.json({
-        status: "success",
-        service: "ANGUS API",
-        version: "v1",
-      }), origin);
+      return withCors(
+        Response.json({
+          status: "success",
+          service: "ANGUS API",
+          version: "v1",
+        }),
+        origin
+      );
     }
 
     if (
       request.method === "POST" &&
-      url.pathname === `${API_PREFIX}/requests`
+      pathname === `${API_PREFIX}/requests`
     ) {
       const identity = await authenticateRequest(request, env);
 
       if (!identity) {
-                return withCors(errorResponse(
-          "UNAUTHORIZED",
-          "Authentification requise.",
-          401
-        ), origin);
+        return withCors(
+          errorResponse(
+            "UNAUTHORIZED",
+            "Authentification requise.",
+            401
+          ),
+          origin
+        );
       }
 
       let input: RequestInput;
 
       try {
         input = await request.json() as RequestInput;
-            } catch {
-        return withCors(errorResponse(
-          "INVALID_REQUEST",
-          "Corps de requête invalide.",
-          400
-        ), origin);
+      } catch {
+        return withCors(
+          errorResponse(
+            "INVALID_REQUEST",
+            "Corps de requête invalide.",
+            400
+          ),
+          origin
+        );
       }
 
       if (
@@ -119,11 +147,14 @@ export default {
           typeof input.conversationId !== "string"
         )
       ) {
-                return withCors(errorResponse(
-          "INVALID_REQUEST",
-          "Message ou conversation invalide.",
-          400
-        ), origin);
+        return withCors(
+          errorResponse(
+            "INVALID_REQUEST",
+            "Message ou conversation invalide.",
+            400
+          ),
+          origin
+        );
       }
 
       let context;
@@ -134,19 +165,25 @@ export default {
           env.DB
         );
       } catch {
-                return withCors(errorResponse(
-          "PERMISSIONS_UNAVAILABLE",
-          "Impossible de vérifier les permissions.",
-          503
-        ), origin);
+        return withCors(
+          errorResponse(
+            "PERMISSIONS_UNAVAILABLE",
+            "Impossible de vérifier les permissions.",
+            503
+          ),
+          origin
+        );
       }
 
       if (!context.permissions.includes("read")) {
-                return withCors(errorResponse(
-          "FORBIDDEN",
-          "Permission de lecture non accordée.",
-          403
-        ), origin);
+        return withCors(
+          errorResponse(
+            "FORBIDDEN",
+            "Permission de lecture non accordée.",
+            403
+          ),
+          origin
+        );
       }
 
       const coreRequest: CoreRequest = {
@@ -159,35 +196,52 @@ export default {
         createdAt: new Date().toISOString(),
       };
 
-     const result = processRequest(coreRequest);
+      const result = processRequest(coreRequest);
 
-if (result.status === "success" && env.GROQ_API_KEY) {
-  try {
-    result.message = await generateGroqResponse(
-      coreRequest.message,
-      env.GROQ_API_KEY
+      if (result.status === "success" && env.GROQ_API_KEY) {
+        try {
+          result.message = await generateGroqResponse(
+            coreRequest.message,
+            env.GROQ_API_KEY
+          );
+
+          result.metadata = {
+            ...result.metadata,
+            stage: "ai-response",
+            provider: "groq",
+            model: "openai/gpt-oss-120b",
+          };
+        } catch {
+          return withCors(
+            errorResponse(
+              "AI_PROVIDER_UNAVAILABLE",
+              "Le moteur IA est momentanément indisponible. Réessaie dans un instant.",
+              502
+            ),
+            origin
+          );
+        }
+      }
+
+      return withCors(Response.json(result), origin);
+    }
+
+    const memoryResponse = await handleMemoryRequest(
+      request,
+      env
     );
-    result.metadata = {
-      ...result.metadata,
-      stage: "ai-response",
-      provider: "groq",
-      model: "openai/gpt-oss-120b",
-    };
-  } catch {
-    return withCors(errorResponse(
-      "AI_PROVIDER_UNAVAILABLE",
-      "Le moteur IA est momentanément indisponible. Réessaie dans un instant.",
-      502
-    ), origin);
-  }
-}
 
-return withCors(Response.json(result), origin);
-}
-        return withCors(errorResponse(
-      "NOT_FOUND",
-      "Route introuvable.",
-      404
-    ), origin);
+    if (memoryResponse) {
+      return withCors(memoryResponse, origin);
+    }
+
+    return withCors(
+      errorResponse(
+        "NOT_FOUND",
+        "Route introuvable.",
+        404
+      ),
+      origin
+    );
   },
 };
