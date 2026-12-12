@@ -76,11 +76,11 @@ export default {
       request.method === "GET" &&
       url.pathname === `${API_PREFIX}/health`
     ) {
-      return Response.json({
+            return withCors(Response.json({
         status: "success",
         service: "ANGUS API",
         version: "v1",
-      });
+      }), origin);
     }
 
     if (
