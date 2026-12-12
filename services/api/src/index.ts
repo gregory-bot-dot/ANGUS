@@ -49,7 +49,27 @@ export default {
   async fetch(
     request: Request,
     env: ApiEnvironment
-  ): Promise<Response> {
+    ): Promise<Response> {
+    const origin = request.headers.get("Origin");
+
+    if (
+      request.method === "OPTIONS" &&
+      new URL(request.url).pathname === `${API_PREFIX}/requests`
+    ) {
+      if (origin !== ALLOWED_ORIGIN) {
+        return new Response(null, { status: 403 });
+      }
+
+      return withCors(new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Methods": "POST, OPTIONS",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type",
+          "Access-Control-Max-Age": "86400",
+        },
+      }), origin);
+    }
+
     const url = new URL(request.url);
 
     if (
