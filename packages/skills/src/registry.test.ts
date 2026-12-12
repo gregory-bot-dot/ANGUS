@@ -1,0 +1,189 @@
+
+import { describe, expect, it } from "vitest";
+import { SkillRegistry } from "./registry.js";
+import type { SkillManifest } from "./manifest.js";
+
+const createSkill = (
+  overrides: Partial<SkillManifest> = {}
+): SkillManifest => ({
+  id: "calendar-helper",
+  name: "Assistant calendrier",
+  description: "Aide à organiser le calendrier.",
+  version: "1.0.0",
+  instructions: "Analyse les événements et prépare des propositions.",
+  tools: ["calendar.read"],
+  permissions: ["read"],
+  tags: ["calendar", "planning"],
+  ...overrides,
+});
+
+describe("ANGUS SKILLS — SkillRegistry", () => {
+  it("enregistre une compétence valide", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(createSkill());
+
+    expect(registry.size).toBe(1);
+    expect(registry.has("calendar-helper")).toBe(true);
+  });
+
+  it("retrouve une compétence par son identifiant", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
+
+    expect(registry.get("calendar-helper")?.name).toBe(
+      "Assistant calendrier"
+    );
+  });
+
+  it("refuse les identifiants en doublon", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
+
+    expect(() => registry.register(createSkill())).toThrow(
+      "existe déjà"
+    );
+  });
+
+  it("refuse un manifeste invalide", () => {
+    const registry = new SkillRegistry();
+
+    expect(() =>
+      registry.register({ id: "invalid" })
+    ).toThrow();
+
+    expect(registry.size).toBe(0);
+  });
+
+  it("liste les compétences enregistrées", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(createSkill());
+    registry.register(
+      createSkill({
+        id: "task-helper",
+        name: "Assistant tâches",
+        tags: ["tasks"],
+      })
+    );
+
+    expect(registry.list()).toHaveLength(2);
+  });
+
+  it("recherche les compétences possédant toutes les catégories demandées", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
+
+    expect(
+      registry.findByTags(["calendar", "planning"])
+    ).toHaveLength(1);
+
+    expect(
+      registry.findByTags(["calendar", "finance"])
+    ).toHaveLength(0);
+  });
+
+  it("ne retourne aucune compétence si aucune catégorie n'est demandée", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
+
+    expect(registry.findByTags([])).toHaveLength(0);
+  });
+
+  it("filtre selon les permissions explicitement accordées", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(createSkill());
+
+    registry.register(
+      createSkill({
+        id: "editor-helper",
+        permissions: ["read", "modify"],
+      })
+    );
+
+    expect(
+      registry.availableForPermissions(["read"])
+    ).toHaveLength(1);
+
+    expect(
+      registry.availableForPermissions(["read", "modify"])
+    ).toHaveLength(2);
+  });
+
+  it("ne donne pas automatiquement les permissions supérieures", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        permissions: ["modify"],
+      })
+    );
+
+    expect(
+      registry.availableForPermissions(["read"])
+    ).toHaveLength(0);
+  });
+
+  it("protège les données enregistrées contre les modifications externes", () => {
+    const registry = new SkillRegistry();
+    const skill = createSkill();
+
+    registry.register(skill);
+
+    skill.tools.push("dangerous.tool");
+
+    expect(
+      registry.get("calendar-helper")?.tools
+    ).toEqual(["calendar.read"]);
+  });
+
+  it("protège aussi les données retournées par get et list", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
+
+    const found = registry.get("calendar-helper")!;
+    found.tags.push("modified");
+
+    const listed = registry.list();
+    listed[0].permissions.push("sensitive");
+
+    expect(registry.get("calendar-helper")?.tags).toEqual([
+      "calendar",
+      "planning",
+    ]);
+
+    expect(
+      registry.get("calendar-helper")?.permissions
+    ).toEqual(["read"]);
+  });
+
+  it("supprime une compétence", () => {
+    const registry = new SkillRegistry();
+    registry.register(createSkill());
+
+    expect(registry.unregister("calendar-helper")).toBe(true);
+    expect(registry.has("calendar-helper")).toBe(false);
+    expect(registry.size).toBe(0);
+  });
+
+  it("retourne false si la compétence à supprimer n'existe pas", () => {
+    const registry = new SkillRegistry();
+
+    expect(registry.unregister("unknown")).toBe(false);
+  });
+
+  it("vide complètement le registre", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(createSkill());
+    registry.register(
+      createSkill({ id: "task-helper" })
+    );
+
+    registry.clear();
+
+    expect(registry.size).toBe(0);
+    expect(registry.list()).toEqual([]);
+  });
+});
