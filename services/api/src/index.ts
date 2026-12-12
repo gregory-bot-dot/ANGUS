@@ -4,7 +4,7 @@ import type {
   RequestInput,
 } from "../../../packages/contracts/src/index.js";
 import { processRequest } from "../../../packages/core/src/index.js";
-import { getAvailableSkills } from "../../../packages/core/src/skills.js";
+import { getSkillsForMessage } from "../../../packages/core/src/skills.js";
 import { generateGroqResponse } from "./groq.js";
 import { authenticateRequest } from "./auth.js";
 import {
@@ -204,7 +204,10 @@ export default {
           result.message = await generateGroqResponse(
   coreRequest.message,
   env.GROQ_API_KEY,
-  getAvailableSkills(context.permissions)
+  getSkillsForMessage(
+  coreRequest.message,
+  context.permissions
+)
 );
 
           result.metadata = {
