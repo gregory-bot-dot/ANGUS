@@ -157,6 +157,42 @@ footer {
   <button id="api-test" type="button" hidden>Tester la connexion ANGUS</button>
 <p id="api-status"></p>
 </section>
+
+<section class="foundation" id="memory-panel" hidden>
+  <h3>🗂️ ANGUS MEMORY</h3>
+  <p>Les informations qu'ANGUS conserve pour vous.</p>
+
+  <div id="memory-status">Chargement de la mémoire…</div>
+  <div id="memory-list"></div>
+
+  <div class="section-title">
+    <h3>Ajouter un souvenir</h3>
+  </div>
+
+  <form id="memory-form">
+    <select id="memory-category" required>
+      <option value="personal">Personnel</option>
+      <option value="preference">Préférences</option>
+      <option value="project">Projets</option>
+      <option value="knowledge">Connaissances</option>
+    </select>
+
+    <input id="memory-title" type="text"
+      placeholder="Titre du souvenir" maxlength="200" required>
+
+    <textarea id="memory-content"
+      placeholder="Information à mémoriser"
+      maxlength="10000" required></textarea>
+
+    <label>
+      <input id="memory-approved" type="checkbox" required>
+      Je confirme l'enregistrement de ce souvenir.
+    </label>
+
+    <button type="submit">Enregistrer le souvenir</button>
+  </form>
+</section>
+
   <div class="section-title">
     <h3>Les six piliers d'ANGUS</h3>
     <span>Architecture principale</span>
