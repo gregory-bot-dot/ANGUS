@@ -160,6 +160,25 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
     ).toEqual(["calendar.read"]);
   });
 
+  it("empêche la modification des permissions après enregistrement", () => {
+    const registry = new SkillRegistry();
+    const skill = createSkill({
+      permissions: ["read"],
+    });
+
+    registry.register(skill);
+
+    skill.permissions.push("sensitive");
+
+    expect(
+      registry.get("calendar-helper")?.permissions
+    ).toEqual(["read"]);
+
+    expect(
+      registry.availableForPermissions(["read"])
+    ).toHaveLength(1);
+  });
+
   it("protège aussi les données retournées par get et list", () => {
     const registry = new SkillRegistry();
     registry.register(createSkill());
