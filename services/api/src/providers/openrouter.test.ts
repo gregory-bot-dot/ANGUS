@@ -1,7 +1,6 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpenRouterProvider } from "./openrouter.js";
-import { ProviderError } from "./provider-error.js";
 describe("OpenRouterProvider", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
