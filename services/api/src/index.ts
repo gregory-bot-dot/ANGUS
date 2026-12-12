@@ -199,7 +199,7 @@ export default {
 
       const result = processRequest(coreRequest);
 
-      if (result.status === "success" && env.GROQ_API_KEY) {
+      if (result.status === "success") {
         try {
           result.message = await generateGroqResponse(
   coreRequest.message,
