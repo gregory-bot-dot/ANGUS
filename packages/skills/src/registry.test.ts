@@ -264,6 +264,7 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
         id: "writing-helper",
         name: "Rédaction",
         tags: ["redaction"],
+        aliases: ["redige"],
         permissions: ["prepare"],
       })
     );
@@ -294,6 +295,7 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
       createSkill({
         id: "writing-helper",
         tags: ["redaction"],
+        aliases: ["redige"],
         permissions: ["prepare"],
       })
     );
