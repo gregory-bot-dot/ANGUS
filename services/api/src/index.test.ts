@@ -180,4 +180,44 @@ describe("ANGUS API", () => {
 
     expect(response.status).toBe(404);
   });
+  it("bascule vers OpenRouter lorsque Groq dépasse son quota", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
+
+    const groqGenerate = vi.fn().mockRejectedValue(
+      new ProviderError("groq", 429)
+    );
+    const openRouterGenerate = vi.fn().mockResolvedValue(
+      "Réponse OpenRouter"
+    );
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "groq",
+      model: "openai/gpt-oss-120b",
+      generate: groqGenerate,
+    });
+
+    vi.mocked(createFallbackProvider).mockReturnValue({
+      id: "openrouter",
+      model: "openai/gpt-4o-mini",
+      generate: openRouterGenerate,
+    });
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Bonjour ANGUS" }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.message).toBe("Réponse OpenRouter");
+    expect(data.metadata.provider).toBe("openrouter");
+    expect(data.metadata.model).toBe("openai/gpt-4o-mini");
+    expect(groqGenerate).toHaveBeenCalledOnce();
+    expect(openRouterGenerate).toHaveBeenCalledOnce();
+  });
 });
