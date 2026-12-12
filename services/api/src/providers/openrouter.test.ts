@@ -103,12 +103,14 @@ describe("OpenRouterProvider", () => {
     );
 
     await expect(
-      provider.generate({
-        message: "Test",
-        skills: [],
-      })
-    ).rejects.toThrow("OpenRouter request failed");
-  });
+  provider.generate({
+    message: "Test",
+    skills: [],
+  })
+).rejects.toMatchObject({
+  provider: "openrouter",
+  status: 500,
+});
 
   it("refuse une réponse vide", async () => {
     vi.stubGlobal(
