@@ -10,13 +10,16 @@ export class ProviderError extends Error {
 }
 
 export function isFallbackEligible(error: unknown): boolean {
-  if (!(error instanceof ProviderError)) {
-    return false;
+  if (error instanceof ProviderError) {
+    return (
+      error.status === 408 ||
+      error.status === 429 ||
+      (error.status >= 500 && error.status <= 599)
+    );
   }
 
   return (
-    error.status === 408 ||
-    error.status === 429 ||
-    (error.status >= 500 && error.status <= 599)
+    error instanceof TypeError ||
+    (error instanceof Error && error.name === "TimeoutError")
   );
 }
