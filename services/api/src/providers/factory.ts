@@ -30,3 +30,22 @@ export function createAIProvider(
 
   throw new Error("No AI provider is configured");
 }
+export function createFallbackProvider(
+  env: ProviderEnvironment
+): AIProvider | null {
+  if (!env.GROQ_API_KEY?.trim()) {
+    return null;
+  }
+
+  if (
+    !env.OPENROUTER_API_KEY?.trim() ||
+    !env.OPENROUTER_MODEL?.trim()
+  ) {
+    return null;
+  }
+
+  return new OpenRouterProvider(
+    env.OPENROUTER_API_KEY,
+    env.OPENROUTER_MODEL
+  );
+}
