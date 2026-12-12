@@ -205,5 +205,77 @@ footer {
 </main>
 
 <footer>ANGUS · Personal Intelligence · Version fondatrice</footer>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+  import {
+    getAuth,
+    signInWithEmailAndPassword,
+    GoogleAuthProvider,
+    signInWithPopup,
+    onAuthStateChanged,
+    signOut
+  } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCw9b8zJDMFIC417IpTF_8YYXUFo3Xlj58",
+    authDomain: "angus-55e6d.firebaseapp.com",
+    projectId: "angus-55e6d",
+    storageBucket: "angus-55e6d.firebasestorage.app",
+    messagingSenderId: "923670721604",
+    appId: "1:923670721604:web:c2171502c347a86d6eb811"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const provider = new GoogleAuthProvider();
+
+  const status = document.getElementById("auth-status");
+  const form = document.getElementById("login-form");
+  const googleButton = document.getElementById("google-login");
+  const logoutButton = document.getElementById("logout");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    status.textContent = "Connexion en cours…";
+
+    try {
+      await signInWithEmailAndPassword(
+        auth,
+        document.getElementById("email").value,
+        document.getElementById("password").value
+      );
+    } catch (error) {
+      status.textContent = "Échec de connexion : " + error.message;
+    }
+  });
+
+  googleButton.addEventListener("click", async () => {
+    status.textContent = "Connexion Google en cours…";
+
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      status.textContent = "Échec Google : " + error.message;
+    }
+  });
+
+  logoutButton.addEventListener("click", async () => {
+    await signOut(auth);
+  });
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      status.textContent = "Connecté : " + user.email;
+      form.hidden = true;
+      googleButton.hidden = true;
+      logoutButton.hidden = false;
+    } else {
+      status.textContent = "Connectez-vous pour accéder à ANGUS.";
+      form.hidden = false;
+      googleButton.hidden = false;
+      logoutButton.hidden = true;
+    }
+  });
+</script>
 </body>
 </html>
