@@ -125,6 +125,28 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
     ).toHaveLength(0);
   });
 
+  it("exige toutes les permissions d'une compétence avant de la rendre disponible", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        permissions: ["read", "modify", "sensitive"],
+      })
+    );
+
+    expect(
+      registry.availableForPermissions(["read", "modify"])
+    ).toHaveLength(0);
+
+    expect(
+      registry.availableForPermissions([
+        "read",
+        "modify",
+        "sensitive",
+      ])
+    ).toHaveLength(1);
+  });
+
   it("protège les données enregistrées contre les modifications externes", () => {
     const registry = new SkillRegistry();
     const skill = createSkill();
