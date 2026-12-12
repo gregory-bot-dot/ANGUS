@@ -5,7 +5,7 @@ import type {
 } from "../../../packages/contracts/src/index.js";
 import { processRequest } from "../../../packages/core/src/index.js";
 import { getSkillsForMessage } from "../../../packages/core/src/skills.js";
-import { generateGroqResponse } from "./groq.js";
+import { createAIProvider } from "./providers/factory.js";
 import { authenticateRequest } from "./auth.js";
 import {
   buildAuthenticatedContext,
