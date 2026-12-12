@@ -122,6 +122,7 @@ export default {
           "Message ou conversation invalide.",
           400
         ), origin);
+      }
 
       let context;
 
