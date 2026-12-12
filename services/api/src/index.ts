@@ -21,6 +21,8 @@ interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase;
   GROQ_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
 }
 
 function errorResponse(
