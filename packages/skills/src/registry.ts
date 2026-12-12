@@ -14,6 +14,9 @@ export class SkillRegistry {
       tools: [...manifest.tools],
       permissions: [...manifest.permissions],
       tags: [...manifest.tags],
+      aliases: manifest.aliases
+        ? [...manifest.aliases]
+        : undefined,
     };
   }
 
@@ -74,10 +77,13 @@ export class SkillRegistry {
     message: string,
     granted: readonly PermissionLevel[]
   ): SkillManifest[] {
-    const normalizedMessage = message
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "");
+    const normalize = (value: string): string =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+
+    const normalizedMessage = normalize(message);
 
     if (!normalizedMessage.trim()) {
       return [];
@@ -85,14 +91,10 @@ export class SkillRegistry {
 
     return this.availableForPermissions(granted).filter(
       (skill) =>
-        skill.tags.some((tag) => {
-          const normalizedTag = tag
-            .toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "");
-
-          return normalizedMessage.includes(normalizedTag);
-        })
+        [...skill.tags, ...(skill.aliases ?? [])].some(
+          (keyword) =>
+            normalizedMessage.includes(normalize(keyword))
+        )
     );
   }
 
