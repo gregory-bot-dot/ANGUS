@@ -128,7 +128,10 @@ export async function handleMemoryRequest(
       return jsonError("NOT_FOUND", "Mémoire introuvable.", 404);
     }
 
-    return Response.json({ status: "success", ...result });
+    return Response.json({
+  status: "success",
+  memoryStatus: result.status,
+});
   } catch {
     return jsonError(
       "MEMORY_UNAVAILABLE",
