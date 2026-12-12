@@ -184,6 +184,56 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
     ).toHaveLength(1);
   });
 
+  it("sélectionne une compétence grâce à un synonyme", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        tags: ["calendar"],
+        aliases: ["rendez-vous", "agenda", "événements"],
+      })
+    );
+
+    const selected = registry.selectForMessage(
+      "Aide-moi à organiser mon agenda",
+      ["read"]
+    );
+
+    expect(selected).toHaveLength(1);
+    expect(selected[0].id).toBe("calendar-helper");
+  });
+
+  it("reconnaît les synonymes sans tenir compte des accents", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        aliases: ["événements"],
+      })
+    );
+
+    expect(
+      registry.selectForMessage("EVENEMENTS", ["read"])
+    ).toHaveLength(1);
+  });
+
+  it("protège les synonymes contre les modifications externes", () => {
+    const registry = new SkillRegistry();
+
+    registry.register(
+      createSkill({
+        aliases: ["agenda"],
+      })
+    );
+
+    const skill = registry.get("calendar-helper")!;
+    skill.aliases!.push("danger");
+
+    expect(
+      registry.get("calendar-helper")?.aliases
+    ).toEqual(["agenda"]);
+  });
+
   it("ne sélectionne jamais une compétence sans permission suffisante", () => {
     const registry = new SkillRegistry();
 
