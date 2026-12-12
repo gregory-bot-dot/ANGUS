@@ -145,7 +145,7 @@ export default {
           "Permission de lecture non accordée.",
           403
         ), origin);
-}
+      }
 
       const coreRequest: CoreRequest = {
         requestId: crypto.randomUUID(),
