@@ -93,6 +93,48 @@ describe("ANGUS API", () => {
     expect(mockedBuildContext).toHaveBeenCalled();
   });
 
+  it("transmet uniquement les compétences autorisées au fournisseur IA", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
+
+    const generate = vi.fn().mockResolvedValue("Réponse de test");
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "test-provider",
+      model: "test-model",
+      generate,
+    });
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Recherche puis rédige un document",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(generate).toHaveBeenCalledOnce();
+
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skills: expect.arrayContaining([
+          expect.objectContaining({ id: "recherche" }),
+        ]),
+      })
+    );
+
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skills: expect.not.arrayContaining([
+          expect.objectContaining({ id: "redaction" }),
+        ]),
+      })
+    );
+  });
+
   it("refuse une demande sans permission read", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue({
