@@ -1,0 +1,114 @@
+
+import type { PermissionLevel } from "../../contracts/src/index.js";
+
+export interface SkillManifest {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  instructions: string;
+  tools: string[];
+  permissions: PermissionLevel[];
+  tags: string[];
+}
+
+export interface SkillValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+
+const ALLOWED_PERMISSIONS: PermissionLevel[] = [
+  "read",
+  "prepare",
+  "modify",
+  "sensitive",
+];
+
+export function validateSkillManifest(
+  value: unknown
+): SkillValidationResult {
+  const errors: string[] = [];
+
+  if (!value || typeof value !== "object") {
+    return {
+      valid: false,
+      errors: ["Manifest invalide."],
+    };
+  }
+
+  const manifest = value as Record<string, unknown>;
+
+  if (
+    typeof manifest.id !== "string" ||
+    !ID_PATTERN.test(manifest.id)
+  ) {
+    errors.push("Identifiant de compétence invalide.");
+  }
+
+  if (
+    typeof manifest.name !== "string" ||
+    !manifest.name.trim()
+  ) {
+    errors.push("Nom obligatoire.");
+  }
+
+  if (
+    typeof manifest.description !== "string" ||
+    !manifest.description.trim()
+  ) {
+    errors.push("Description obligatoire.");
+  }
+
+  if (
+    typeof manifest.version !== "string" ||
+    !VERSION_PATTERN.test(manifest.version)
+  ) {
+    errors.push("Version invalide.");
+  }
+
+  if (
+    typeof manifest.instructions !== "string" ||
+    !manifest.instructions.trim()
+  ) {
+    errors.push("Instructions obligatoires.");
+  }
+
+  if (
+    !Array.isArray(manifest.tools) ||
+    !manifest.tools.every(
+      (tool) =>
+        typeof tool === "string" && tool.trim().length > 0
+    )
+  ) {
+    errors.push("Liste des outils invalide.");
+  }
+
+  if (
+    !Array.isArray(manifest.permissions) ||
+    !manifest.permissions.every(
+      (permission) =>
+        ALLOWED_PERMISSIONS.includes(
+          permission as PermissionLevel
+        )
+    )
+  ) {
+    errors.push("Permissions invalides.");
+  }
+
+  if (
+    !Array.isArray(manifest.tags) ||
+    !manifest.tags.every(
+      (tag) => typeof tag === "string"
+    )
+  ) {
+    errors.push("Liste des catégories invalide.");
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
