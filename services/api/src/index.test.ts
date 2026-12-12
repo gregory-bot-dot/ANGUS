@@ -220,4 +220,40 @@ describe("ANGUS API", () => {
     expect(groqGenerate).toHaveBeenCalledOnce();
     expect(openRouterGenerate).toHaveBeenCalledOnce();
   });
+  it("ne bascule pas vers OpenRouter si Groq renvoie 401", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
+
+    const groqGenerate = vi.fn().mockRejectedValue(
+      new ProviderError("groq", 401)
+    );
+    const openRouterGenerate = vi.fn();
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "groq",
+      model: "openai/gpt-oss-120b",
+      generate: groqGenerate,
+    });
+
+    vi.mocked(createFallbackProvider).mockReturnValue({
+      id: "openrouter",
+      model: "openai/gpt-4o-mini",
+      generate: openRouterGenerate,
+    });
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Bonjour ANGUS" }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(data.code).toBe("AI_PROVIDER_UNAVAILABLE");
+    expect(groqGenerate).toHaveBeenCalledOnce();
+    expect(openRouterGenerate).not.toHaveBeenCalled();
+  });
 });
