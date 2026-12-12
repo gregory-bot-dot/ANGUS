@@ -45,6 +45,7 @@ export function processRequest(
         id: skill.id,
         name: skill.name,
         description: skill.description,
+        instructions: skill.instructions,
       })),
     },
   };
