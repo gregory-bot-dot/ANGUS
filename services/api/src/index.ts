@@ -90,11 +90,11 @@ export default {
       const identity = await authenticateRequest(request, env);
 
       if (!identity) {
-        return errorResponse(
+                return withCors(errorResponse(
           "UNAUTHORIZED",
           "Authentification requise.",
           401
-        );
+        ), origin);
       }
 
       let input: RequestInput;
