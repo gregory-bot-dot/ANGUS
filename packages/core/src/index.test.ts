@@ -112,6 +112,8 @@ describe("ANGUS CORE", () => {
         name: "Recherche",
         description:
           "Analyse une question et organise les informations utiles.",
+          instructions:
+          "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Ne déclenche aucune action.",
       },
     ]);
   });
