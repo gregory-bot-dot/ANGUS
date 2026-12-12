@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { processRequest } from "./index.js";
 import type { CoreRequest } from "../../contracts/src/index.js";
+import { getAvailableSkills } from "./skills.js";
 
 const validRequest: CoreRequest = {
   requestId: "test-001",
@@ -80,5 +81,24 @@ describe("ANGUS CORE", () => {
 
     expect(result.status).toBe("error");
     expect(result.metadata?.code).toBe("INVALID_REQUEST");
+  });
+  it("ne propose que les compétences autorisées en lecture", () => {
+    const skills = getAvailableSkills(["read"]);
+
+    expect(skills.map((skill) => skill.id)).toEqual(["recherche"]);
+  });
+
+  it("propose les compétences de préparation avec la permission exacte", () => {
+    const skills = getAvailableSkills(["prepare"]);
+
+    expect(skills.map((skill) => skill.id)).toEqual([
+      "organisation",
+      "redaction",
+    ]);
+  });
+
+  it("ne propose aucune compétence sans permission correspondante", () => {
+    expect(getAvailableSkills([])).toEqual([]);
+    expect(getAvailableSkills(["sensitive"])).toEqual([]);
   });
 });
