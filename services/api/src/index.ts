@@ -214,8 +214,8 @@ result.message = await provider.generate({
           result.metadata = {
             ...result.metadata,
             stage: "ai-response",
-            provider: "groq",
-            model: "openai/gpt-oss-120b",
+            provider: provider.id,
+            model: provider.model,
           };
         } catch {
           return withCors(
