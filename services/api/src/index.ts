@@ -140,12 +140,12 @@ export default {
       }
 
       if (!context.permissions.includes("read")) {
-        return errorResponse(
+                return withCors(errorResponse(
           "FORBIDDEN",
           "Permission de lecture non accordée.",
           403
-        );
-      }
+        ), origin);
+}
 
       const coreRequest: CoreRequest = {
         requestId: crypto.randomUUID(),
