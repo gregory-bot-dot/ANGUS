@@ -3,7 +3,11 @@ import { exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
-
+import {
+  createAIProvider,
+  createFallbackProvider,
+} from "./providers/factory.js";
+import { ProviderError } from "./providers/provider-error.js";
 vi.mock("./auth.js", () => ({
   authenticateRequest: vi.fn(),
 }));
