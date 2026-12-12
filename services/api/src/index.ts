@@ -137,6 +137,7 @@ export default {
           "Impossible de vérifier les permissions.",
           503
         ), origin);
+      }
 
       if (!context.permissions.includes("read")) {
         return errorResponse(
