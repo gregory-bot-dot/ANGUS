@@ -1,153 +1,218 @@
-ANGUS — Structure du dépôt et contrats internes
 
-Document : ARCH-0002
-Date : 10 décembre 2026
-Statut : Proposition de fondation
+# ANGUS — Structure du dépôt et contrats internes
 
-1. Objectif
+- Document : ARCH-0002
+- Date de mise à jour : 13 décembre 2026
+- Statut : Architecture de référence — structure actuelle et évolutions prévues
 
-Définir une organisation claire du dépôt ANGUS afin de séparer l’interface, l’API, le moteur central et les composants transversaux.
+## 1. Objectif
 
-Cette structure doit permettre de faire évoluer ANGUS sans devoir reconstruire l’ensemble du projet.
+Décrire l'organisation réelle du dépôt ANGUS, les responsabilités de ses principaux modules et les règles qui encadrent leurs échanges.
 
-2. Organisation du dépôt
+Ce document distingue :
+- La structure effectivement présente dans le dépôt.
+- Les évolutions architecturales prévues.
+- Les règles à respecter lors de l'ajout de nouveaux composants.
 
+La documentation ne doit pas imposer une migration de dossiers sans nécessité technique.
+
+## 2. Structure actuelle du dépôt
+
+```text
 ANGUS/
-│
-├── apps/
-│   └── web/                  # Interface web et PWA
-│
+├── .github/
+│   └── workflows/            # CI, déploiement et migrations
+├── docs/
+│   ├── architecture/         # Contrats et architecture
+│   ├── decisions/            # Décisions techniques
+│   └── security/             # Procédures de sécurité
+├── migrations/               # Migrations de la base D1
+├── packages/
+│   ├── contracts/            # Contrats et types partagés
+│   ├── core/                 # Moteur central
+│   ├── security/             # Identité et permissions
+│   ├── skills/               # Manifestes et registre des Skills
+│   └── tools/                # Manifestes et registre des outils
 ├── services/
 │   └── api/                  # API Cloudflare Workers
-│
-├── packages/
-│   ├── core/                 # Moteur central ANGUS
-│   ├── contracts/            # Formats et contrats d'échange
-│   └── security/             # Règles et contrôles de sécurité
-│
-├── docs/
-│   ├── decisions/            # Décisions techniques
-│   └── architecture/         # Documentation de l'architecture
-│
-├── tests/
-│   ├── core/
-│   ├── api/
-│   └── security/
-│
-├── README.md
-└── architecture.md
+├── index.html                # Interface web actuelle
+├── architecture.md           # Architecture générale de référence
+├── package.json
+├── tsconfig.json
+├── vitest.config.ts
+└── wrangler.jsonc
+```
 
-Cette structure constitue la cible initiale. Les dossiers seront créés progressivement, lorsqu’ils accueilleront réellement du code.
+Les tests automatisés sont actuellement placés à proximité du code qu'ils vérifient, notamment dans les répertoires `src`.
 
-3. Responsabilités
+Cette organisation est volontaire : elle facilite l'évolution indépendante des modules.
 
-apps/web
+## 3. Évolutions possibles
 
-* Afficher l’interface ANGUS.
-* Gérer les interactions utilisateur.
-* Communiquer avec l’API.
-* Présenter les missions et leurs résultats.
+Les évolutions suivantes ne sont pas considérées comme déjà réalisées :
 
-L’interface ne contient aucune clé secrète et ne prend aucune décision d’autorisation.
+- Déplacer l'interface dans `apps/web` si sa complexité le justifie.
+- Ajouter des packages indépendants pour les Missions, Agents et Automations.
+- Ajouter des espaces de tests transversaux si des scénarios nécessitent plusieurs modules.
+- Séparer davantage les services lorsque leurs responsabilités le nécessiteront.
 
-services/api
+Aucune migration ne doit être réalisée uniquement pour reproduire une arborescence théorique.
 
-* Recevoir les requêtes.
-* Vérifier l’authentification.
-* Appliquer les contrôles d’accès.
-* Valider les données reçues.
-* Transmettre les demandes au CORE.
-* Retourner les résultats.
+## 4. Responsabilités des composants
 
-packages/core
+### Interface — `index.html`
 
-* Comprendre les demandes.
-* Organiser le traitement.
-* Coordonner les composants.
-* Sélectionner les capacités nécessaires.
-* Contrôler les résultats.
+- Présenter l'interface ANGUS.
+- Gérer les interactions utilisateur.
+- Communiquer avec l'API.
+- Afficher les informations de mémoire et les résultats.
 
-Le CORE ne dépend ni de l’interface web ni d’un fournisseur IA particulier.
+L'interface ne détient aucun secret serveur et ne décide jamais des autorisations.
 
-packages/contracts
+### API — `services/api`
 
-Définir les formats communs utilisés entre les composants :
+- Recevoir les requêtes.
+- Vérifier l'authentification.
+- Appliquer les contrôles d'accès.
+- Valider les données.
+- Coordonner les services et le CORE.
+- Retourner des réponses structurées.
 
-* Requêtes.
-* Réponses.
-* Erreurs.
-* Identifiants.
-* États des missions.
-* Informations de contexte.
+L'API constitue la frontière de confiance entre l'interface et les composants internes.
 
-packages/security
+### CORE — `packages/core`
 
-Centraliser les règles de sécurité :
+- Traiter les demandes.
+- Coordonner les capacités disponibles.
+- Appliquer les règles d'accès aux outils et aux Skills.
+- Préparer l'évolution vers l'orchestration des missions.
 
-* Permissions.
-* Vérifications d’accès.
-* Niveaux d’autorisation.
-* Confirmations nécessaires.
-* Traçabilité des actions.
+Le CORE ne doit pas dépendre de l'interface ni d'un fournisseur IA particulier.
 
-4. Contrat entre interface et API
+### CONTRACTS — `packages/contracts`
 
-Toutes les communications passent par une API versionnée.
+- Définir les types partagés.
+- Stabiliser les formats d'échange.
+- Éviter les divergences entre l'API et les packages.
+- Centraliser les contrats réellement communs.
 
-Préfixe initial :
+Un contrat partagé doit être défini ici plutôt que dupliqué dans plusieurs modules.
 
-/api/v1
+### SECURITY — `packages/security`
+
+- Vérifier les identités authentifiées.
+- Déterminer les permissions.
+- Contrôler les autorisations.
+- Encadrer les actions sensibles.
+- Appliquer le principe du moindre privilège.
+
+Les contrôles de sécurité restent côté serveur.
+
+### SKILLS — `packages/skills`
+
+- Définir les manifestes des compétences.
+- Valider leurs déclarations.
+- Gérer leur registre.
+- Contrôler les capacités et permissions associées.
+
+### TOOLS — `packages/tools`
+
+- Définir les manifestes des outils.
+- Valider leurs déclarations.
+- Gérer leur registre.
+- Décrire les permissions et limites de chaque outil.
+
+L'exécution effective d'un outil doit rester contrôlée côté serveur.
+
+## 5. Composants fonctionnels prévus
+
+Les composants suivants sont définis dans `architecture.md`, mais ne doivent pas être considérés comme intégralement implémentés tant que leur code et leurs tests ne le démontrent pas :
+
+- MEMORY : mémoire persistante et structurée.
+- MISSIONS : planification et suivi des objectifs.
+- AGENTS : exécutants spécialisés coordonnés par CORE.
+- CONNECT : intégrations avec les services externes.
+- AUTOMATIONS : déclencheurs et traitements planifiés.
+
+Leur ajout devra respecter les contrats existants et les règles SECURITY.
+
+## 6. Contrat entre interface et API
+
+Les communications entre l'interface et les services passent par l'API.
+
+Les routes sont versionnées lorsque cela est nécessaire.
 
 Format des échanges : JSON.
 
-Une requête doit pouvoir identifier :
+L'identité et les permissions sont déterminées côté serveur. Les données envoyées par le navigateur ne constituent jamais une preuve d'identité ou d'autorisation.
 
-* L’action demandée.
-* Les données nécessaires.
-* Le contexte autorisé.
+L'interface ne communique jamais directement avec les ressources internes protégées.
 
-Une réponse doit contenir :
+## 7. Contrat entre API et CORE
 
-* Un statut.
-* Les données du résultat, si disponibles.
-* Une erreur structurée, si nécessaire.
-
-L’interface ne communique jamais directement avec le CORE.
-
-5. Contrat entre API et CORE
-
-L’API transmet au CORE une demande normalisée accompagnée du contexte authentifié et des autorisations applicables.
+L'API transmet au CORE une demande validée et un contexte construit côté serveur.
 
 Le CORE retourne un résultat structuré.
 
 Le CORE ne doit pas :
 
-* Accéder directement aux éléments de l’interface.
-* Exposer des secrets.
-* Contourner les permissions.
-* Exécuter une action sensible sans confirmation requise.
+- Accéder directement aux éléments de l'interface.
+- Exposer des secrets.
+- Faire confiance à des permissions non vérifiées.
+- Contourner les contrôles SECURITY.
+- Exécuter une action sensible sans validation requise.
 
-6. Principes techniques
+Les contrats détaillés sont définis dans ARCH-0003 et ARCH-0004.
 
-* TypeScript comme langage de référence initial.
-* Modules indépendants.
-* Contrats explicites entre composants.
-* Validation des entrées.
-* Tests automatisés.
-* Journalisation des opérations importantes.
-* Compatibilité avec Cloudflare Workers.
-* Aucune dépendance obligatoire à un fournisseur IA.
+## 8. Principes techniques
 
-Le framework de l’interface et les bibliothèques complémentaires seront choisis séparément.
+- TypeScript comme langage de référence.
+- Modules indépendants et responsabilités explicites.
+- Contrats partagés et typés.
+- Validation des entrées.
+- Tests automatisés.
+- Journalisation des opérations importantes.
+- Compatibilité avec Cloudflare Workers.
+- Fournisseurs IA interchangeables.
+- Aucun secret dans le code navigateur ou le dépôt public.
 
-7. Règle de développement
+## 9. Règles de développement
 
-Chaque nouveau composant doit respecter cette organisation.
+Chaque nouveau composant doit :
 
-Aucun module métier avancé ne sera ajouté avant la mise en place et la validation de cette fondation.
+1. Avoir une responsabilité clairement définie.
+2. Déclarer ses entrées et sorties.
+3. Respecter les contrats partagés.
+4. Appliquer les règles SECURITY.
+5. Disposer de tests adaptés.
+6. Ne pas dupliquer une responsabilité déjà existante.
 
-Les dossiers et services seront créés progressivement, sans déployer inutilement des infrastructures.
+Les nouvelles fonctionnalités ne doivent pas fragiliser les composants déjà validés.
 
-8. Prochaine étape
+Toute évolution importante de contrat doit être documentée.
 
-Définir le premier socle exécutable : API minimale, CORE indépendant et premiers tests, avant de construire les fonctionnalités d’ANGUS.
+## 10. État de référence
+
+Au 13 décembre 2026 :
+
+- API Cloudflare : présente et déployée.
+- CORE : socle initial présent.
+- SECURITY : identité et permissions présentes.
+- CONTRACTS : package présent.
+- SKILLS : manifestes et registre présents.
+- TOOLS : manifestes et registre présents.
+- MEMORY : premières fonctionnalités serveur présentes.
+- Approbation et exécution contrôlée des actions : socle serveur testé.
+- MISSIONS : orchestration complète à construire.
+- AGENTS : à construire.
+- CONNECT : à développer progressivement.
+- AUTOMATIONS : à construire.
+- Interface : présente sous forme de `index.html`.
+
+Cet état décrit la présence des fondations, pas l'achèvement fonctionnel de chaque composant.
+
+## 11. Prochaine étape
+
+Poursuivre le développement à partir des composants existants, en vérifiant systématiquement la cohérence entre les contrats, les implémentations et les tests.
+
+Aucune refonte générale de l'arborescence n'est nécessaire à ce stade.
