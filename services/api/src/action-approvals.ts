@@ -9,6 +9,7 @@ export type JsonValue =
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   run(): Promise<{ meta?: { changes?: number } }>;
+  first<T>(): Promise<T | null>;
 }
 
 export interface ApprovalDatabase {
@@ -306,5 +307,124 @@ export async function consumeActionApproval(
   return {
     success: true,
     status: "consumed",
+  };
+}
+
+export interface LoadApprovedActionInput {
+  approvalId: string;
+  userId: string;
+}
+
+export type LoadApprovedActionResult =
+  | {
+      success: true;
+      status: "consumed";
+      toolId: string;
+      payload: { [key: string]: JsonValue };
+    }
+  | {
+      success: false;
+      reason: "not_available" | "expired";
+    };
+
+/**
+ * Récupère l'action approuvée depuis D1,
+ * puis consomme son approbation une seule fois.
+ *
+ * Le navigateur ne fournit jamais le contenu à exécuter.
+ * Cette fonction ne lance pas elle-même l'action.
+ */
+export async function loadAndConsumeApprovedAction(
+  database: ApprovalDatabase,
+  input: LoadApprovedActionInput,
+  now = new Date()
+): Promise<LoadApprovedActionResult> {
+  if (
+    !input.approvalId.trim() ||
+    !input.userId.trim()
+  ) {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  const row = await database
+    .prepare(
+      `SELECT tool_id, action_payload, status
+       FROM action_approvals
+       WHERE approval_id = ?
+         AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(input.approvalId, input.userId)
+    .first<{
+      tool_id: unknown;
+      action_payload: unknown;
+      status: unknown;
+    }>();
+
+  if (!row || row.status !== "approved") {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  if (
+    typeof row.tool_id !== "string" ||
+    typeof row.action_payload !== "string"
+  ) {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  let payload: unknown;
+
+  try {
+    payload = JSON.parse(row.action_payload);
+  } catch {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  ) {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  const result = await consumeActionApproval(
+    database,
+    {
+      approvalId: input.approvalId,
+      userId: input.userId,
+      toolId: row.tool_id,
+      payload: payload as { [key: string]: JsonValue },
+    },
+    now
+  );
+
+  if (!result.success) {
+    return {
+      success: false,
+      reason: result.reason,
+    };
+  }
+
+  return {
+    success: true,
+    status: "consumed",
+    toolId: row.tool_id,
+    payload: payload as { [key: string]: JsonValue },
   };
 }
