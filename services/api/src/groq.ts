@@ -35,18 +35,19 @@ export async function generateGroqResponse(
     : "Aucune compétence spécialisée n'est disponible.";
 
   
+  
   const modeInstructions =
     mode === "mission_plan"
       ? [
           "MODE PLANIFICATION DE MISSION.",
           "Retourne exclusivement un JSON valide, sans Markdown.",
           "Format racine : title, objective, clarificationQuestions, steps.",
-          "Chaque étape contient obligatoirement : id, title, description, skillIds, toolIds, dependsOn.",
-          "Chaque id d'étape doit être unique.",
-          "skillIds contient uniquement les identifiants des compétences autorisées.",
-          "toolIds contient uniquement les outils explicitement déclarés par ces compétences. Si aucun outil n'est nécessaire, retourne [].",
-          "dependsOn contient les identifiants des étapes préalables, jamais des indices.",
-          "N'invente aucun identifiant, outil ou permission.",
+          "Chaque étape contient uniquement : title, description, skillIds, dependsOn.",
+          "Ne génère aucun identifiant de mission ou d'étape.",
+          "Ne génère aucun toolId : le serveur déterminera les outils autorisés.",
+          "skillIds contient uniquement les identifiants des compétences autorisées fournies.",
+          "dependsOn contient uniquement des indices numériques d'étapes précédentes, commençant à zéro.",
+          "N'invente aucune compétence, aucun outil ni aucune permission.",
           "Si des informations essentielles manquent, renseigne clarificationQuestions et retourne steps vide.",
           "Ne déclenche et ne prétends jamais exécuter une action.",
         ]
@@ -54,6 +55,7 @@ export async function generateGroqResponse(
           "Réponds clairement et utilement.",
           "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
         ];
+
 
 
   const systemPrompt = [
