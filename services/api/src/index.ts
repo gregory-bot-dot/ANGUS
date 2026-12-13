@@ -21,6 +21,12 @@ import { handleActionExecutionRequest } from "./action-execution-route.js";
 import { ActionHandlerRegistry } from "./action-handler-registry.js";
 import { handleMissionPlanRequest } from "./mission-plan-route.js";
 import { handleMissionReadRequest } from "./mission-read-route.js";
+import {
+  registerMissionActionHandlers,
+} from "./mission-action-handlers.js";
+import type {
+  MissionTransitionDatabase,
+} from "./mission-transitions.js";
 
 const actionHandlerRegistry = new ActionHandlerRegistry();
 const API_PREFIX = "/api/v1";
