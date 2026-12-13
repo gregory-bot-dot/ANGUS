@@ -45,24 +45,27 @@ export class OpenRouterProvider implements AIProvider {
           .join("\n\n")
       : "Aucune compétence spécialisée n'est disponible.";
 
-    const modeInstructions =
-      request.mode === "mission_plan"
-        ? [
-            "MODE PLANIFICATION DE MISSION.",
-            "Retourne exclusivement un JSON valide, sans Markdown.",
-            "Format : title, objective, clarificationQuestions, steps.",
-            "Chaque étape contient title, description, skillIds et dependsOn.",
-            "dependsOn contient les indices des étapes préalables, à partir de zéro.",
-            "Utilise uniquement les identifiants explicitement fournis avec les compétences autorisées.",
-            "Si aucun identifiant exploitable n'est disponible, ne crée pas d'étape nécessitant une compétence.",
-            "N'invente aucun outil ni aucune permission.",
-            "Si des informations essentielles manquent, pose des questions dans clarificationQuestions et retourne steps vide.",
-            "Ne déclenche et ne prétends jamais exécuter une action.",
-          ]
-        : [
-            "Réponds clairement et utilement.",
-            "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
-          ];
+    
+  const modeInstructions =
+    mode === "mission_plan"
+      ? [
+          "MODE PLANIFICATION DE MISSION.",
+          "Retourne exclusivement un JSON valide, sans Markdown.",
+          "Format racine : title, objective, clarificationQuestions, steps.",
+          "Chaque étape contient obligatoirement : id, title, description, skillIds, toolIds, dependsOn.",
+          "Chaque id d'étape doit être unique.",
+          "skillIds contient uniquement les identifiants des compétences autorisées.",
+          "toolIds contient uniquement les outils explicitement déclarés par ces compétences. Si aucun outil n'est nécessaire, retourne [].",
+          "dependsOn contient les identifiants des étapes préalables, jamais des indices.",
+          "N'invente aucun identifiant, outil ou permission.",
+          "Si des informations essentielles manquent, renseigne clarificationQuestions et retourne steps vide.",
+          "Ne déclenche et ne prétends jamais exécuter une action.",
+        ]
+      : [
+          "Réponds clairement et utilement.",
+          "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
+        ];
+
 
     const systemPrompt = [
       "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
