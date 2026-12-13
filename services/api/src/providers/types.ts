@@ -3,10 +3,13 @@ export interface SkillInstruction {
   description: string;
   instructions: string;
 }
-
+export type AIProviderMode =
+  | "conversation"
+  | "mission_plan";
 export interface AIProviderRequest {
   message: string;
   skills: readonly SkillInstruction[];
+  mode?: AIProviderMode;
 }
 
 export interface AIProvider {
