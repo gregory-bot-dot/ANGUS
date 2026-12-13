@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createActionApproval,
   decideActionApproval,
+  consumeActionApproval,
   type ApprovalDatabase,
 } from "./action-approvals.js";
 
@@ -241,6 +242,120 @@ describe("ANGUS — Action approvals", () => {
     expect(result).toEqual({
       success: false,
       reason: "not_found",
+    });
+
+    expect(calls).toHaveLength(0);
+  });
+
+  it("consomme une approbation valide une seule fois", async () => {
+    const { database, calls } = createDatabase([0, 1]);
+
+    const result = await consumeActionApproval(
+      database,
+      {
+        approvalId: "approval-006",
+        userId: "user-001",
+        toolId: "calendar.create",
+        payload: { title: "Test" },
+      },
+      now
+    );
+
+    expect(result).toEqual({
+      success: true,
+      status: "consumed",
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1].query).toContain("status = 'approved'");
+    expect(calls[1].query).toContain("status = 'consumed'");
+    expect(calls[1].query).toContain("payload_hash = ?");
+    expect(calls[1].values).toContain("user-001");
+    expect(calls[1].values).toContain("calendar.create");
+  });
+
+  it("refuse une approbation dont le contenu ne correspond pas", async () => {
+    const { database, calls } = createDatabase([0, 0]);
+
+    const result = await consumeActionApproval(
+      database,
+      {
+        approvalId: "approval-007",
+        userId: "user-001",
+        toolId: "calendar.create",
+        payload: { title: "Contenu modifié" },
+      },
+      now
+    );
+
+    expect(result).toEqual({
+      success: false,
+      reason: "not_available",
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1].query).toContain("payload_hash = ?");
+  });
+
+  it("refuse une approbation déjà consommée", async () => {
+    const { database } = createDatabase([0, 0]);
+
+    const result = await consumeActionApproval(
+      database,
+      {
+        approvalId: "approval-008",
+        userId: "user-001",
+        toolId: "calendar.create",
+        payload: { title: "Test" },
+      },
+      now
+    );
+
+    expect(result).toEqual({
+      success: false,
+      reason: "not_available",
+    });
+  });
+
+  it("refuse une approbation expirée", async () => {
+    const { database, calls } = createDatabase([1]);
+
+    const result = await consumeActionApproval(
+      database,
+      {
+        approvalId: "approval-009",
+        userId: "user-001",
+        toolId: "calendar.create",
+        payload: { title: "Test" },
+      },
+      now
+    );
+
+    expect(result).toEqual({
+      success: false,
+      reason: "expired",
+    });
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it("refuse un identifiant d'outil invalide à la consommation", async () => {
+    const { database, calls } = createDatabase();
+
+    const result = await consumeActionApproval(
+      database,
+      {
+        approvalId: "approval-010",
+        userId: "user-001",
+        toolId: "Invalid Tool",
+        payload: { title: "Test" },
+      },
+      now
+    );
+
+    expect(result).toEqual({
+      success: false,
+      reason: "not_available",
     });
 
     expect(calls).toHaveLength(0);
