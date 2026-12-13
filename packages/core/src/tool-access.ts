@@ -12,8 +12,7 @@ export interface SkillToolAccessResult {
 export function validateSkillToolAccess(
   skill: SkillManifest,
   registry: ToolRegistry,
-  granted: readonly PermissionLevel[],
-  approved = false
+  granted: readonly PermissionLevel[]
 ): SkillToolAccessResult {
   const errors: string[] = [];
 
@@ -48,9 +47,9 @@ export function validateSkillToolAccess(
         permission === "sensitive"
     );
 
-    if (requiresApproval && !approved) {
+    if (requiresApproval) {
       errors.push(
-        `Approbation explicite requise pour l'outil : ${toolId}.`
+        `Validation serveur requise avant exécution de l'outil : ${toolId}.`
       );
     }
   }
