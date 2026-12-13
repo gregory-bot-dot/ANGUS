@@ -250,6 +250,98 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.events[0].event_type).toBe("completed");
   });
 
+  it("déverrouille automatiquement une étape dépendante", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "running";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+      },
+      fixedDate
+    );
+
+    expect(result.status).toBe("updated");
+    expect(mock.getMission().steps[1].status).toBe("ready");
+  });
+
+  it("attend toutes les dépendances avant de déverrouiller", async () => {
+    const mission = createMission();
+
+    mission.steps[0].status = "running";
+    mission.steps[1].dependsOn = ["step-001", "step-003"];
+
+    mission.steps.push({
+      id: "step-003",
+      missionId: "mission-001",
+      title: "Troisième étape",
+      description: "Deuxième dépendance",
+      status: "running",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+    });
+
+    const mock = createDatabase(mission);
+
+    await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+      },
+      fixedDate
+    );
+
+    expect(mock.getMission().steps[1].status).toBe("pending");
+
+    await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-003",
+        userId: "user-001",
+        transition: "complete",
+      },
+      fixedDate
+    );
+
+    expect(mock.getMission().steps[1].status).toBe("ready");
+  });
+
+  it("ne déverrouille pas une étape en attente d'approbation", async () => {
+    const mission = createMission();
+
+    mission.steps[0].status = "running";
+    mission.steps[1].status = "awaiting_approval";
+
+    const mock = createDatabase(mission);
+
+    await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+      },
+      fixedDate
+    );
+
+    expect(mock.getMission().steps[1].status).toBe(
+      "awaiting_approval"
+    );
+  });
+
   it("enregistre l'échec et son motif", async () => {
     const mission = createMission();
     mission.steps[0].status = "running";
