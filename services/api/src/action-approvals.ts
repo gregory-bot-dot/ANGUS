@@ -155,7 +155,7 @@ export async function decideActionApproval(
 
   const timestamp = now.toISOString();
 
-  await database
+  const expired = await database
     .prepare(
       `UPDATE action_approvals
        SET status = 'expired'
@@ -167,17 +167,22 @@ export async function decideActionApproval(
     .bind(input.approvalId, input.userId, timestamp)
     .run();
 
+  if ((expired.meta?.changes ?? 0) === 1) {
+    return { success: false, reason: "expired" };
+  }
+
   const result = await database
     .prepare(
       `UPDATE action_approvals
        SET status = ?,
-           approved_at = ?
+           approved_at = CASE WHEN ? = 'approved' THEN ? ELSE NULL END
        WHERE approval_id = ?
          AND user_id = ?
          AND status = 'pending'
          AND expires_at > ?`
     )
     .bind(
+      input.decision,
       input.decision,
       timestamp,
       input.approvalId,
