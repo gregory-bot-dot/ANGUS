@@ -18,6 +18,7 @@ export async function generateGroqResponse(
   apiKey: string,
   skills: readonly SkillInstruction[] = []
 ): Promise<string> {
+  mode: "conversation" | "mission_plan" = "conversation"
   const skillInstructions = skills.length
     ? skills
         .map(
