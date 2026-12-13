@@ -1,0 +1,230 @@
+
+import { prepareMission } from "../../../packages/core/src/index.js";
+import { getAvailableSkills } from "../../../packages/core/src/skills.js";
+import { authenticateRequest } from "./auth.js";
+import { buildAuthenticatedContext } from "./context.js";
+import type { PermissionsDatabase } from "./permissions.js";
+import {
+  createAIProvider,
+  createFallbackProvider,
+} from "./providers/factory.js";
+import { isFallbackEligible } from "./providers/provider-error.js";
+import { parseAIPlannedMission } from "./mission-plan-parser.js";
+import { buildMissionPlanInput } from "./mission-plan-builder.js";
+import type { AIProvider } from "./providers/types.js";
+
+interface MissionPlanEnvironment {
+  ANGUS_FIREBASE_PROJECT_ID: string;
+  DB: PermissionsDatabase;
+  GROQ_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
+}
+
+const PATH = "/api/v1/missions/plan";
+const MAX_BODY_BYTES = 40 * 1024;
+
+function errorResponse(
+  code: string,
+  message: string,
+  status: number
+): Response {
+  return Response.json(
+    { status: "error", code, message },
+    { status }
+  );
+}
+
+export async function handleMissionPlanRequest(
+  request: Request,
+  env: MissionPlanEnvironment
+): Promise<Response | null> {
+  const url = new URL(request.url);
+
+  if (url.pathname !== PATH) {
+    return null;
+  }
+
+  if (request.method !== "POST") {
+    return errorResponse(
+      "METHOD_NOT_ALLOWED",
+      "Méthode non autorisée.",
+      405
+    );
+  }
+
+  const identity = await authenticateRequest(request, env);
+
+  if (!identity) {
+    return errorResponse(
+      "UNAUTHORIZED",
+      "Authentification requise.",
+      401
+    );
+  }
+
+  let context;
+
+  try {
+    context = await buildAuthenticatedContext(
+      identity,
+      env.DB
+    );
+  } catch {
+    return errorResponse(
+      "PERMISSIONS_UNAVAILABLE",
+      "Impossible de vérifier les permissions.",
+      503
+    );
+  }
+
+  if (
+    !context.permissions.includes("read") ||
+    !context.permissions.includes("prepare")
+  ) {
+    return errorResponse(
+      "FORBIDDEN",
+      "Les permissions read et prepare sont nécessaires.",
+      403
+    );
+  }
+
+  let body: unknown;
+
+  try {
+    const rawBody = await request.text();
+
+    if (
+      new TextEncoder().encode(rawBody).byteLength >
+      MAX_BODY_BYTES
+    ) {
+      return errorResponse(
+        "INVALID_REQUEST",
+        "Requête trop volumineuse.",
+        413
+      );
+    }
+
+    body = JSON.parse(rawBody);
+  } catch {
+    return errorResponse(
+      "INVALID_REQUEST",
+      "Corps JSON invalide.",
+      400
+    );
+  }
+
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    typeof (body as Record<string, unknown>).message !== "string" ||
+    !(body as { message: string }).message.trim()
+  ) {
+    return errorResponse(
+      "INVALID_REQUEST",
+      "Un objectif de mission est requis.",
+      400
+    );
+  }
+
+  const message = (body as { message: string }).message.trim();
+  const skills = getAvailableSkills(context.permissions);
+  const allowedSkillIds = skills.map((skill) => skill.id);
+
+  const providerRequest = {
+    message,
+    mode: "mission_plan" as const,
+    skills,
+  };
+
+  let rawPlan: string;
+  let activeProvider: AIProvider;
+
+  try {
+    const provider = createAIProvider(env);
+    const fallbackProvider = createFallbackProvider(env);
+
+    activeProvider = provider;
+
+    try {
+      rawPlan = await provider.generate(providerRequest);
+    } catch (error) {
+      if (
+        !fallbackProvider ||
+        !isFallbackEligible(error)
+      ) {
+        throw error;
+      }
+
+      activeProvider = fallbackProvider;
+      rawPlan = await fallbackProvider.generate(
+        providerRequest
+      );
+    }
+  } catch {
+    return errorResponse(
+      "AI_PROVIDER_UNAVAILABLE",
+      "Le moteur IA est momentanément indisponible.",
+      502
+    );
+  }
+
+  let parsed;
+
+  try {
+    parsed = parseAIPlannedMission(
+      rawPlan,
+      allowedSkillIds
+    );
+  } catch {
+    return errorResponse(
+      "INVALID_AI_PLAN",
+      "ANGUS n'a pas produit un plan exploitable.",
+      502
+    );
+  }
+
+  if (parsed.status === "clarification") {
+    return Response.json({
+      status: "clarification",
+      questions: parsed.questions,
+      metadata: {
+        provider: activeProvider.id,
+        model: activeProvider.model,
+      },
+    });
+  }
+
+  try {
+    const input = buildMissionPlanInput(
+      parsed.plan,
+      {
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      }
+    );
+
+    const mission = prepareMission(input, context);
+
+    return Response.json(
+      {
+        status: "success",
+        mission,
+        metadata: {
+          stage: "mission-planned",
+          provider: activeProvider.id,
+          model: activeProvider.model,
+          executed: false,
+        },
+      },
+      { status: 201 }
+    );
+  } catch {
+    return errorResponse(
+      "MISSION_PLAN_REJECTED",
+      "Le plan ne respecte pas les compétences ou permissions disponibles.",
+      403
+    );
+  }
+}
