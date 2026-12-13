@@ -18,6 +18,7 @@ import { handleMemoryRequest } from "./memory-routes.js";
 import { handleActionApprovalRequest } from "./action-approval-routes.js";
 import { handleActionExecutionRequest } from "./action-execution-route.js";
 import { ActionHandlerRegistry } from "./action-handler-registry.js";
+import { handleMissionPlanRequest } from "./mission-plan-route.js";
 
 const actionHandlerRegistry = new ActionHandlerRegistry();
 const API_PREFIX = "/api/v1";
@@ -75,14 +76,19 @@ export default {
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
     const isApprovalPath =
-  pathname === `${API_PREFIX}/action-approvals` ||
-  /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
+      pathname === `${API_PREFIX}/action-approvals` ||
+      /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
+
+    const isMissionPlanPath =
+      pathname === `${API_PREFIX}/missions/plan`;
+
     if (
       request.method === "OPTIONS" &&
       (
         pathname === `${API_PREFIX}/requests` ||
         isMemoryPath ||
-        isApprovalPath
+        isApprovalPath ||
+        isMissionPlanPath
       )
     ) {
       if (origin !== ALLOWED_ORIGIN) {
@@ -262,15 +268,26 @@ export default {
 
       return withCors(Response.json(result), origin);
     }
-const executionResponse = await handleActionExecutionRequest(
-  request,
-  env,
-  actionHandlerRegistry
-);
 
-if (executionResponse) {
-  return withCors(executionResponse, origin);
-}
+    const missionPlanResponse = await handleMissionPlanRequest(
+      request,
+      env
+    );
+
+    if (missionPlanResponse) {
+      return withCors(missionPlanResponse, origin);
+    }
+
+    const executionResponse = await handleActionExecutionRequest(
+      request,
+      env,
+      actionHandlerRegistry
+    );
+
+    if (executionResponse) {
+      return withCors(executionResponse, origin);
+    }
+
     const approvalResponse = await handleActionApprovalRequest(
       request,
       env
