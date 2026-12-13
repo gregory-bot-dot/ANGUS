@@ -16,7 +16,10 @@ import type { PermissionsDatabase } from "./permissions.js";
 import type { ApprovalDatabase } from "./action-approvals.js";
 import { handleMemoryRequest } from "./memory-routes.js";
 import { handleActionApprovalRequest } from "./action-approval-routes.js";
+import { handleActionExecutionRequest } from "./action-execution-route.js";
+import { ActionHandlerRegistry } from "./action-handler-registry.js";
 
+const actionHandlerRegistry = new ActionHandlerRegistry();
 const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
@@ -72,9 +75,8 @@ export default {
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
     const isApprovalPath =
-      pathname === `${API_PREFIX}/action-approvals` ||
-      /^\/api\/v1\/action-approvals\/[^/]+\/decision$/.test(pathname);
-
+  pathname === `${API_PREFIX}/action-approvals` ||
+  /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
     if (
       request.method === "OPTIONS" &&
       (
@@ -260,7 +262,15 @@ export default {
 
       return withCors(Response.json(result), origin);
     }
+const executionResponse = await handleActionExecutionRequest(
+  request,
+  env,
+  actionHandlerRegistry
+);
 
+if (executionResponse) {
+  return withCors(executionResponse, origin);
+}
     const approvalResponse = await handleActionApprovalRequest(
       request,
       env
