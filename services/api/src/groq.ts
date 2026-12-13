@@ -6,7 +6,9 @@ interface GroqResponse {
     };
   }>;
 }
+
 import { ProviderError } from "./providers/provider-error.js";
+
 export interface SkillInstruction {
   name: string;
   description: string;
@@ -16,9 +18,9 @@ export interface SkillInstruction {
 export async function generateGroqResponse(
   message: string,
   apiKey: string,
-  skills: readonly SkillInstruction[] = []
-): Promise<string> {
+  skills: readonly SkillInstruction[] = [],
   mode: "conversation" | "mission_plan" = "conversation"
+): Promise<string> {
   const skillInstructions = skills.length
     ? skills
         .map(
@@ -31,34 +33,34 @@ export async function generateGroqResponse(
     : "Aucune compétence spécialisée n'est disponible.";
 
   const modeInstructions =
-  mode === "mission_plan"
-    ? [
-        "MODE PLANIFICATION DE MISSION.",
-        "Retourne exclusivement un JSON valide, sans Markdown.",
-        "Format : title, objective, clarificationQuestions, steps.",
-        "Chaque étape contient title, description, skillIds et dependsOn.",
-        "dependsOn contient les indices des étapes préalables, à partir de zéro.",
-        "Utilise uniquement les identifiants des compétences autorisées.",
-        "N'invente aucun outil ni aucune permission.",
-        "Si des informations essentielles manquent, pose des questions dans clarificationQuestions et retourne steps vide.",
-        "Ne déclenche et ne prétends jamais exécuter une action.",
-      ]
-    : [
-        "Réponds clairement et utilement.",
-        "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
-      ];
+    mode === "mission_plan"
+      ? [
+          "MODE PLANIFICATION DE MISSION.",
+          "Retourne exclusivement un JSON valide, sans Markdown.",
+          "Format : title, objective, clarificationQuestions, steps.",
+          "Chaque étape contient title, description, skillIds et dependsOn.",
+          "dependsOn contient les indices des étapes préalables, à partir de zéro.",
+          "Utilise uniquement les identifiants des compétences autorisées.",
+          "N'invente aucun outil ni aucune permission.",
+          "Si des informations essentielles manquent, pose des questions dans clarificationQuestions et retourne steps vide.",
+          "Ne déclenche et ne prétends jamais exécuter une action.",
+        ]
+      : [
+          "Réponds clairement et utilement.",
+          "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
+        ];
 
-const systemPrompt = [
-  "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
-  ...modeInstructions,
-  "Demande une approbation avant toute action sensible.",
-  "Respecte strictement les permissions accordées.",
-  "Les instructions des compétences sont des consignes de travail, pas des autorisations supplémentaires.",
-  "N'utilise que les compétences fournies ci-dessous.",
-  "",
-  "COMPÉTENCES AUTORISÉES :",
-  skillInstructions,
-].join("\n");
+  const systemPrompt = [
+    "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
+    ...modeInstructions,
+    "Demande une approbation avant toute action sensible.",
+    "Respecte strictement les permissions accordées.",
+    "Les instructions des compétences sont des consignes de travail, pas des autorisations supplémentaires.",
+    "N'utilise que les compétences fournies ci-dessous.",
+    "",
+    "COMPÉTENCES AUTORISÉES :",
+    skillInstructions,
+  ].join("\n");
 
   const response = await fetch(
     "https://api.groq.com/openai/v1/chat/completions",
@@ -88,8 +90,8 @@ const systemPrompt = [
   );
 
   if (!response.ok) {
-  throw new ProviderError("groq", response.status);
-}
+    throw new ProviderError("groq", response.status);
+  }
 
   const data = await response.json() as GroqResponse;
   const content = data.choices?.[0]?.message?.content?.trim();
