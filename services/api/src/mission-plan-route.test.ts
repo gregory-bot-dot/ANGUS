@@ -1,0 +1,326 @@
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  prepareMission: vi.fn(),
+  getAvailableSkills: vi.fn(),
+  authenticateRequest: vi.fn(),
+  buildAuthenticatedContext: vi.fn(),
+  createAIProvider: vi.fn(),
+  createFallbackProvider: vi.fn(),
+  isFallbackEligible: vi.fn(),
+  parseAIPlannedMission: vi.fn(),
+  buildMissionPlanInput: vi.fn(),
+}));
+
+vi.mock("../../../packages/core/src/index.js", () => ({
+  prepareMission: mocks.prepareMission,
+}));
+
+vi.mock("../../../packages/core/src/skills.js", () => ({
+  getAvailableSkills: mocks.getAvailableSkills,
+}));
+
+vi.mock("./auth.js", () => ({
+  authenticateRequest: mocks.authenticateRequest,
+}));
+
+vi.mock("./context.js", () => ({
+  buildAuthenticatedContext: mocks.buildAuthenticatedContext,
+}));
+
+vi.mock("./providers/factory.js", () => ({
+  createAIProvider: mocks.createAIProvider,
+  createFallbackProvider: mocks.createFallbackProvider,
+}));
+
+vi.mock("./providers/provider-error.js", () => ({
+  isFallbackEligible: mocks.isFallbackEligible,
+}));
+
+vi.mock("./mission-plan-parser.js", () => ({
+  parseAIPlannedMission: mocks.parseAIPlannedMission,
+}));
+
+vi.mock("./mission-plan-builder.js", () => ({
+  buildMissionPlanInput: mocks.buildMissionPlanInput,
+}));
+
+import { handleMissionPlanRequest } from "./mission-plan-route.js";
+
+const identity = {
+  userId: "user-verified",
+  issuer: "firebase",
+  authenticatedAt: "2026-12-13T10:00:00.000Z",
+};
+
+const context = {
+  identity,
+  permissions: ["read", "prepare"],
+};
+
+const provider = {
+  id: "groq",
+  model: "openai/gpt-oss-120b",
+  generate: vi.fn(),
+};
+
+const plan = {
+  title: "Organiser la semaine",
+  objective: "Préparer les tâches de la semaine.",
+  clarificationQuestions: [],
+  steps: [
+    {
+      title: "Lister les tâches",
+      description: "Identifier les tâches à réaliser.",
+      skillIds: ["organisation"],
+      dependsOn: [],
+    },
+  ],
+};
+
+const missionInput = {
+  id: "mission-001",
+  title: plan.title,
+  objective: plan.objective,
+  createdAt: "2026-12-13T10:00:00.000Z",
+  steps: [],
+};
+
+const mission = {
+  ...missionInput,
+  status: "planned",
+};
+
+const env = {
+  ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
+  DB: {} as never,
+} as Parameters<typeof handleMissionPlanRequest>[1];
+
+function createRequest(
+  body: unknown,
+  path = "/api/v1/missions/plan"
+) {
+  return new Request(`https://angus.test${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer test-token",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("ANGUS API — Préparation des missions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    provider.generate.mockResolvedValue("plan-json");
+
+    mocks.authenticateRequest.mockResolvedValue(identity);
+
+    mocks.buildAuthenticatedContext.mockResolvedValue(context);
+
+    mocks.getAvailableSkills.mockReturnValue([
+      {
+        id: "organisation",
+        name: "Organisation",
+        description: "Organisation des tâches.",
+        instructions: "Organiser les tâches.",
+      },
+    ]);
+
+    mocks.createAIProvider.mockReturnValue(provider);
+    mocks.createFallbackProvider.mockReturnValue(null);
+    mocks.isFallbackEligible.mockReturnValue(false);
+
+    mocks.parseAIPlannedMission.mockReturnValue({
+      status: "ready",
+      plan,
+    });
+
+    mocks.buildMissionPlanInput.mockReturnValue(missionInput);
+    mocks.prepareMission.mockReturnValue(mission);
+  });
+
+  it("ignore les routes qui ne concernent pas les missions", async () => {
+    const response = await handleMissionPlanRequest(
+      createRequest({}, "/api/v1/unknown"),
+      env
+    );
+
+    expect(response).toBeNull();
+  });
+
+  it("refuse les méthodes autres que POST", async () => {
+    const response = await handleMissionPlanRequest(
+      new Request("https://angus.test/api/v1/missions/plan"),
+      env
+    );
+
+    expect(response?.status).toBe(405);
+    expect(mocks.authenticateRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuse une requête sans authentification", async () => {
+    mocks.authenticateRequest.mockResolvedValue(null);
+
+    const response = await handleMissionPlanRequest(
+      createRequest({ message: "Organise ma semaine" }),
+      env
+    );
+
+    expect(response?.status).toBe(401);
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+  });
+
+  it("refuse un utilisateur sans permission prepare", async () => {
+    mocks.buildAuthenticatedContext.mockResolvedValue({
+      identity,
+      permissions: ["read"],
+    });
+
+    const response = await handleMissionPlanRequest(
+      createRequest({ message: "Organise ma semaine" }),
+      env
+    );
+
+    expect(response?.status).toBe(403);
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+  });
+
+  it("refuse un utilisateur sans permission read", async () => {
+    mocks.buildAuthenticatedContext.mockResolvedValue({
+      identity,
+      permissions: ["prepare"],
+    });
+
+    const response = await handleMissionPlanRequest(
+      createRequest({ message: "Organise ma semaine" }),
+      env
+    );
+
+    expect(response?.status).toBe(403);
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+  });
+
+  it("refuse un objectif vide ou invalide", async () => {
+    const response = await handleMissionPlanRequest(
+      createRequest({ message: "   " }),
+      env
+    );
+
+    expect(response?.status).toBe(400);
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+  });
+
+  it("refuse une requête trop volumineuse", async () => {
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "A".repeat(41 * 1024),
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(413);
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+  });
+
+  it("prépare une mission sans exécuter ses actions", async () => {
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(201);
+    expect(result.status).toBe("success");
+    expect(result.metadata.stage).toBe("mission-planned");
+    expect(result.metadata.executed).toBe(false);
+
+    expect(mocks.prepareMission).toHaveBeenCalledWith(
+      missionInput,
+      context
+    );
+  });
+
+  it("ne transmet au moteur IA que les compétences autorisées", async () => {
+    await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+      }),
+      env
+    );
+
+    expect(mocks.getAvailableSkills).toHaveBeenCalledWith(
+      context.permissions
+    );
+
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "mission_plan",
+        skills: expect.arrayContaining([
+          expect.objectContaining({
+            id: "organisation",
+          }),
+        ]),
+      })
+    );
+  });
+
+  it("demande des précisions sans créer de mission", async () => {
+    mocks.parseAIPlannedMission.mockReturnValue({
+      status: "clarification",
+      questions: ["Quelle est la date souhaitée ?"],
+    });
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise un événement",
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("clarification");
+    expect(result.questions).toHaveLength(1);
+    expect(mocks.prepareMission).not.toHaveBeenCalled();
+  });
+
+  it("refuse un plan IA invalide", async () => {
+    mocks.parseAIPlannedMission.mockImplementation(() => {
+      throw new Error("Plan invalide");
+    });
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(502);
+    expect(mocks.prepareMission).not.toHaveBeenCalled();
+  });
+
+  it("gère une indisponibilité du moteur IA", async () => {
+    provider.generate.mockRejectedValue(
+      new Error("Provider unavailable")
+    );
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(502);
+    expect(mocks.prepareMission).not.toHaveBeenCalled();
+  });
+});
