@@ -1,6 +1,9 @@
 
 import { describe, expect, it } from "vitest";
-import { processRequest } from "./index.js";
+import {
+  processRequest,
+  prepareMission,
+} from "./index.js";
 import type { CoreRequest } from "../../contracts/src/index.js";
 import {
   getAvailableSkills,
@@ -188,5 +191,68 @@ describe("ANGUS CORE", () => {
     );
 
     expect(skills).toEqual([]);
+  });
+  it("prépare une mission depuis le CORE", () => {
+    const mission = prepareMission(
+      {
+        id: "mission-core-001",
+        title: "Organiser un projet",
+        objective: "Préparer les étapes du projet",
+        createdAt: "2026-12-13T00:00:00.000Z",
+        steps: [
+          {
+            id: "step-001",
+            title: "Créer le planning",
+            description: "Définir les étapes du projet",
+            skillIds: ["organisation"],
+            toolIds: [],
+            dependsOn: [],
+          },
+        ],
+      },
+      {
+        identity: {
+          userId: "user-001",
+          issuer: "https://securetoken.google.com/angus",
+          authenticatedAt: "2026-12-13T00:00:00.000Z",
+        },
+        permissions: ["prepare"],
+      }
+    );
+
+    expect(mission.userId).toBe("user-001");
+    expect(mission.status).toBe("planned");
+    expect(mission.steps[0].status).toBe("ready");
+  });
+
+  it("refuse de préparer une mission sans permission", () => {
+    expect(() =>
+      prepareMission(
+        {
+          id: "mission-core-002",
+          title: "Projet interdit",
+          objective: "Préparer un projet",
+          createdAt: "2026-12-13T00:00:00.000Z",
+          steps: [
+            {
+              id: "step-001",
+              title: "Créer le planning",
+              description: "Définir les étapes",
+              skillIds: ["organisation"],
+              toolIds: [],
+              dependsOn: [],
+            },
+          ],
+        },
+        {
+          identity: {
+            userId: "user-001",
+            issuer: "https://securetoken.google.com/angus",
+            authenticatedAt: "2026-12-13T00:00:00.000Z",
+          },
+          permissions: ["read"],
+        }
+      )
+    ).toThrow("Permission insuffisante : prepare.");
   });
 });
