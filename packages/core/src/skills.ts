@@ -10,7 +10,7 @@ import { validateSkillToolAccess } from "./tool-access.js";
 const skillRegistry = createDefaultSkillRegistry();
 const toolRegistry = new ToolRegistry();
 
-function filterAuthorizedSkills(
+export function filterSkillsByToolAccess(
   skills: SkillManifest[],
   permissions: readonly PermissionLevel[],
   tools: ToolRegistry
@@ -28,7 +28,7 @@ export function getAvailableSkills(
   permissions: readonly PermissionLevel[],
   tools: ToolRegistry = toolRegistry
 ): SkillManifest[] {
-  return filterAuthorizedSkills(
+  return filterSkillsByToolAccess(
     skillRegistry.availableForPermissions(permissions),
     permissions,
     tools
@@ -40,7 +40,7 @@ export function getSkillsForMessage(
   permissions: readonly PermissionLevel[],
   tools: ToolRegistry = toolRegistry
 ): SkillManifest[] {
-  return filterAuthorizedSkills(
+  return filterSkillsByToolAccess(
     skillRegistry.selectForMessage(message, permissions),
     permissions,
     tools
