@@ -82,7 +82,7 @@ function createDatabase(
       return statement;
     }),
 
-    async batch(batchStatements: any[]) {
+        batch: vi.fn(async (batchStatements: any[]) => {
       const update = batchStatements[0];
       const event = batchStatements[1];
 
@@ -127,7 +127,7 @@ function createDatabase(
         { meta: { changes: 1 } },
         { meta: { changes: 1 } },
       ];
-    },
+    }),
   };
 
   return {
