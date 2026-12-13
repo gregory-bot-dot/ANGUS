@@ -65,12 +65,8 @@ function createDatabase(
           return statement;
         },
 
-        async all<T>() {
+                async all<T>() {
           if (query.includes("SELECT mission_data")) {
-            if (updateChanges === 0) {
-              return { results: [] as T[] };
-            }
-
             return {
               results: [
                 { mission_data: storedMission },
