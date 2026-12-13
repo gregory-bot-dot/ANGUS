@@ -22,6 +22,8 @@ const MISSION_PATH = /^\/api\/v1\/missions\/([^/]+)$/;
 const MISSION_EVENTS_PATH =
   /^\/api\/v1\/missions\/([^/]+)\/events$/;
 
+const DEFAULT_EVENT_LIMIT = 100;
+
 function jsonError(
   code: string,
   message: string,
@@ -146,7 +148,7 @@ export async function handleMissionReadRequest(
 
     if (eventsMatch) {
       const rawLimit = url.searchParams.get("limit");
-      let limit = 100;
+      let limit = DEFAULT_EVENT_LIMIT;
 
       if (rawLimit !== null) {
         if (!/^\d+$/.test(rawLimit)) {
@@ -186,9 +188,21 @@ export async function handleMissionReadRequest(
       });
     }
 
+    const events = await listMissionEvents(
+      env.DB,
+      identity.userId,
+      missionId,
+      DEFAULT_EVENT_LIMIT
+    );
+
     return Response.json({
       status: "success",
       mission,
+      events,
+      metadata: {
+        eventCount: events.length,
+        eventLimit: DEFAULT_EVENT_LIMIT,
+      },
     });
   } catch {
     return jsonError(
