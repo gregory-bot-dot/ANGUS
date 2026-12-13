@@ -1,0 +1,319 @@
+
+import type {
+  Mission,
+  MissionStep,
+  MissionStepStatus,
+} from "../../../packages/contracts/src/index.js";
+
+interface MissionStepRow {
+  mission_data: string;
+}
+
+interface MissionStepStatement {
+  bind(...values: unknown[]): MissionStepStatement;
+  all<T>(): Promise<{ results?: T[] }>;
+}
+
+export interface MissionStepDatabase {
+  prepare(query: string): MissionStepStatement;
+  batch(statements: any[]): Promise<any[]>;
+}
+
+export type MissionStepTransition =
+  | "start"
+  | "complete"
+  | "fail";
+
+const TRANSITIONS: Record<
+  MissionStepTransition,
+  {
+    from: MissionStepStatus;
+    to: MissionStepStatus;
+    event: "started" | "completed" | "failed";
+  }
+> = {
+  start: {
+    from: "ready",
+    to: "running",
+    event: "started",
+  },
+  complete: {
+    from: "running",
+    to: "completed",
+    event: "completed",
+  },
+  fail: {
+    from: "running",
+    to: "failed",
+    event: "failed",
+  },
+};
+
+function validateIdentifier(value: string): void {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 128
+  ) {
+    throw new Error("Identifiant invalide.");
+  }
+}
+
+function parseMission(data: string): Mission {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    throw new Error("Données de mission corrompues.");
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !("id" in parsed) ||
+    !("userId" in parsed) ||
+    !("steps" in parsed) ||
+    typeof parsed.id !== "string" ||
+    typeof parsed.userId !== "string" ||
+    !Array.isArray(parsed.steps)
+  ) {
+    throw new Error("Structure de mission invalide.");
+  }
+
+  return parsed as Mission;
+}
+
+function validateStep(
+  step: MissionStep
+): void {
+  if (
+    !step ||
+    typeof step !== "object" ||
+    typeof step.id !== "string" ||
+    !step.id.trim() ||
+    typeof step.missionId !== "string" ||
+    !step.missionId.trim() ||
+    typeof step.status !== "string" ||
+    !Array.isArray(step.dependsOn)
+  ) {
+    throw new Error("Données d'étape invalides.");
+  }
+}
+
+export async function transitionMissionStep(
+  database: MissionStepDatabase,
+  input: {
+    missionId: string;
+    stepId: string;
+    userId: string;
+    transition: MissionStepTransition;
+    result?: unknown;
+    error?: string;
+  },
+  now = new Date()
+): Promise<{
+  status:
+    | "updated"
+    | "not_found_or_conflict"
+    | "dependency_not_completed";
+  stepStatus?: MissionStepStatus;
+}> {
+  if (!input) {
+    throw new Error("Contexte de transition invalide.");
+  }
+
+  validateIdentifier(input.missionId);
+  validateIdentifier(input.stepId);
+  validateIdentifier(input.userId);
+
+  const definition = TRANSITIONS[input.transition];
+
+  if (!definition) {
+    throw new Error("Transition d'étape invalide.");
+  }
+
+  if (
+    input.transition === "fail" &&
+    (typeof input.error !== "string" ||
+      !input.error.trim())
+  ) {
+    throw new Error("Une erreur doit être fournie.");
+  }
+
+  let serializedResult: string | undefined;
+
+  if (input.transition === "complete" && input.result !== undefined) {
+    try {
+      serializedResult = JSON.stringify(input.result);
+
+      if (serializedResult === undefined) {
+        throw new Error();
+      }
+    } catch {
+      throw new Error("Résultat d'étape invalide.");
+    }
+  }
+
+  const selected = await database
+    .prepare(
+      `SELECT mission_data
+       FROM missions
+       WHERE id = ?
+         AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(input.missionId, input.userId)
+    .all<MissionStepRow>();
+
+  const row = selected.results?.[0];
+
+  if (!row) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  const mission = parseMission(row.mission_data);
+
+  if (mission.userId !== input.userId) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  const matchingSteps = mission.steps.filter(
+    (step) => step.id === input.stepId
+  );
+
+  if (matchingSteps.length !== 1) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  const step = matchingSteps[0];
+  validateStep(step);
+
+  if (
+    step.missionId !== input.missionId ||
+    step.status !== definition.from
+  ) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  if (input.transition === "start") {
+    const dependenciesCompleted = step.dependsOn.every(
+      (dependencyId) =>
+        mission.steps.some(
+          (dependency) =>
+            dependency.id === dependencyId &&
+            dependency.status === "completed"
+        )
+    );
+
+    if (!dependenciesCompleted) {
+      return { status: "dependency_not_completed" };
+    }
+  }
+
+  const updatedAt = now.toISOString();
+
+  const updatedMission: Mission = {
+    ...mission,
+    updatedAt,
+    steps: mission.steps.map((currentStep) => {
+      if (currentStep.id !== input.stepId) {
+        return currentStep;
+      }
+
+      const updatedStep: MissionStep = {
+        ...currentStep,
+        status: definition.to,
+      };
+
+      if (input.transition === "start") {
+        delete updatedStep.result;
+        delete updatedStep.error;
+      }
+
+      if (input.transition === "complete") {
+        delete updatedStep.error;
+
+        if (serializedResult !== undefined) {
+          updatedStep.result = JSON.parse(serializedResult);
+        } else {
+          delete updatedStep.result;
+        }
+      }
+
+      if (input.transition === "fail") {
+        delete updatedStep.result;
+        updatedStep.error = input.error!.trim();
+      }
+
+      return updatedStep;
+    }),
+  };
+
+  const eventId = crypto.randomUUID();
+
+  const updateMission = database
+    .prepare(
+      `UPDATE missions
+       SET mission_data = ?,
+           updated_at = ?
+       WHERE id = ?
+         AND user_id = ?
+         AND mission_data = ?`
+    )
+    .bind(
+      JSON.stringify(updatedMission),
+      updatedAt,
+      input.missionId,
+      input.userId,
+      row.mission_data
+    );
+
+  const insertEvent = database
+    .prepare(
+      `INSERT INTO mission_step_events (
+         id,
+         mission_id,
+         step_id,
+         user_id,
+         actor_user_id,
+         event_type,
+         from_status,
+         to_status,
+         created_at
+       )
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE changes() = 1`
+    )
+    .bind(
+      eventId,
+      input.missionId,
+      input.stepId,
+      input.userId,
+      input.userId,
+      definition.event,
+      definition.from,
+      definition.to,
+      updatedAt
+    );
+
+  const results = await database.batch([
+    updateMission,
+    insertEvent,
+  ]);
+
+  if ((results[0]?.meta?.changes ?? 0) !== 1) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  if ((results[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error(
+      "Historique de l'étape non enregistré."
+    );
+  }
+
+  return {
+    status: "updated",
+    stepStatus: definition.to,
+  };
+}
