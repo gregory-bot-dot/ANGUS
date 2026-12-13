@@ -227,7 +227,21 @@ export async function transitionMissionStep(
     ...mission,
     updatedAt,
     steps: mission.steps.map((currentStep) => {
-      if (currentStep.id !== input.stepId) {
+            if (currentStep.id !== input.stepId) {
+        if (
+          input.transition === "complete" &&
+          currentStep.status === "pending" &&
+          currentStep.dependsOn.every(
+            (dependencyId) =>
+              completedStepIds.has(dependencyId)
+          )
+        ) {
+          return {
+            ...currentStep,
+            status: "ready",
+          };
+        }
+
         return currentStep;
       }
 
