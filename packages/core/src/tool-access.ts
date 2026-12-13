@@ -12,7 +12,8 @@ export interface SkillToolAccessResult {
 export function validateSkillToolAccess(
   skill: SkillManifest,
   registry: ToolRegistry,
-  granted: readonly PermissionLevel[]
+  granted: readonly PermissionLevel[],
+  approved = false
 ): SkillToolAccessResult {
   const errors: string[] = [];
 
@@ -27,7 +28,9 @@ export function validateSkillToolAccess(
   }
 
   for (const toolId of skill.tools) {
-    if (!registry.has(toolId)) {
+    const tool = registry.get(toolId);
+
+    if (!tool) {
       errors.push(`Outil inconnu : ${toolId}.`);
       continue;
     }
@@ -35,6 +38,19 @@ export function validateSkillToolAccess(
     if (!registry.isAuthorized(toolId, granted)) {
       errors.push(
         `Permission insuffisante pour l'outil : ${toolId}.`
+      );
+      continue;
+    }
+
+    const requiresApproval = tool.requiredPermissions.some(
+      (permission) =>
+        permission === "modify" ||
+        permission === "sensitive"
+    );
+
+    if (requiresApproval && !approved) {
+      errors.push(
+        `Approbation explicite requise pour l'outil : ${toolId}.`
       );
     }
   }
