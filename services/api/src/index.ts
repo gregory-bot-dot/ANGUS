@@ -14,18 +14,20 @@ import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import type { ApprovalDatabase } from "./action-approvals.js";
+import type { MissionDatabase } from "./mission-store.js";
 import { handleMemoryRequest } from "./memory-routes.js";
 import { handleActionApprovalRequest } from "./action-approval-routes.js";
 import { handleActionExecutionRequest } from "./action-execution-route.js";
 import { ActionHandlerRegistry } from "./action-handler-registry.js";
 import { handleMissionPlanRequest } from "./mission-plan-route.js";
+import { handleMissionReadRequest } from "./mission-read-route.js";
 
 const actionHandlerRegistry = new ActionHandlerRegistry();
 const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase & ApprovalDatabase;
+  DB: PermissionsDatabase & ApprovalDatabase & MissionDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -82,13 +84,21 @@ export default {
     const isMissionPlanPath =
       pathname === `${API_PREFIX}/missions/plan`;
 
+    const isMissionReadPath =
+      pathname === `${API_PREFIX}/missions` ||
+      (
+        /^\/api\/v1\/missions\/[^/]+$/.test(pathname) &&
+        !isMissionPlanPath
+      );
+
     if (
       request.method === "OPTIONS" &&
       (
         pathname === `${API_PREFIX}/requests` ||
         isMemoryPath ||
         isApprovalPath ||
-        isMissionPlanPath
+        isMissionPlanPath ||
+        isMissionReadPath
       )
     ) {
       if (origin !== ALLOWED_ORIGIN) {
@@ -102,7 +112,9 @@ export default {
             "Access-Control-Allow-Methods":
               isMemoryPath
                 ? "GET, POST, DELETE, OPTIONS"
-                : "POST, OPTIONS",
+                : isMissionReadPath
+                  ? "GET, OPTIONS"
+                  : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
               "Authorization, Content-Type",
             "Access-Control-Max-Age": "86400",
@@ -267,6 +279,15 @@ export default {
       }
 
       return withCors(Response.json(result), origin);
+    }
+
+    const missionReadResponse = await handleMissionReadRequest(
+      request,
+      env
+    );
+
+    if (missionReadResponse) {
+      return withCors(missionReadResponse, origin);
     }
 
     const missionPlanResponse = await handleMissionPlanRequest(
