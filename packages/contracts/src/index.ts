@@ -1,60 +1,124 @@
-
 export type PermissionLevel =
-  | "read"
-  | "prepare"
-  | "modify"
-  | "sensitive";
+| “read”
+| “prepare”
+| “modify”
+| “sensitive”;
 
-export type CoreStatus = "success" | "error";
+export type CoreStatus = “success” | “error”;
 
 export type AngusErrorCode =
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "INVALID_REQUEST"
-  | "CORE_ERROR"
-  | "INTERNAL_ERROR";
+| “UNAUTHORIZED”
+| “FORBIDDEN”
+| “INVALID_REQUEST”
+| “CORE_ERROR”
+| “INTERNAL_ERROR”;
 
 export interface RequestInput {
-  message: string;
-  conversationId?: string;
+message: string;
+conversationId?: string;
 }
 
 export interface CoreRequest {
-  requestId: string;
-  context: AuthenticatedContext;
-  message: string;
-  conversationId?: string;
-  createdAt: string;
+requestId: string;
+context: AuthenticatedContext;
+message: string;
+conversationId?: string;
+createdAt: string;
 }
 
 export interface CoreResponse {
-  requestId: string;
-  status: CoreStatus;
-  message: string;
-  metadata?: Record<string, unknown>;
+requestId: string;
+status: CoreStatus;
+message: string;
+metadata?: Record<string, unknown>;
 }
 
 export interface AngusError {
-  code: AngusErrorCode;
-  message: string;
-  requestId?: string;
-}
-
-
-/**
- * Identité vérifiée par l'API après authentification.
- * Ne peut pas être construite à partir des données du navigateur.
- */
-export interface AuthenticatedIdentity {
-  userId: string;
-  issuer: string;
-  authenticatedAt: string;
+code: AngusErrorCode;
+message: string;
+requestId?: string;
 }
 
 /**
- * Contexte de sécurité construit exclusivement par l'API.
- */
-export interface AuthenticatedContext {
-  identity: AuthenticatedIdentity;
-  permissions: PermissionLevel[];
-}
+
+* Identité vérifiée par l’API après authentification.
+* Ne peut pas être construite à partir des données du navigateur.
+    */
+    export interface AuthenticatedIdentity {
+    userId: string;
+    issuer: string;
+    authenticatedAt: string;
+    }
+
+/**
+
+* Contexte de sécurité construit exclusivement par l’API.
+    */
+    export interface AuthenticatedContext {
+    identity: AuthenticatedIdentity;
+    permissions: PermissionLevel[];
+    }
+
+/**
+
+* États possibles d’une mission.
+    */
+    export type MissionStatus =
+    | “draft”
+    | “planned”
+    | “awaiting_approval”
+    | “running”
+    | “paused”
+    | “completed”
+    | “failed”
+    | “cancelled”;
+
+/**
+
+* États possibles d’une étape de mission.
+    */
+    export type MissionStepStatus =
+    | “pending”
+    | “ready”
+    | “awaiting_approval”
+    | “running”
+    | “completed”
+    | “failed”
+    | “skipped”
+    | “cancelled”;
+
+/**
+
+* Étape individuelle d’une mission.
+    */
+    export interface MissionStep {
+    id: string;
+    missionId: string;
+    title: string;
+    description: string;
+    status: MissionStepStatus;
+    skillIds: string[];
+    toolIds: string[];
+    requiredPermissions: PermissionLevel[];
+    dependsOn: string[];
+    result?: unknown;
+    error?: string;
+    }
+
+/**
+
+* Mission appartenant à un utilisateur authentifié.
+    */
+    export interface Mission {
+    id: string;
+    userId: string;
+    title: string;
+    objective: string;
+    status: MissionStatus;
+    steps: MissionStep[];
+    createdAt: string;
+    updatedAt: string;
+    completedAt?: string;
+    result?: unknown;
+    error?: string;
+    }
