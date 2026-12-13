@@ -6,7 +6,15 @@ import type {
 
 import { isAuthenticatedContext } from "../../security/src/index.js";
 import { getSkillsForMessage } from "./skills.js";
-
+import type { AuthenticatedContext } from "../../contracts/src/index.js";
+import {
+  createMissionPlan,
+  type MissionPlanInput,
+} from "./missions.js";
+import {
+  getCoreSkillRegistry,
+  getCoreToolRegistry,
+} from "./skills.js";
 export function processRequest(
   request: CoreRequest
 ): CoreResponse {
