@@ -153,9 +153,12 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
     expect(result.toolIds).toContain("unauthorized.tool");
   });
 
-  it("exige une approbation pour un outil de modification", () => {
+  it("bloque un outil de modification même si la permission est accordée", () => {
     const result = validateSkillToolAccess(
-      createSkill({ tools: ["calendar.modify"] }),
+      createSkill({
+        tools: ["calendar.modify"],
+        permissions: ["modify"],
+      }),
       createRegistry(),
       ["modify"]
     );
@@ -163,27 +166,11 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
     expect(result.authorized).toBe(false);
     expect(result.toolIds).toEqual([]);
     expect(result.errors).toContain(
-      "Approbation explicite requise pour l'outil : calendar.modify."
+      "Validation serveur requise avant exécution de l'outil : calendar.modify."
     );
   });
 
-  it("autorise un outil de modification après approbation", () => {
-    const result = validateSkillToolAccess(
-      createSkill({
-        tools: ["calendar.modify"],
-        permissions: ["modify"],
-      }),
-      createRegistry(),
-      ["modify"],
-      true
-    );
-
-    expect(result.authorized).toBe(true);
-    expect(result.toolIds).toEqual(["calendar.modify"]);
-    expect(result.errors).toEqual([]);
-  });
-
-  it("exige une approbation pour un outil sensible", () => {
+  it("bloque un outil sensible même si la permission est accordée", () => {
     const registry = new ToolRegistry();
 
     registry.register({
@@ -205,8 +192,7 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
     expect(result.authorized).toBe(false);
     expect(result.toolIds).toEqual([]);
     expect(result.errors).toContain(
-      "Approbation explicite requise pour l'outil : account.sensitive."
+      "Validation serveur requise avant exécution de l'outil : account.sensitive."
     );
   });
-
 });
