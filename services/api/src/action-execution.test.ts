@@ -24,12 +24,21 @@ describe("ANGUS — Action execution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    mocks.loadAndConsumeApprovedAction.mockResolvedValue({
-      success: true,
-      status: "consumed",
-      toolId: "calendar.create",
-      payload: { title: "Réunion" },
-    });
+        mocks.loadAndConsumeApprovedAction.mockImplementation(
+      async (_database, input) => {
+        input.beforeConsume?.(
+          "calendar.create",
+          { title: "Réunion" }
+        );
+
+        return {
+          success: true,
+          status: "consumed",
+          toolId: "calendar.create",
+          payload: { title: "Réunion" },
+        };
+      }
+    );
   });
 
   it("exécute une action approuvée avec le contexte utilisateur", async () => {
