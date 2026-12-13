@@ -1,0 +1,245 @@
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateRequest: vi.fn(),
+  buildAuthenticatedContext: vi.fn(),
+  getMission: vi.fn(),
+  listMissions: vi.fn(),
+}));
+
+vi.mock("./auth.js", () => ({
+  authenticateRequest: mocks.authenticateRequest,
+}));
+
+vi.mock("./context.js", () => ({
+  buildAuthenticatedContext: mocks.buildAuthenticatedContext,
+}));
+
+vi.mock("./mission-store.js", () => ({
+  getMission: mocks.getMission,
+  listMissions: mocks.listMissions,
+}));
+
+import { handleMissionReadRequest } from "./mission-read-route.js";
+
+const identity = {
+  userId: "user-verified",
+  issuer: "firebase",
+  authenticatedAt: "2026-12-13T10:00:00.000Z",
+};
+
+const context = {
+  identity,
+  permissions: ["read", "prepare"],
+};
+
+const mission = {
+  id: "mission-001",
+  userId: "user-verified",
+  title: "Organiser la semaine",
+  objective: "Préparer les tâches de la semaine.",
+  status: "planned",
+  createdAt: "2026-12-13T10:00:00.000Z",
+  updatedAt: "2026-12-13T10:00:00.000Z",
+  steps: [],
+};
+
+const env = {
+  ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
+  DB: {} as never,
+} as Parameters<typeof handleMissionReadRequest>[1];
+
+function createRequest(path: string) {
+  return new Request(`https://angus.test${path}`, {
+    method: "GET",
+    headers: {
+      Authorization: "Bearer test-token",
+    },
+  });
+}
+
+describe("ANGUS API — Consultation des missions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mocks.authenticateRequest.mockResolvedValue(identity);
+    mocks.buildAuthenticatedContext.mockResolvedValue(context);
+
+    mocks.listMissions.mockResolvedValue([mission]);
+    mocks.getMission.mockResolvedValue(mission);
+  });
+
+  it("ignore les routes qui ne concernent pas les missions", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/unknown"),
+      env
+    );
+
+    expect(response).toBeNull();
+    expect(mocks.authenticateRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuse les méthodes autres que GET", async () => {
+    const response = await handleMissionReadRequest(
+      new Request("https://angus.test/api/v1/missions", {
+        method: "POST",
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(405);
+    expect(mocks.authenticateRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuse une consultation sans authentification", async () => {
+    mocks.authenticateRequest.mockResolvedValue(null);
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions"),
+      env
+    );
+
+    expect(response?.status).toBe(401);
+    expect(mocks.listMissions).not.toHaveBeenCalled();
+  });
+
+  it("refuse un utilisateur sans permission read", async () => {
+    mocks.buildAuthenticatedContext.mockResolvedValue({
+      identity,
+      permissions: ["prepare"],
+    });
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions"),
+      env
+    );
+
+    expect(response?.status).toBe(403);
+    expect(mocks.listMissions).not.toHaveBeenCalled();
+  });
+
+  it("signale une indisponibilité du contrôle des permissions", async () => {
+    mocks.buildAuthenticatedContext.mockRejectedValue(
+      new Error("Database unavailable")
+    );
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions"),
+      env
+    );
+
+    expect(response?.status).toBe(503);
+    expect(mocks.listMissions).not.toHaveBeenCalled();
+  });
+
+  it("liste uniquement les missions de l'utilisateur authentifié", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("success");
+    expect(result.missions).toHaveLength(1);
+    expect(result.missions[0].id).toBe("mission-001");
+    expect(result.metadata.count).toBe(1);
+    expect(result.metadata.limit).toBe(100);
+
+    expect(mocks.listMissions).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified"
+    );
+  });
+
+  it("consulte une mission en utilisant l'identité authentifiée", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("success");
+    expect(result.mission.id).toBe("mission-001");
+
+    expect(mocks.getMission).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001"
+    );
+  });
+
+  it("ne permet pas de consulter une mission appartenant à un autre utilisateur", async () => {
+    mocks.getMission.mockResolvedValue(null);
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-other-user"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(404);
+    expect(result.code).toBe("NOT_FOUND");
+
+    expect(mocks.getMission).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-other-user"
+    );
+  });
+
+  it("refuse un identifiant de mission invalide", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/%2F"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(400);
+    expect(result.code).toBe("INVALID_MISSION_ID");
+    expect(mocks.getMission).not.toHaveBeenCalled();
+  });
+
+  it("signale une indisponibilité du stockage des missions", async () => {
+    mocks.listMissions.mockRejectedValue(
+      new Error("D1 unavailable")
+    );
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(503);
+    expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
+  });
+
+  it("ne transmet jamais un userId fourni par le navigateur", async () => {
+    await handleMissionReadRequest(
+      createRequest(
+        "/api/v1/missions/mission-001?userId=attacker-user"
+      ),
+      env
+    );
+
+    expect(mocks.getMission).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001"
+    );
+
+    expect(mocks.getMission).not.toHaveBeenCalledWith(
+      env.DB,
+      "attacker-user",
+      "mission-001"
+    );
+  });
+});
