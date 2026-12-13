@@ -21,9 +21,13 @@ describe("ANGUS Security", () => {
     expect(canPerformAction(["read"], "modify")).toBe(false);
   });
 
-  it("autorise une modification si la permission existe", () => {
-    expect(canPerformAction(["modify"], "modify")).toBe(true);
-  });
+  it("refuse une modification sans confirmation", () => {
+  expect(canPerformAction(["modify"], "modify")).toBe(false);
+});
+
+it("autorise une modification après confirmation", () => {
+  expect(canPerformAction(["modify"], "modify", true)).toBe(true);
+});
 
   it("refuse une action sensible sans confirmation", () => {
     expect(canPerformAction(["sensitive"], "sensitive")).toBe(false);
