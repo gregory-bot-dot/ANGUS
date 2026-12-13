@@ -15,6 +15,9 @@ import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import type { ApprovalDatabase } from "./action-approvals.js";
 import type { MissionDatabase } from "./mission-store.js";
+import type {
+  MissionEventDatabase,
+} from "./mission-event-store.js";
 import { handleMemoryRequest } from "./memory-routes.js";
 import { handleActionApprovalRequest } from "./action-approval-routes.js";
 import { handleActionExecutionRequest } from "./action-execution-route.js";
@@ -33,9 +36,10 @@ const API_PREFIX = "/api/v1";
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase
-  & ApprovalDatabase
-  & MissionDatabase
-  & MissionTransitionDatabase;
+    & ApprovalDatabase
+    & MissionDatabase
+    & MissionTransitionDatabase
+    & MissionEventDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -94,10 +98,7 @@ export default {
 
     const isMissionReadPath =
       pathname === `${API_PREFIX}/missions` ||
-      (
-        /^\/api\/v1\/missions\/[^/]+$/.test(pathname) &&
-        !isMissionPlanPath
-      );
+      /^\/api\/v1\/missions\/[^/]+(?:\/events)?$/.test(pathname);
 
     if (
       request.method === "OPTIONS" &&
@@ -306,12 +307,14 @@ export default {
     if (missionPlanResponse) {
       return withCors(missionPlanResponse, origin);
     }
-const actionHandlerRegistry = new ActionHandlerRegistry();
 
-registerMissionActionHandlers(
-  actionHandlerRegistry,
-  env.DB
-);
+    const actionHandlerRegistry = new ActionHandlerRegistry();
+
+    registerMissionActionHandlers(
+      actionHandlerRegistry,
+      env.DB
+    );
+
     const executionResponse = await handleActionExecutionRequest(
       request,
       env,
