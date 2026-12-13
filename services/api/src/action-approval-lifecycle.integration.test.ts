@@ -18,36 +18,31 @@ import { ActionHandlerRegistry } from "./action-handler-registry.js";
 describe("ANGUS — Cycle réel des approbations D1", () => {
   const database = env.DB as unknown as ApprovalDatabase;
 
-  beforeAll(async () => {
-    await env.DB.exec(`
+    beforeAll(async () => {
+    await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS action_approvals (
         approval_id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         tool_id TEXT NOT NULL,
         action_payload TEXT NOT NULL,
         payload_hash TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending'
-          CHECK (
-            status IN (
-              'pending',
-              'approved',
-              'rejected',
-              'consumed',
-              'expired'
-            )
-          ),
+        status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL,
         expires_at TEXT NOT NULL,
         approved_at TEXT,
         consumed_at TEXT
-      );
+      )
+    `).run();
 
+    await env.DB.prepare(`
       CREATE INDEX IF NOT EXISTS idx_action_approvals_user
-      ON action_approvals(user_id, status);
+      ON action_approvals(user_id, status)
+    `).run();
 
+    await env.DB.prepare(`
       CREATE INDEX IF NOT EXISTS idx_action_approvals_expiry
-      ON action_approvals(status, expires_at);
-    `);
+      ON action_approvals(status, expires_at)
+    `).run();
   });
 
   it("crée, approuve, exécute une seule fois et bloque la seconde exécution", async () => {
