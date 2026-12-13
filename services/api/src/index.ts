@@ -28,12 +28,14 @@ import type {
   MissionTransitionDatabase,
 } from "./mission-transitions.js";
 
-const actionHandlerRegistry = new ActionHandlerRegistry();
 const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase & ApprovalDatabase & MissionDatabase;
+  DB: PermissionsDatabase
+  & ApprovalDatabase
+  & MissionDatabase
+  & MissionTransitionDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -304,7 +306,12 @@ export default {
     if (missionPlanResponse) {
       return withCors(missionPlanResponse, origin);
     }
+const actionHandlerRegistry = new ActionHandlerRegistry();
 
+registerMissionActionHandlers(
+  actionHandlerRegistry,
+  env.DB
+);
     const executionResponse = await handleActionExecutionRequest(
       request,
       env,
