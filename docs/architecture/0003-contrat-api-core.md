@@ -1,130 +1,222 @@
-ANGUS — Contrat entre l’API et le CORE
 
-Document : ARCH-0003
-Date : 10 décembre 2026
-Statut : Proposition de fondation
+# ANGUS — Contrat entre l’API et le CORE
 
-1. Objectif
+- Document : ARCH-0003
+- Date de mise à jour : 13 décembre 2026
+- Statut : Contrat de référence — socle implémenté
 
-Définir un contrat stable entre l’API ANGUS et son moteur central CORE.
+## 1. Objectif
 
-Ce contrat doit fonctionner indépendamment du fournisseur IA, de l’interface et des futurs modules.
+Définir les échanges entre l'API ANGUS et son moteur central CORE.
 
-2. Principe général
+Ce contrat garantit une séparation entre :
+- L'authentification et les autorisations.
+- Le traitement central des demandes.
+- Les fournisseurs d'intelligence artificielle.
+- L'interface utilisateur.
 
-Le chemin d’une demande est le suivant :
+## 2. Principe général
 
-1. L’utilisateur transmet une demande à l’API.
-2. L’API vérifie son identité et ses autorisations.
-3. L’API valide et normalise la demande.
-4. Le CORE reçoit une demande structurée.
-5. Le CORE traite la demande et retourne un résultat.
-6. L’API transmet la réponse à l’interface.
+Le traitement d'une demande suit ce chemin :
 
-L’interface ne communique jamais directement avec le CORE.
+1. L'utilisateur transmet une demande à l'API.
+2. L'API vérifie son identité.
+3. L'API charge ses permissions depuis le serveur.
+4. L'API valide et normalise la demande.
+5. L'API construit un contexte authentifié.
+6. Le CORE valide la demande et sélectionne les Skills adaptées.
+7. L'API sollicite le fournisseur IA configuré.
+8. L'API retourne une réponse structurée à l'interface.
 
-3. Première API publique
+L'interface ne communique jamais directement avec le CORE.
 
-Préfixe : /api/v1
+## 3. API publique initiale
 
-Vérification du service
+Préfixe : `/api/v1`
 
-GET /api/v1/health
+### Vérification du service
 
-Permet de vérifier que l’API fonctionne.
+`GET /api/v1/health`
 
-La réponse ne doit exposer aucune information confidentielle.
+Permet de vérifier que l'API fonctionne.
 
-Transmission d’une demande
+La réponse expose uniquement les informations générales du service.
 
-POST /api/v1/requests
+### Transmission d'une demande
 
-Entrée initiale :
+`POST /api/v1/requests`
 
-* message : texte de la demande.
-* conversationId : identifiant facultatif de conversation.
+Entrée :
 
-L’identité de l’utilisateur et ses permissions sont déterminées côté serveur. Elles ne sont jamais considérées comme fiables lorsqu’elles proviennent directement du navigateur.
+- `message` : texte de la demande.
+- `conversationId` : identifiant facultatif de conversation.
 
-4. Contrat interne transmis au CORE
+L'identité et les permissions ne sont jamais acceptées comme fiables depuis le navigateur.
 
-Chaque demande interne contient :
+L'API les construit exclusivement côté serveur.
 
-* requestId : identifiant unique de la requête.
-* userId : utilisateur authentifié.
-* message : contenu de la demande.
-* conversationId : contexte de conversation éventuel.
-* permissions : autorisations vérifiées par l’API.
-* createdAt : date de création.
+Les autres routes, notamment MEMORY et les approbations d'actions, possèdent leurs propres traitements et ne sont pas détaillées par ce contrat.
 
-Le CORE reçoit uniquement les informations nécessaires à son traitement.
+## 4. Contexte transmis au CORE
 
-5. Contrat de réponse du CORE
+Le type `CoreRequest` est défini dans :
 
-Chaque réponse contient :
+`packages/contracts/src/index.ts`
 
-* requestId : identifiant de la requête d’origine.
-* status : état du traitement.
-* message : réponse destinée à l’utilisateur.
-* metadata : informations techniques facultatives.
+Sa structure est la suivante :
+
+- `requestId` : identifiant unique de la requête.
+- `context` : contexte authentifié construit côté serveur.
+  - `identity.userId` : identifiant de l'utilisateur.
+  - `identity.issuer` : fournisseur d'identité.
+  - `identity.authenticatedAt` : date de vérification de l'identité.
+  - `permissions` : permissions vérifiées.
+- `message` : contenu de la demande.
+- `conversationId` : contexte de conversation facultatif.
+- `createdAt` : date de création.
+
+Le CORE ne reçoit jamais directement le jeton Firebase.
+
+## 5. Responsabilités de l'API
+
+L'API est responsable de :
+
+- Vérifier l'authentification.
+- Charger les permissions depuis D1.
+- Refuser les demandes non autorisées.
+- Valider les entrées.
+- Construire le contexte authentifié.
+- Appeler le CORE.
+- Sélectionner le fournisseur IA disponible.
+- Appliquer le mécanisme de secours lorsque l'erreur le permet.
+- Retourner une réponse structurée.
+
+L'API reste la frontière de confiance du système.
+
+## 6. Responsabilités du CORE
+
+Le CORE est implémenté dans :
+
+`packages/core/src/index.ts`
+
+Sa fonction principale est `processRequest`.
+
+Il doit :
+
+- Vérifier la validité de la demande.
+- Vérifier le contexte authentifié.
+- Identifier les Skills pertinentes.
+- Retourner un résultat structuré.
+- Ne pas dépendre de l'interface.
+- Ne pas dépendre d'un fournisseur IA particulier.
+
+Le CORE constitue actuellement un socle de traitement et de validation. Il ne représente pas encore l'orchestrateur complet des missions autonomes.
+
+## 7. Contrat de réponse
+
+Le type `CoreResponse` définit :
+
+- `requestId` : identifiant de la requête d'origine.
+- `status` : état du traitement.
+- `message` : réponse destinée à l'utilisateur.
+- `metadata` : informations techniques facultatives.
 
 Les états initiaux sont :
 
-* success
-* error
+- `success`
+- `error`
 
-Les états de mission plus avancés seront définis ultérieurement.
+Les métadonnées peuvent notamment préciser l'étape de traitement, les Skills sélectionnées ou le fournisseur IA utilisé.
 
-6. Gestion des erreurs
+## 8. Fournisseurs IA
 
-Les erreurs doivent être structurées et compréhensibles.
+La sélection des fournisseurs est gérée côté API, indépendamment du CORE.
 
-Codes initiaux :
+Les fournisseurs disposent d'une interface commune.
 
-* UNAUTHORIZED : utilisateur non authentifié.
-* FORBIDDEN : permission insuffisante.
-* INVALID_REQUEST : demande invalide.
-* CORE_ERROR : erreur interne du moteur.
-* INTERNAL_ERROR : erreur serveur inattendue.
+Le système actuel prévoit :
+- Un fournisseur principal.
+- Un fournisseur de secours lorsqu'il est configuré.
+- Un basculement uniquement pour les erreurs considérées comme récupérables.
 
-Aucune erreur ne doit exposer de clé, de secret ou de donnée privée.
+Le CORE ne doit pas contenir de logique propre à Groq, OpenRouter ou à un autre fournisseur.
 
-7. Règles de sécurité
+Les clés API restent exclusivement côté serveur.
 
-* L’API reste responsable de l’authentification.
-* Le CORE ne fait pas confiance aux permissions non vérifiées.
-* Les données reçues sont validées.
-* Les identifiants sont contrôlés côté serveur.
-* Les erreurs sont journalisées sans enregistrer inutilement des données sensibles.
-* Une action sensible exige une autorisation et une confirmation adaptées.
+## 9. Gestion des erreurs
 
-8. Indépendance du CORE
+Les erreurs doivent être structurées et ne jamais exposer de secret.
 
-Le CORE ne dépend pas :
+Les codes de base définis dans les contrats sont :
 
-* De Cloudflare Workers.
-* De Cloudflare Pages.
-* D’une base de données particulière.
-* D’un fournisseur IA particulier.
-* D’un framework d’interface.
+- `UNAUTHORIZED` : utilisateur non authentifié.
+- `FORBIDDEN` : permission insuffisante.
+- `INVALID_REQUEST` : demande invalide.
+- `CORE_ERROR` : erreur du moteur central.
+- `INTERNAL_ERROR` : erreur serveur inattendue.
+
+L'API utilise également des codes propres à ses services, notamment :
+
+- `PERMISSIONS_UNAVAILABLE` : permissions impossibles à vérifier.
+- `AI_PROVIDER_UNAVAILABLE` : aucun fournisseur IA utilisable.
+
+Ces codes peuvent évoluer avec les services sans modifier le contrat fondamental du CORE.
+
+## 10. Règles de sécurité
+
+- L'API reste responsable de l'authentification.
+- Les permissions sont chargées côté serveur.
+- Le CORE vérifie la structure du contexte reçu.
+- Les données reçues sont validées.
+- Les erreurs ne doivent exposer aucun secret.
+- Les actions sensibles exigent les autorisations et confirmations adaptées.
+- Aucun composant ne doit contourner SECURITY.
+
+## 11. Indépendance du CORE
+
+Le CORE ne doit pas dépendre :
+
+- De Cloudflare Workers.
+- De Cloudflare Pages.
+- De Firebase.
+- D'une base de données particulière.
+- D'un fournisseur IA particulier.
+- D'un framework d'interface.
 
 Il reçoit des données structurées et retourne des résultats structurés.
 
-9. Périmètre initial
+## 12. État d'implémentation
 
-Ce contrat définit uniquement les échanges fondamentaux.
+Au 13 décembre 2026 :
 
-Il ne met pas encore en place :
+- Contrats TypeScript : présents.
+- CORE initial : implémenté et testé.
+- Validation du contexte authentifié : présente.
+- Sélection des Skills : présente.
+- Authentification côté API : présente.
+- Chargement des permissions : présent.
+- Appel des fournisseurs IA : présent.
+- Mécanisme de secours fournisseur : présent.
+- Tests automatisés : présents.
 
-* La mémoire persistante.
-* Le routage entre modèles IA.
-* Les Skills.
-* Les agents.
-* Les missions autonomes.
-* Les automatisations.
+L'orchestration complète des missions, des agents et des outils reste à construire.
 
-Ces fonctionnalités seront ajoutées progressivement sans casser le contrat initial.
+## 13. Règle d'évolution
 
-10. Prochaine étape
+Toute modification du contrat doit :
 
-Créer le premier CORE exécutable, indépendant de l’API, avec des tests vérifiant ses entrées, ses sorties et ses erreurs.
+1. Mettre à jour les types partagés.
+2. Préserver la séparation API / CORE.
+3. Ajouter ou adapter les tests.
+4. Vérifier la compatibilité avec SECURITY.
+5. Mettre à jour cette documentation.
+
+Le contrat ne doit pas être modifié uniquement pour répondre à une particularité d'un fournisseur IA.
+
+## 14. Références
+
+- ARCH-0002 : Structure du dépôt et contrats internes.
+- ARCH-0004 : Contrat d'identité ANGUS.
+- `packages/contracts/src/index.ts`
+- `packages/core/src/index.ts`
+- `services/api/src/index.ts`
