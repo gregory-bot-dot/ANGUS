@@ -9,7 +9,7 @@ export type JsonValue =
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   run(): Promise<{ meta?: { changes?: number } }>;
-  first<T>(): Promise<T | null>;
+  first?<T>(): Promise<T | null>;
 }
 
 export interface ApprovalDatabase {
@@ -349,7 +349,7 @@ export async function loadAndConsumeApprovedAction(
     };
   }
 
-  const row = await database
+    const statement = database
     .prepare(
       `SELECT tool_id, action_payload, status
        FROM action_approvals
@@ -357,12 +357,15 @@ export async function loadAndConsumeApprovedAction(
          AND user_id = ?
        LIMIT 1`
     )
-    .bind(input.approvalId, input.userId)
-    .first<{
-      tool_id: unknown;
-      action_payload: unknown;
-      status: unknown;
-    }>();
+    .bind(input.approvalId, input.userId) as D1Statement & {
+      first<T>(): Promise<T | null>;
+    };
+
+  const row = await statement.first<{
+    tool_id: unknown;
+    action_payload: unknown;
+    status: unknown;
+  }>();
 
   if (!row || row.status !== "approved") {
     return {
