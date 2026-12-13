@@ -11,19 +11,17 @@ import {
 } from "./providers/factory.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
-import {
-  buildAuthenticatedContext,
-} from "./context.js";
-import type {
-  PermissionsDatabase,
-} from "./permissions.js";
+import { buildAuthenticatedContext } from "./context.js";
+import type { PermissionsDatabase } from "./permissions.js";
+import type { ApprovalDatabase } from "./action-approvals.js";
 import { handleMemoryRequest } from "./memory-routes.js";
+import { handleActionApprovalRequest } from "./action-approval-routes.js";
 
 const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase;
+  DB: PermissionsDatabase & ApprovalDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -73,11 +71,16 @@ export default {
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
+    const isApprovalPath =
+      pathname === `${API_PREFIX}/action-approvals` ||
+      /^\/api\/v1\/action-approvals\/[^/]+\/decision$/.test(pathname);
+
     if (
       request.method === "OPTIONS" &&
       (
         pathname === `${API_PREFIX}/requests` ||
-        isMemoryPath
+        isMemoryPath ||
+        isApprovalPath
       )
     ) {
       if (origin !== ALLOWED_ORIGIN) {
@@ -88,9 +91,10 @@ export default {
         new Response(null, {
           status: 204,
           headers: {
-            "Access-Control-Allow-Methods": isMemoryPath
-              ? "GET, POST, DELETE, OPTIONS"
-              : "POST, OPTIONS",
+            "Access-Control-Allow-Methods":
+              isMemoryPath
+                ? "GET, POST, DELETE, OPTIONS"
+                : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
               "Authorization, Content-Type",
             "Access-Control-Max-Age": "86400",
@@ -207,7 +211,7 @@ export default {
 
       if (result.status === "success") {
         try {
-                    const provider = createAIProvider(env);
+          const provider = createAIProvider(env);
           const fallbackProvider = createFallbackProvider(env);
 
           const providerRequest = {
@@ -255,6 +259,15 @@ export default {
       }
 
       return withCors(Response.json(result), origin);
+    }
+
+    const approvalResponse = await handleActionApprovalRequest(
+      request,
+      env
+    );
+
+    if (approvalResponse) {
+      return withCors(approvalResponse, origin);
     }
 
     const memoryResponse = await handleMemoryRequest(
