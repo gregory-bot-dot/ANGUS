@@ -49,7 +49,29 @@ describe("GroqProvider", () => {
     expect(generateGroqResponse).toHaveBeenCalledWith(
       request.message,
       "test-api-key",
-      request.skills
+      request.skills,
+      undefined
+    );
+  });
+
+  it("transmet le mode de planification au moteur Groq", async () => {
+    vi.mocked(generateGroqResponse).mockResolvedValue(
+      '{"title":"Planning","steps":[]}'
+    );
+
+    const provider = new GroqProvider("test-api-key");
+
+    await provider.generate({
+      message: "Organise mon projet",
+      skills: [],
+      mode: "mission_plan",
+    });
+
+    expect(generateGroqResponse).toHaveBeenCalledWith(
+      "Organise mon projet",
+      "test-api-key",
+      [],
+      "mission_plan"
     );
   });
 });
