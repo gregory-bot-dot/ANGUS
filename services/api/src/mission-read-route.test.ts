@@ -47,7 +47,19 @@ const mission = {
   status: "planned",
   createdAt: "2026-12-13T10:00:00.000Z",
   updatedAt: "2026-12-13T10:00:00.000Z",
-  steps: [],
+  steps: [
+    {
+      id: "step-001",
+      missionId: "mission-001",
+      title: "Analyser les tâches",
+      description: "Identifier les priorités.",
+      status: "ready",
+      skillIds: ["organisation"],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+    },
+  ],
 };
 
 const events = [
@@ -191,6 +203,29 @@ describe("ANGUS API — Consultation des missions", () => {
     );
   });
 
+  it("inclut les étapes et l'historique dans la consultation détaillée", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("success");
+    expect(result.mission.steps).toEqual(mission.steps);
+    expect(result.events).toEqual(events);
+    expect(result.metadata.eventCount).toBe(1);
+    expect(result.metadata.eventLimit).toBe(100);
+
+    expect(mocks.listMissionEvents).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001",
+      100
+    );
+  });
+
   it("ne permet pas de consulter une mission appartenant à un autre utilisateur", async () => {
     mocks.getMission.mockResolvedValue(null);
 
@@ -203,6 +238,7 @@ describe("ANGUS API — Consultation des missions", () => {
 
     expect(response?.status).toBe(404);
     expect(result.code).toBe("NOT_FOUND");
+    expect(mocks.listMissionEvents).not.toHaveBeenCalled();
   });
 
   it("refuse un identifiant de mission invalide", async () => {
@@ -255,7 +291,7 @@ describe("ANGUS API — Consultation des missions", () => {
     );
   });
 
-  it("consulte l'historique d'une mission appartenant à l'utilisateur", async () => {
+  it("consulte l'historique seul avec la limite par défaut", async () => {
     const response = await handleMissionReadRequest(
       createRequest("/api/v1/missions/mission-001/events"),
       env
@@ -264,17 +300,8 @@ describe("ANGUS API — Consultation des missions", () => {
     const result = await response?.json();
 
     expect(response?.status).toBe(200);
-    expect(result.status).toBe("success");
-    expect(result.missionId).toBe("mission-001");
     expect(result.events).toEqual(events);
-    expect(result.metadata.count).toBe(1);
     expect(result.metadata.limit).toBe(100);
-
-    expect(mocks.getMission).toHaveBeenCalledWith(
-      env.DB,
-      "user-verified",
-      "mission-001"
-    );
 
     expect(mocks.listMissionEvents).toHaveBeenCalledWith(
       env.DB,
@@ -284,7 +311,7 @@ describe("ANGUS API — Consultation des missions", () => {
     );
   });
 
-  it("respecte la limite demandée pour l'historique", async () => {
+  it("respecte la limite demandée pour l'historique seul", async () => {
     const response = await handleMissionReadRequest(
       createRequest("/api/v1/missions/mission-001/events?limit=25"),
       env
@@ -336,13 +363,29 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(mocks.listMissionEvents).not.toHaveBeenCalled();
   });
 
-  it("signale une indisponibilité du stockage de l'historique", async () => {
+  it("signale une indisponibilité du stockage de l'historique seul", async () => {
     mocks.listMissionEvents.mockRejectedValue(
       new Error("D1 unavailable")
     );
 
     const response = await handleMissionReadRequest(
       createRequest("/api/v1/missions/mission-001/events"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(503);
+    expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
+  });
+
+  it("signale une indisponibilité de l'historique dans le détail", async () => {
+    mocks.listMissionEvents.mockRejectedValue(
+      new Error("D1 unavailable")
+    );
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001"),
       env
     );
 
