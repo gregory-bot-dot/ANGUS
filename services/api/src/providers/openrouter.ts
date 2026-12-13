@@ -3,6 +3,7 @@ import type {
   AIProvider,
   AIProviderRequest,
 } from "./types.js";
+import { ProviderError } from "./provider-error.js";
 
 interface OpenRouterResponse {
   choices?: Array<{
@@ -11,7 +12,7 @@ interface OpenRouterResponse {
     };
   }>;
 }
-import { ProviderError } from "./provider-error.js";
+
 export class OpenRouterProvider implements AIProvider {
   readonly id = "openrouter";
   readonly model: string;
@@ -36,6 +37,7 @@ export class OpenRouterProvider implements AIProvider {
       ? request.skills
           .map(
             (skill) =>
+              `Identifiant : ${skill.id ?? "non fourni"}\n` +
               `Compétence : ${skill.name}\n` +
               `Description : ${skill.description}\n` +
               `Instructions : ${skill.instructions}`
@@ -43,10 +45,28 @@ export class OpenRouterProvider implements AIProvider {
           .join("\n\n")
       : "Aucune compétence spécialisée n'est disponible.";
 
+    const modeInstructions =
+      request.mode === "mission_plan"
+        ? [
+            "MODE PLANIFICATION DE MISSION.",
+            "Retourne exclusivement un JSON valide, sans Markdown.",
+            "Format : title, objective, clarificationQuestions, steps.",
+            "Chaque étape contient title, description, skillIds et dependsOn.",
+            "dependsOn contient les indices des étapes préalables, à partir de zéro.",
+            "Utilise uniquement les identifiants explicitement fournis avec les compétences autorisées.",
+            "Si aucun identifiant exploitable n'est disponible, ne crée pas d'étape nécessitant une compétence.",
+            "N'invente aucun outil ni aucune permission.",
+            "Si des informations essentielles manquent, pose des questions dans clarificationQuestions et retourne steps vide.",
+            "Ne déclenche et ne prétends jamais exécuter une action.",
+          ]
+        : [
+            "Réponds clairement et utilement.",
+            "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
+          ];
+
     const systemPrompt = [
       "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
-      "Réponds clairement et utilement.",
-      "Tu peux proposer des actions, mais tu ne prétends jamais les avoir exécutées.",
+      ...modeInstructions,
       "Demande une approbation avant toute action sensible.",
       "Respecte strictement les permissions accordées.",
       "Les instructions des compétences sont des consignes de travail, pas des autorisations supplémentaires.",
@@ -84,8 +104,8 @@ export class OpenRouterProvider implements AIProvider {
     );
 
     if (!response.ok) {
-  throw new ProviderError("openrouter", response.status);
-}
+      throw new ProviderError("openrouter", response.status);
+    }
 
     const data = await response.json() as OpenRouterResponse;
     const content = data.choices?.[0]?.message?.content?.trim();
