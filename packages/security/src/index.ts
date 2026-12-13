@@ -45,9 +45,11 @@ export function hasPermission(
   return grantedPermissions.includes(requiredPermission);
 }
 
+
 /**
  * Vérifie si une action peut être exécutée.
- * Une action sensible exige toujours une confirmation explicite.
+ * Toute modification ou action sensible exige
+ * une confirmation explicite.
  */
 export function canPerformAction(
   grantedPermissions: readonly PermissionLevel[],
@@ -58,12 +60,16 @@ export function canPerformAction(
     return false;
   }
 
-  if (requiredPermission === "sensitive") {
+  if (
+    requiredPermission === "modify" ||
+    requiredPermission === "sensitive"
+  ) {
     return confirmed;
   }
 
   return true;
 }
+
 /**
  * Vérifie intégralement un contexte authentifié.
  */
