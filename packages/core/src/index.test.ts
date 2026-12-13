@@ -17,7 +17,7 @@ const validRequest: CoreRequest = {
     },
     permissions: ["read"],
   },
-  message: "Bonjour ANGUS",
+  message: "Recherche des informations",
   createdAt: "2026-12-10T00:00:00.000Z",
 };
 
@@ -92,7 +92,7 @@ describe("ANGUS CORE", () => {
     expect(skills.map((skill) => skill.id)).toEqual(["recherche"]);
   });
 
-  it("propose les compétences de préparation avec la permission exacte", () => {
+  it("propose les compétences de préparation avec prepare", () => {
     const skills = getAvailableSkills(["prepare"]);
 
     expect(skills.map((skill) => skill.id)).toEqual([
@@ -106,7 +106,7 @@ describe("ANGUS CORE", () => {
     expect(getAvailableSkills(["sensitive"])).toEqual([]);
   });
 
-  it("transmet la compétence Recherche avec la permission read", () => {
+  it("transmet Recherche pour une demande de recherche", () => {
     const result = processRequest(validRequest);
 
     expect(result.metadata?.skills).toEqual([
@@ -115,27 +115,36 @@ describe("ANGUS CORE", () => {
         name: "Recherche",
         description:
           "Analyse une question et organise les informations utiles.",
-          instructions:
+        instructions:
           "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Ne déclenche aucune action.",
       },
     ]);
   });
 
-  it("transmet Organisation et Rédaction avec prepare", () => {
+  it("sélectionne uniquement les compétences correspondant au message", () => {
     const result = processRequest({
       ...validRequest,
       context: {
         ...validRequest.context,
         permissions: ["prepare"],
       },
+      message: "Prépare un planning et un document",
     });
 
-    expect(result.metadata?.skills).toHaveLength(2);
     expect(
       (result.metadata?.skills as Array<{ id: string }>).map(
         (skill) => skill.id
       )
     ).toEqual(["organisation", "redaction"]);
+  });
+
+  it("ne transmet aucune compétence si le message ne correspond à aucune", () => {
+    const result = processRequest({
+      ...validRequest,
+      message: "Bonjour ANGUS",
+    });
+
+    expect(result.metadata?.skills).toEqual([]);
   });
 
   it("ne transmet aucune compétence sans permission adaptée", () => {
@@ -149,6 +158,7 @@ describe("ANGUS CORE", () => {
 
     expect(result.metadata?.skills).toEqual([]);
   });
+
   it("sélectionne Organisation pour une demande de planning", () => {
     const skills = getSkillsForMessage(
       "Aide-moi à faire du planning",
