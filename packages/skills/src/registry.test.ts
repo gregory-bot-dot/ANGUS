@@ -68,7 +68,33 @@ describe("ANGUS SKILLS — SkillRegistry", () => {
 
     expect(registry.size).toBe(0);
   });
+  it("refuse les identifiants d'outils mal formés", () => {
+    const registry = new SkillRegistry();
 
+    expect(() =>
+      registry.register(
+        createSkill({
+          tools: ["Calendar Read"],
+        })
+      )
+    ).toThrow("Liste des outils invalide.");
+
+    expect(registry.size).toBe(0);
+  });
+
+  it("refuse les outils déclarés en double", () => {
+    const registry = new SkillRegistry();
+
+    expect(() =>
+      registry.register(
+        createSkill({
+          tools: ["calendar.read", "calendar.read"],
+        })
+      )
+    ).toThrow("Liste des outils invalide.");
+
+    expect(registry.size).toBe(0);
+  });
   it("liste les compétences enregistrées", () => {
     const registry = new SkillRegistry();
 
