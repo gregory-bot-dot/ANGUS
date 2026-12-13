@@ -313,6 +313,10 @@ export async function consumeActionApproval(
 export interface LoadApprovedActionInput {
   approvalId: string;
   userId: string;
+  beforeConsume?: (
+    toolId: string,
+    payload: { [key: string]: JsonValue }
+  ) => void;
 }
 
 export type LoadApprovedActionResult =
@@ -405,7 +409,10 @@ export async function loadAndConsumeApprovedAction(
       reason: "not_available",
     };
   }
-
+  input.beforeConsume?.(
+    row.tool_id,
+    payload as { [key: string]: JsonValue }
+  );
   const result = await consumeActionApproval(
     database,
     {
