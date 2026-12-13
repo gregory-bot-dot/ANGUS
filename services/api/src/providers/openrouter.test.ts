@@ -164,4 +164,53 @@ describe("OpenRouterProvider", () => {
       })
     ).rejects.toThrow("OpenRouter returned an empty response");
   });
+  it("utilise le mode de planification de mission", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '{"title":"Planning","steps":[]}',
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new OpenRouterProvider(
+      "test-api-key",
+      "test-model"
+    );
+
+    const result = await provider.generate({
+      message: "Organise mon projet",
+      mode: "mission_plan",
+      skills: [
+        {
+          id: "organisation",
+          name: "Organisation",
+          description: "Organise les tâches.",
+          instructions: "Classe les priorités.",
+        },
+      ],
+    });
+
+    expect(result).toContain('"title"');
+
+    const body = JSON.parse(
+      fetchMock.mock.calls[0][1].body
+    );
+
+    expect(body.messages[0].content).toContain(
+      "MODE PLANIFICATION DE MISSION"
+    );
+    expect(body.messages[0].content).toContain(
+      "organisation"
+    );
+  });
 });
