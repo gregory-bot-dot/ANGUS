@@ -22,29 +22,21 @@ describe("ANGUS Security", () => {
   });
 
   it("refuse une modification sans confirmation", () => {
-  expect(canPerformAction(["modify"], "modify")).toBe(false);
-});
+    expect(canPerformAction(["modify"], "modify")).toBe(false);
+  });
 
-it("autorise une modification après confirmation", () => {
-  expect(canPerformAction(["modify"], "modify", true)).toBe(true);
-});
-it("refuse une modification sans confirmation", () => {
-  expect(canPerformAction(["modify"], "modify")).toBe(false);
-});
+  it("autorise une modification après confirmation", () => {
+    expect(canPerformAction(["modify"], "modify", true)).toBe(true);
+  });
 
-it("autorise une modification après confirmation", () => {
-  expect(canPerformAction(["modify"], "modify", true)).toBe(true);
-});
+  it("autorise la lecture sans confirmation", () => {
+    expect(canPerformAction(["read"], "read")).toBe(true);
+  });
 
-it("autorise la lecture sans confirmation", () => {
-  expect(canPerformAction(["read"], "read")).toBe(true);
-});
+  it("autorise la préparation sans confirmation", () => {
+    expect(canPerformAction(["prepare"], "prepare")).toBe(true);
+  });
 
-it("autorise la préparation sans confirmation", () => {
-  expect(canPerformAction(["prepare"], "prepare")).toBe(true);
-});
-
-it("refuse une action sensible sans confirmation", () => {
   it("refuse une action sensible sans confirmation", () => {
     expect(canPerformAction(["sensitive"], "sensitive")).toBe(false);
   });
