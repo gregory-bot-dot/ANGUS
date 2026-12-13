@@ -81,11 +81,10 @@ export class ActionHandlerRegistry {
     return this.handlers.has(toolId);
   }
 
-  async execute(
+  assertCanExecute(
     toolId: string,
-    payload: { [key: string]: JsonValue },
     context: ActionExecutionContext
-  ): Promise<void | JsonValue> {
+  ): void {
     const registered = this.handlers.get(toolId);
 
     if (!registered) {
@@ -101,6 +100,7 @@ export class ActionHandlerRegistry {
     }
 
     if (
+      !Array.isArray(context.permissions) ||
       !registered.requiredPermissions.every(
         (permission) =>
           context.permissions.includes(permission)
@@ -108,6 +108,16 @@ export class ActionHandlerRegistry {
     ) {
       throw new Error("Permission insuffisante.");
     }
+  }
+
+  async execute(
+    toolId: string,
+    payload: { [key: string]: JsonValue },
+    context: ActionExecutionContext
+  ): Promise<void | JsonValue> {
+    this.assertCanExecute(toolId, context);
+
+    const registered = this.handlers.get(toolId)!;
 
     if (
       !payload ||
