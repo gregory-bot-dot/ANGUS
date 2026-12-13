@@ -5,7 +5,7 @@ import type {
 } from "../../contracts/src/index.js";
 
 import { isAuthenticatedContext } from "../../security/src/index.js";
-import { getAvailableSkills } from "./skills.js";
+import { getSkillsForMessage } from "./skills.js";
 
 export function processRequest(
   request: CoreRequest
@@ -28,7 +28,8 @@ export function processRequest(
     };
   }
 
-  const availableSkills = getAvailableSkills(
+  const selectedSkills = getSkillsForMessage(
+    request.message,
     request.context.permissions
   );
 
@@ -41,7 +42,7 @@ export function processRequest(
       stage: "core-foundation",
       processed: true,
       userId: request.context.identity.userId,
-      skills: availableSkills.map((skill) => ({
+      skills: selectedSkills.map((skill) => ({
         id: skill.id,
         name: skill.name,
         description: skill.description,
