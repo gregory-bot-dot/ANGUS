@@ -46,3 +46,10 @@ export function getSkillsForMessage(
     tools
   );
 }
+export function getCoreSkillRegistry() {
+  return skillRegistry;
+}
+
+export function getCoreToolRegistry() {
+  return toolRegistry;
+}
