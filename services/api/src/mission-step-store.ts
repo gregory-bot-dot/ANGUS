@@ -211,7 +211,17 @@ export async function transitionMissionStep(
     }
   }
 
-  const updatedAt = now.toISOString();
+    const updatedAt = now.toISOString();
+
+  const completedStepIds = new Set(
+    mission.steps
+      .filter((currentStep) => currentStep.status === "completed")
+      .map((currentStep) => currentStep.id)
+  );
+
+  if (input.transition === "complete") {
+    completedStepIds.add(input.stepId);
+  }
 
   const updatedMission: Mission = {
     ...mission,
