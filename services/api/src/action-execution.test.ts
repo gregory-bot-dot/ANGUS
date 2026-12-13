@@ -69,12 +69,13 @@ describe("ANGUS — Action execution", () => {
       result: { created: true },
     });
 
-    expect(mocks.loadAndConsumeApprovedAction).toHaveBeenCalledWith(
+        expect(mocks.loadAndConsumeApprovedAction).toHaveBeenCalledWith(
       database,
-      {
+      expect.objectContaining({
         approvalId: "approval-001",
         userId: "user-001",
-      }
+        beforeConsume: expect.any(Function),
+      })
     );
 
     expect(handler).toHaveBeenCalledWith(
