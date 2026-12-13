@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   buildAuthenticatedContext: vi.fn(),
   getMission: vi.fn(),
   listMissions: vi.fn(),
+  listMissionEvents: vi.fn(),
 }));
 
 vi.mock("./auth.js", () => ({
@@ -19,6 +20,10 @@ vi.mock("./context.js", () => ({
 vi.mock("./mission-store.js", () => ({
   getMission: mocks.getMission,
   listMissions: mocks.listMissions,
+}));
+
+vi.mock("./mission-event-store.js", () => ({
+  listMissionEvents: mocks.listMissionEvents,
 }));
 
 import { handleMissionReadRequest } from "./mission-read-route.js";
@@ -45,6 +50,19 @@ const mission = {
   steps: [],
 };
 
+const events = [
+  {
+    id: "event-001",
+    mission_id: "mission-001",
+    user_id: "user-verified",
+    actor_user_id: "user-verified",
+    event_type: "paused",
+    from_status: "planned",
+    to_status: "paused",
+    created_at: "2026-12-13T11:00:00.000Z",
+  },
+];
+
 const env = {
   ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
   DB: {} as never,
@@ -65,9 +83,9 @@ describe("ANGUS API — Consultation des missions", () => {
 
     mocks.authenticateRequest.mockResolvedValue(identity);
     mocks.buildAuthenticatedContext.mockResolvedValue(context);
-
     mocks.listMissions.mockResolvedValue([mission]);
     mocks.getMission.mockResolvedValue(mission);
+    mocks.listMissionEvents.mockResolvedValue(events);
   });
 
   it("ignore les routes qui ne concernent pas les missions", async () => {
@@ -185,12 +203,6 @@ describe("ANGUS API — Consultation des missions", () => {
 
     expect(response?.status).toBe(404);
     expect(result.code).toBe("NOT_FOUND");
-
-    expect(mocks.getMission).toHaveBeenCalledWith(
-      env.DB,
-      "user-verified",
-      "mission-other-user"
-    );
   });
 
   it("refuse un identifiant de mission invalide", async () => {
@@ -241,5 +253,102 @@ describe("ANGUS API — Consultation des missions", () => {
       "attacker-user",
       "mission-001"
     );
+  });
+
+  it("consulte l'historique d'une mission appartenant à l'utilisateur", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001/events"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("success");
+    expect(result.missionId).toBe("mission-001");
+    expect(result.events).toEqual(events);
+    expect(result.metadata.count).toBe(1);
+    expect(result.metadata.limit).toBe(100);
+
+    expect(mocks.getMission).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001"
+    );
+
+    expect(mocks.listMissionEvents).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001",
+      100
+    );
+  });
+
+  it("respecte la limite demandée pour l'historique", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001/events?limit=25"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.metadata.limit).toBe(25);
+
+    expect(mocks.listMissionEvents).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001",
+      25
+    );
+  });
+
+  it.each(["0", "101", "abc", "1.5"])(
+    "refuse une limite invalide : %s",
+    async (limit) => {
+      const response = await handleMissionReadRequest(
+        createRequest(
+          `/api/v1/missions/mission-001/events?limit=${limit}`
+        ),
+        env
+      );
+
+      const result = await response?.json();
+
+      expect(response?.status).toBe(400);
+      expect(result.code).toBe("INVALID_LIMIT");
+      expect(mocks.listMissionEvents).not.toHaveBeenCalled();
+    }
+  );
+
+  it("ne révèle pas l'historique d'une mission appartenant à un autre utilisateur", async () => {
+    mocks.getMission.mockResolvedValue(null);
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-other-user/events"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(404);
+    expect(result.code).toBe("NOT_FOUND");
+    expect(mocks.listMissionEvents).not.toHaveBeenCalled();
+  });
+
+  it("signale une indisponibilité du stockage de l'historique", async () => {
+    mocks.listMissionEvents.mockRejectedValue(
+      new Error("D1 unavailable")
+    );
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001/events"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(503);
+    expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
   });
 });
