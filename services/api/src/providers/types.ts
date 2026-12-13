@@ -1,4 +1,5 @@
 export interface SkillInstruction {
+  id?: string;
   name: string;
   description: string;
   instructions: string;
