@@ -1,4 +1,3 @@
-
 import type { PermissionLevel } from "../../contracts/src/index.js";
 import type { SkillManifest } from "../../skills/src/manifest.js";
 import type { ToolRegistry } from "../../tools/src/registry.js";
@@ -6,6 +5,7 @@ import type { ToolRegistry } from "../../tools/src/registry.js";
 export interface SkillToolAccessResult {
   authorized: boolean;
   toolIds: string[];
+  approvalRequiredToolIds: string[];
   errors: string[];
 }
 
@@ -15,6 +15,7 @@ export function validateSkillToolAccess(
   granted: readonly PermissionLevel[]
 ): SkillToolAccessResult {
   const errors: string[] = [];
+  const approvalRequiredToolIds: string[] = [];
 
   const skillAuthorized = skill.permissions.every(
     (permission) => granted.includes(permission)
@@ -48,15 +49,15 @@ export function validateSkillToolAccess(
     );
 
     if (requiresApproval) {
-      errors.push(
-        `Validation serveur requise avant exécution de l'outil : ${toolId}.`
-      );
+      approvalRequiredToolIds.push(toolId);
     }
   }
 
   return {
     authorized: errors.length === 0,
     toolIds: errors.length === 0 ? [...skill.tools] : [],
+    approvalRequiredToolIds:
+      errors.length === 0 ? approvalRequiredToolIds : [],
     errors,
   };
 }
