@@ -212,5 +212,16 @@ describe("OpenRouterProvider", () => {
     expect(body.messages[0].content).toContain(
       "organisation"
     );
+    
+expect(body.messages[0].content).toContain(
+  "Chaque étape contient uniquement : title, description, skillIds, dependsOn."
+);
+expect(body.messages[0].content).toContain(
+  "dependsOn contient uniquement des indices numériques d'étapes précédentes, commençant à zéro."
+);
+expect(body.messages[0].content).toContain(
+  "Ne génère aucun toolId"
+);
+
   });
 });
