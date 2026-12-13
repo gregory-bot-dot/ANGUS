@@ -5,10 +5,14 @@ import type { MissionStatus } from "../../../packages/contracts/src/index.js";
  * Utilise les types D1 natifs de Cloudflare.
  * Cela garantit la compatibilité avec DB.batch().
  */
-export type MissionTransitionDatabase = Pick<
-  D1Database,
-  "prepare" | "batch"
->;
+interface MissionTransitionStatement {
+  bind(...values: unknown[]): MissionTransitionStatement;
+}
+
+export interface MissionTransitionDatabase {
+  prepare(query: string): MissionTransitionStatement;
+  batch(statements: any[]): Promise<any[]>;
+}
 
 export type MissionTransition = "pause" | "resume" | "cancel";
 
