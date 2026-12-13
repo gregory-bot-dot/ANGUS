@@ -1,4 +1,3 @@
-
 export type JsonValue =
   | string
   | number
@@ -37,6 +36,20 @@ export type ApprovalDecisionResult =
       reason: "not_found" | "expired" | "already_decided";
     };
 
+export interface ConsumeApprovalInput {
+  approvalId: string;
+  userId: string;
+  toolId: string;
+  payload: { [key: string]: JsonValue };
+}
+
+export type ConsumeApprovalResult =
+  | { success: true; status: "consumed" }
+  | {
+      success: false;
+      reason: "expired" | "not_available";
+    };
+
 const APPROVAL_DURATION_MS = 5 * 60 * 1000;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
@@ -67,6 +80,28 @@ async function hashPayload(payload: JsonValue): Promise<string> {
     .join("");
 }
 
+function validatePayload(
+  payload: unknown
+): asserts payload is { [key: string]: JsonValue } {
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  ) {
+    throw new Error("Le contenu de l'action doit être un objet JSON.");
+  }
+
+  const canonicalPayload = canonicalize(
+    payload as { [key: string]: JsonValue }
+  );
+
+  const payloadBytes = new TextEncoder().encode(canonicalPayload);
+
+  if (payloadBytes.byteLength > MAX_PAYLOAD_BYTES) {
+    throw new Error("Le contenu de l'action est trop volumineux.");
+  }
+}
+
 export async function createActionApproval(
   database: ApprovalDatabase,
   input: CreateApprovalInput,
@@ -80,21 +115,9 @@ export async function createActionApproval(
     throw new Error("Identifiant d'outil invalide.");
   }
 
-  if (
-    !input.payload ||
-    typeof input.payload !== "object" ||
-    Array.isArray(input.payload)
-  ) {
-    throw new Error("Le contenu de l'action doit être un objet JSON.");
-  }
+  validatePayload(input.payload);
 
   const canonicalPayload = canonicalize(input.payload);
-  const payloadBytes = new TextEncoder().encode(canonicalPayload);
-
-  if (payloadBytes.byteLength > MAX_PAYLOAD_BYTES) {
-    throw new Error("Le contenu de l'action est trop volumineux.");
-  }
-
   const payloadHash = await hashPayload(input.payload);
   const approvalId = crypto.randomUUID();
   const createdAt = now.toISOString();
@@ -199,4 +222,89 @@ export async function decideActionApproval(
   }
 
   return { success: false, reason: "already_decided" };
+}
+
+/**
+ * Consomme une approbation une seule fois.
+ *
+ * Cette fonction ne lance jamais l'action.
+ * Elle vérifie que l'approbation correspond exactement
+ * à l'utilisateur, à l'outil et au contenu transmis.
+ */
+export async function consumeActionApproval(
+  database: ApprovalDatabase,
+  input: ConsumeApprovalInput,
+  now = new Date()
+): Promise<ConsumeApprovalResult> {
+  if (
+    !input.approvalId.trim() ||
+    !input.userId.trim() ||
+    !TOOL_ID_PATTERN.test(input.toolId)
+  ) {
+    return { success: false, reason: "not_available" };
+  }
+
+  try {
+    validatePayload(input.payload);
+  } catch {
+    return { success: false, reason: "not_available" };
+  }
+
+  const payloadHash = await hashPayload(input.payload);
+  const timestamp = now.toISOString();
+
+  const expired = await database
+    .prepare(
+      `UPDATE action_approvals
+       SET status = 'expired'
+       WHERE approval_id = ?
+         AND user_id = ?
+         AND tool_id = ?
+         AND payload_hash = ?
+         AND status = 'approved'
+         AND expires_at <= ?`
+    )
+    .bind(
+      input.approvalId,
+      input.userId,
+      input.toolId,
+      payloadHash,
+      timestamp
+    )
+    .run();
+
+  if ((expired.meta?.changes ?? 0) === 1) {
+    return { success: false, reason: "expired" };
+  }
+
+  const consumed = await database
+    .prepare(
+      `UPDATE action_approvals
+       SET status = 'consumed',
+           consumed_at = ?
+       WHERE approval_id = ?
+         AND user_id = ?
+         AND tool_id = ?
+         AND payload_hash = ?
+         AND status = 'approved'
+         AND expires_at > ?`
+    )
+    .bind(
+      timestamp,
+      input.approvalId,
+      input.userId,
+      input.toolId,
+      payloadHash,
+      timestamp
+    )
+    .run();
+
+  if ((consumed.meta?.changes ?? 0) !== 1) {
+    return { success: false, reason: "not_available" };
+  }
+
+  return {
+    success: true,
+    status: "consumed",
+  };
 }
