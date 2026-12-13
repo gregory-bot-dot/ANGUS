@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   isFallbackEligible: vi.fn(),
   parseAIPlannedMission: vi.fn(),
   buildMissionPlanInput: vi.fn(),
+  saveMission: vi.fn(),
 }));
 
 vi.mock("../../../packages/core/src/index.js", () => ({
@@ -44,6 +45,10 @@ vi.mock("./mission-plan-parser.js", () => ({
 
 vi.mock("./mission-plan-builder.js", () => ({
   buildMissionPlanInput: mocks.buildMissionPlanInput,
+}));
+
+vi.mock("./mission-store.js", () => ({
+  saveMission: mocks.saveMission,
 }));
 
 import { handleMissionPlanRequest } from "./mission-plan-route.js";
@@ -141,6 +146,11 @@ describe("ANGUS API — Préparation des missions", () => {
 
     mocks.buildMissionPlanInput.mockReturnValue(missionInput);
     mocks.prepareMission.mockReturnValue(mission);
+
+    mocks.saveMission.mockResolvedValue({
+      id: "mission-001",
+      status: "saved",
+    });
   });
 
   it("ignore les routes qui ne concernent pas les missions", async () => {
@@ -226,7 +236,7 @@ describe("ANGUS API — Préparation des missions", () => {
     expect(mocks.createAIProvider).not.toHaveBeenCalled();
   });
 
-  it("prépare une mission sans exécuter ses actions", async () => {
+  it("prépare et enregistre une mission sans exécuter ses actions", async () => {
     const response = await handleMissionPlanRequest(
       createRequest({
         message: "Organise ma semaine",
@@ -239,11 +249,18 @@ describe("ANGUS API — Préparation des missions", () => {
     expect(response?.status).toBe(201);
     expect(result.status).toBe("success");
     expect(result.metadata.stage).toBe("mission-planned");
+    expect(result.metadata.persisted).toBe(true);
     expect(result.metadata.executed).toBe(false);
 
     expect(mocks.prepareMission).toHaveBeenCalledWith(
       missionInput,
       context
+    );
+
+    expect(mocks.saveMission).toHaveBeenCalledWith(
+      env.DB,
+      identity.userId,
+      mission
     );
   });
 
@@ -271,7 +288,7 @@ describe("ANGUS API — Préparation des missions", () => {
     );
   });
 
-  it("demande des précisions sans créer de mission", async () => {
+  it("demande des précisions sans créer ni enregistrer de mission", async () => {
     mocks.parseAIPlannedMission.mockReturnValue({
       status: "clarification",
       questions: ["Quelle est la date souhaitée ?"],
@@ -290,6 +307,7 @@ describe("ANGUS API — Préparation des missions", () => {
     expect(result.status).toBe("clarification");
     expect(result.questions).toHaveLength(1);
     expect(mocks.prepareMission).not.toHaveBeenCalled();
+    expect(mocks.saveMission).not.toHaveBeenCalled();
   });
 
   it("refuse un plan IA invalide", async () => {
@@ -306,6 +324,7 @@ describe("ANGUS API — Préparation des missions", () => {
 
     expect(response?.status).toBe(502);
     expect(mocks.prepareMission).not.toHaveBeenCalled();
+    expect(mocks.saveMission).not.toHaveBeenCalled();
   });
 
   it("gère une indisponibilité du moteur IA", async () => {
@@ -322,5 +341,25 @@ describe("ANGUS API — Préparation des missions", () => {
 
     expect(response?.status).toBe(502);
     expect(mocks.prepareMission).not.toHaveBeenCalled();
+    expect(mocks.saveMission).not.toHaveBeenCalled();
+  });
+
+  it("signale un échec d'enregistrement sans prétendre que la mission est sauvegardée", async () => {
+    mocks.saveMission.mockRejectedValue(
+      new Error("D1 unavailable")
+    );
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(503);
+    expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
+    expect(mocks.saveMission).toHaveBeenCalledTimes(1);
   });
 });
