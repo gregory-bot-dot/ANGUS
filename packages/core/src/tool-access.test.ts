@@ -48,6 +48,7 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
 
     expect(result.authorized).toBe(true);
     expect(result.toolIds).toEqual(["calendar.read"]);
+    expect(result.approvalRequiredToolIds).toEqual([]);
     expect(result.errors).toEqual([]);
   });
 
@@ -153,7 +154,7 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
     expect(result.toolIds).toContain("unauthorized.tool");
   });
 
-  it("bloque un outil de modification même si la permission est accordée", () => {
+  it("signale un outil de modification nécessitant une approbation", () => {
     const result = validateSkillToolAccess(
       createSkill({
         tools: ["calendar.modify"],
@@ -163,14 +164,15 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
       ["modify"]
     );
 
-    expect(result.authorized).toBe(false);
-    expect(result.toolIds).toEqual([]);
-    expect(result.errors).toContain(
-      "Validation serveur requise avant exécution de l'outil : calendar.modify."
-    );
+    expect(result.authorized).toBe(true);
+    expect(result.toolIds).toEqual(["calendar.modify"]);
+    expect(result.approvalRequiredToolIds).toEqual([
+      "calendar.modify",
+    ]);
+    expect(result.errors).toEqual([]);
   });
 
-  it("bloque un outil sensible même si la permission est accordée", () => {
+  it("signale un outil sensible nécessitant une approbation", () => {
     const registry = new ToolRegistry();
 
     registry.register({
@@ -189,10 +191,11 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
       ["sensitive"]
     );
 
-    expect(result.authorized).toBe(false);
-    expect(result.toolIds).toEqual([]);
-    expect(result.errors).toContain(
-      "Validation serveur requise avant exécution de l'outil : account.sensitive."
-    );
+    expect(result.authorized).toBe(true);
+    expect(result.toolIds).toEqual(["account.sensitive"]);
+    expect(result.approvalRequiredToolIds).toEqual([
+      "account.sensitive",
+    ]);
+    expect(result.errors).toEqual([]);
   });
 });
