@@ -1,4 +1,3 @@
-
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -74,6 +73,7 @@ export async function handleActionApprovalRequest(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const isCreatePath = url.pathname === BASE_PATH;
+
   const decisionMatch = url.pathname.match(
     /^\/api\/v1\/action-approvals\/([^/]+)\/decision$/
   );
