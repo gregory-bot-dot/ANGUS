@@ -3,10 +3,9 @@ import type { PermissionLevel } from "../../../packages/contracts/src/index.js";
 import {
   loadAndConsumeApprovedAction,
   type ApprovalDatabase,
+  type JsonValue,
 } from "./action-approvals.js";
-import {
-  ActionHandlerRegistry,
-} from "./action-handler-registry.js";
+import { ActionHandlerRegistry } from "./action-handler-registry.js";
 
 export interface ExecuteApprovedActionInput {
   approvalId: string;
@@ -18,7 +17,7 @@ export type ExecuteApprovedActionResult =
   | {
       success: true;
       status: "executed";
-      result: void | import("./action-approvals.js").JsonValue;
+      result: void | JsonValue;
     }
   | {
       success: false;
@@ -41,13 +40,21 @@ export async function executeApprovedAction(
     throw new Error("Contexte d'exécution invalide.");
   }
 
-  // L'action et son contenu viennent exclusivement de D1.
-  // L'approbation est consommée avant tout lancement.
+  const context = {
+    userId: input.userId,
+    permissions: input.permissions,
+  };
+
   const approvedAction = await loadAndConsumeApprovedAction(
     database,
     {
       approvalId: input.approvalId,
       userId: input.userId,
+
+      // Contrôle effectué avant la consommation dans D1.
+      beforeConsume: (toolId) => {
+        registry.assertCanExecute(toolId, context);
+      },
     }
   );
 
@@ -55,15 +62,10 @@ export async function executeApprovedAction(
     return approvedAction;
   }
 
-  // Le registre n'accepte que les gestionnaires déclarés
-  // côté serveur et vérifie leurs permissions.
   const result = await registry.execute(
     approvedAction.toolId,
     approvedAction.payload,
-    {
-      userId: input.userId,
-      permissions: input.permissions,
-    }
+    context
   );
 
   return {
