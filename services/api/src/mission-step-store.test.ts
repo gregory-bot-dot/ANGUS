@@ -1,0 +1,402 @@
+
+import { describe, expect, it, vi } from "vitest";
+import {
+  transitionMissionStep,
+  type MissionStepDatabase,
+} from "./mission-step-store.js";
+import type { Mission } from "../../../packages/contracts/src/index.js";
+
+function createMission(): Mission {
+  return {
+    id: "mission-001",
+    userId: "user-001",
+    title: "Mission de test",
+    objective: "Tester les transitions des étapes",
+    status: "running",
+    createdAt: "2026-12-13T20:00:00.000Z",
+    updatedAt: "2026-12-13T20:00:00.000Z",
+    steps: [
+      {
+        id: "step-001",
+        missionId: "mission-001",
+        title: "Première étape",
+        description: "Étape indépendante",
+        status: "ready",
+        skillIds: [],
+        toolIds: [],
+        requiredPermissions: ["prepare"],
+        dependsOn: [],
+      },
+      {
+        id: "step-002",
+        missionId: "mission-001",
+        title: "Deuxième étape",
+        description: "Dépend de la première",
+        status: "pending",
+        skillIds: [],
+        toolIds: [],
+        requiredPermissions: ["prepare"],
+        dependsOn: ["step-001"],
+      },
+    ],
+  };
+}
+
+function createDatabase(
+  initialMission = createMission(),
+  updateChanges = 1
+) {
+  let storedMission = JSON.stringify(initialMission);
+
+  const events: Array<Record<string, unknown>> = [];
+  const statements: Array<{
+    query: string;
+    values: unknown[];
+  }> = [];
+
+  const database = {
+    prepare: vi.fn((query: string) => {
+      const statement = {
+        query,
+        values: [] as unknown[],
+
+        bind(...values: unknown[]) {
+          statement.values = values;
+          return statement;
+        },
+
+        async all<T>() {
+          if (query.includes("SELECT mission_data")) {
+            if (updateChanges === 0) {
+              return { results: [] as T[] };
+            }
+
+            return {
+              results: [
+                { mission_data: storedMission },
+              ] as T[],
+            };
+          }
+
+          return { results: [] as T[] };
+        },
+      };
+
+      statements.push(statement);
+      return statement;
+    }),
+
+    async batch(batchStatements: any[]) {
+      const update = batchStatements[0];
+      const event = batchStatements[1];
+
+      const [
+        newMissionData,
+        ,
+        missionId,
+        userId,
+        expectedData,
+      ] = update.values;
+
+      const parsed = JSON.parse(storedMission) as Mission;
+
+      const canUpdate =
+        updateChanges === 1 &&
+        parsed.id === missionId &&
+        parsed.userId === userId &&
+        storedMission === expectedData;
+
+      if (!canUpdate) {
+        return [
+          { meta: { changes: 0 } },
+          { meta: { changes: 0 } },
+        ];
+      }
+
+      storedMission = newMissionData as string;
+
+      events.push({
+        id: event.values[0],
+        mission_id: event.values[1],
+        step_id: event.values[2],
+        user_id: event.values[3],
+        actor_user_id: event.values[4],
+        event_type: event.values[5],
+        from_status: event.values[6],
+        to_status: event.values[7],
+        created_at: event.values[8],
+      });
+
+      return [
+        { meta: { changes: 1 } },
+        { meta: { changes: 1 } },
+      ];
+    },
+  };
+
+  return {
+    database: database as unknown as MissionStepDatabase,
+    events,
+    statements,
+    getMission: () => JSON.parse(storedMission) as Mission,
+    batch: database.batch,
+  };
+}
+
+const fixedDate = new Date(
+  "2026-12-13T21:00:00.000Z"
+);
+
+describe("ANGUS — Mission step store", () => {
+  it("démarre une étape prête", async () => {
+    const mock = createDatabase();
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "running",
+    });
+
+    expect(mock.getMission().steps[0].status).toBe("running");
+    expect(mock.events).toHaveLength(1);
+    expect(mock.events[0].event_type).toBe("started");
+    expect(mock.events[0].to_status).toBe("running");
+  });
+
+  it("bloque le démarrage si une dépendance n'est pas terminée", async () => {
+    const mock = createDatabase();
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "dependency_not_completed",
+    });
+
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("autorise le démarrage après validation des dépendances", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "completed";
+    mission.steps[1].status = "ready";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "running",
+    });
+
+    expect(mock.getMission().steps[1].status).toBe("running");
+  });
+
+  it("termine une étape et conserve son résultat", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "running";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+        result: { message: "Étape terminée" },
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "completed",
+    });
+
+    expect(mock.getMission().steps[0].result).toEqual({
+      message: "Étape terminée",
+    });
+
+    expect(mock.events[0].event_type).toBe("completed");
+  });
+
+  it("enregistre l'échec et son motif", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "running";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "fail",
+        error: "Échec du traitement",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "failed",
+    });
+
+    expect(mock.getMission().steps[0].error).toBe(
+      "Échec du traitement"
+    );
+
+    expect(mock.events[0].event_type).toBe("failed");
+  });
+
+  it("refuse une transition depuis un statut inattendu", async () => {
+    const mock = createDatabase();
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "not_found_or_conflict",
+    });
+
+    expect(mock.batch).not.toHaveBeenCalled();
+  });
+
+  it("refuse une mission appartenant à un autre utilisateur", async () => {
+    const mock = createDatabase();
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "another-user",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result.status).toBe("not_found_or_conflict");
+    expect(mock.batch).not.toHaveBeenCalled();
+  });
+
+  it("ne crée aucun événement si la mise à jour est en conflit", async () => {
+    const mock = createDatabase(createMission(), 0);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "not_found_or_conflict",
+    });
+
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("enregistre l'événement dans la même opération batch", async () => {
+    const mock = createDatabase();
+
+    await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(mock.batch).toHaveBeenCalledTimes(1);
+    expect(mock.batch.mock.calls[0][0]).toHaveLength(2);
+
+    expect(mock.statements[0].query).toContain(
+      "SELECT mission_data"
+    );
+
+    expect(mock.statements[1].query).toContain(
+      "UPDATE missions"
+    );
+  });
+
+  it("refuse un échec sans motif", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "running";
+
+    const mock = createDatabase(mission);
+
+    await expect(
+      transitionMissionStep(mock.database, {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "fail",
+      })
+    ).rejects.toThrow("Une erreur doit être fournie.");
+
+    expect(mock.batch).not.toHaveBeenCalled();
+  });
+
+  it("refuse un identifiant invalide", async () => {
+    const mock = createDatabase();
+
+    await expect(
+      transitionMissionStep(mock.database, {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "",
+        transition: "start",
+      })
+    ).rejects.toThrow("Identifiant invalide.");
+
+    expect(mock.batch).not.toHaveBeenCalled();
+  });
+});
