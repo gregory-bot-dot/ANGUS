@@ -47,7 +47,7 @@ export class OpenRouterProvider implements AIProvider {
 
     
   const modeInstructions =
-    mode === "mission_plan"
+    request.mode === "mission_plan"
       ? [
           "MODE PLANIFICATION DE MISSION.",
           "Retourne exclusivement un JSON valide, sans Markdown.",
