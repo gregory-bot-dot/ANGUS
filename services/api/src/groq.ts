@@ -10,6 +10,7 @@ interface GroqResponse {
 import { ProviderError } from "./providers/provider-error.js";
 
 export interface SkillInstruction {
+  id?: string;
   name: string;
   description: string;
   instructions: string;
@@ -25,6 +26,7 @@ export async function generateGroqResponse(
     ? skills
         .map(
           (skill) =>
+            `Identifiant : ${skill.id ?? "non fourni"}\n` +
             `Compétence : ${skill.name}\n` +
             `Description : ${skill.description}\n` +
             `Instructions : ${skill.instructions}`
