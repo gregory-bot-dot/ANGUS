@@ -7,14 +7,20 @@ import {
   listMissions,
   type MissionDatabase,
 } from "./mission-store.js";
+import {
+  listMissionEvents,
+  type MissionEventDatabase,
+} from "./mission-event-store.js";
 
 interface MissionReadEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase & MissionDatabase;
+  DB: PermissionsDatabase & MissionDatabase & MissionEventDatabase;
 }
 
 const BASE_PATH = "/api/v1/missions";
 const MISSION_PATH = /^\/api\/v1\/missions\/([^/]+)$/;
+const MISSION_EVENTS_PATH =
+  /^\/api\/v1\/missions\/([^/]+)\/events$/;
 
 function jsonError(
   code: string,
@@ -34,8 +40,9 @@ export async function handleMissionReadRequest(
   const url = new URL(request.url);
   const isListPath = url.pathname === BASE_PATH;
   const missionMatch = url.pathname.match(MISSION_PATH);
+  const eventsMatch = url.pathname.match(MISSION_EVENTS_PATH);
 
-  if (!isListPath && !missionMatch) {
+  if (!isListPath && !missionMatch && !eventsMatch) {
     return null;
   }
 
@@ -100,7 +107,9 @@ export async function handleMissionReadRequest(
     let missionId: string;
 
     try {
-      missionId = decodeURIComponent(missionMatch![1]);
+      missionId = decodeURIComponent(
+        (eventsMatch ?? missionMatch)![1]
+      );
     } catch {
       return jsonError(
         "INVALID_MISSION_ID",
@@ -133,6 +142,48 @@ export async function handleMissionReadRequest(
         "Mission introuvable.",
         404
       );
+    }
+
+    if (eventsMatch) {
+      const rawLimit = url.searchParams.get("limit");
+      let limit = 100;
+
+      if (rawLimit !== null) {
+        if (!/^\d+$/.test(rawLimit)) {
+          return jsonError(
+            "INVALID_LIMIT",
+            "La limite doit être un nombre entier entre 1 et 100.",
+            400
+          );
+        }
+
+        limit = Number(rawLimit);
+
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+          return jsonError(
+            "INVALID_LIMIT",
+            "La limite doit être comprise entre 1 et 100.",
+            400
+          );
+        }
+      }
+
+      const events = await listMissionEvents(
+        env.DB,
+        identity.userId,
+        missionId,
+        limit
+      );
+
+      return Response.json({
+        status: "success",
+        missionId,
+        events,
+        metadata: {
+          count: events.length,
+          limit,
+        },
+      });
     }
 
     return Response.json({
