@@ -59,3 +59,14 @@ export function processRequest(
     },
   };
 }
+export function prepareMission(
+  input: MissionPlanInput,
+  context: AuthenticatedContext
+) {
+  return createMissionPlan(
+    input,
+    context,
+    getCoreSkillRegistry(),
+    getCoreToolRegistry()
+  );
+}
