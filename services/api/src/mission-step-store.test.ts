@@ -169,8 +169,11 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.events[0].to_status).toBe("running");
   });
 
-  it("bloque le démarrage si une dépendance n'est pas terminée", async () => {
-    const mock = createDatabase();
+    it("bloque le démarrage si une dépendance n'est pas terminée", async () => {
+    const mission = createMission();
+    mission.steps[1].status = "ready";
+
+    const mock = createDatabase(mission);
 
     const result = await transitionMissionStep(
       mock.database,
