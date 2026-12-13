@@ -11,11 +11,15 @@ import {
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { parseAIPlannedMission } from "./mission-plan-parser.js";
 import { buildMissionPlanInput } from "./mission-plan-builder.js";
+import {
+  saveMission,
+  type MissionDatabase,
+} from "./mission-store.js";
 import type { AIProvider } from "./providers/types.js";
 
 interface MissionPlanEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase;
+  DB: PermissionsDatabase & MissionDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -196,6 +200,8 @@ export async function handleMissionPlanRequest(
     });
   }
 
+  let mission;
+
   try {
     const input = buildMissionPlanInput(
       parsed.plan,
@@ -205,21 +211,7 @@ export async function handleMissionPlanRequest(
       }
     );
 
-    const mission = prepareMission(input, context);
-
-    return Response.json(
-      {
-        status: "success",
-        mission,
-        metadata: {
-          stage: "mission-planned",
-          provider: activeProvider.id,
-          model: activeProvider.model,
-          executed: false,
-        },
-      },
-      { status: 201 }
-    );
+    mission = prepareMission(input, context);
   } catch {
     return errorResponse(
       "MISSION_PLAN_REJECTED",
@@ -227,4 +219,33 @@ export async function handleMissionPlanRequest(
       403
     );
   }
+
+  try {
+    await saveMission(
+      env.DB,
+      identity.userId,
+      mission
+    );
+  } catch {
+    return errorResponse(
+      "MISSION_STORAGE_UNAVAILABLE",
+      "La mission a été préparée mais n'a pas pu être enregistrée. Réessaie.",
+      503
+    );
+  }
+
+  return Response.json(
+    {
+      status: "success",
+      mission,
+      metadata: {
+        stage: "mission-planned",
+        provider: activeProvider.id,
+        model: activeProvider.model,
+        persisted: true,
+        executed: false,
+      },
+    },
+    { status: 201 }
+  );
 }
