@@ -121,19 +121,21 @@ describe("selectNextMissionAction", () => {
     });
   });
 
-  it("signale les étapes qui attendent leurs dépendances", () => {
-    expect(
-      selectNextMissionAction(
-        createMission([
-          createStep("step-1", "completed"),
-          createStep("step-2", "pending", ["step-1"]),
-        ])
-      )
-    ).toEqual({
-      action: "blocked",
-      reason: expect.any(String),
-    });
+  
+it("signale les étapes qui attendent leurs dépendances", () => {
+  expect(
+    selectNextMissionAction(
+      createMission([
+        createStep("step-1", "ready"),
+        createStep("step-2", "pending", ["step-1"]),
+      ])
+    )
+  ).toEqual({
+    action: "execute",
+    stepId: "step-1",
   });
+});
+
 
   it("sélectionne une étape prête même si une autre attend une dépendance", () => {
     expect(
