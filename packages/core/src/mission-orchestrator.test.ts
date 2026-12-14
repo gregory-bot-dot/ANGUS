@@ -358,4 +358,15 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+  it("bloque une mission failed avec une autre étape running", () => {
+    const mission = createMission(
+      [
+        createStep("step-001", "failed"),
+        createStep("step-002", "running"),
+      ],
+      "failed"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
 });
