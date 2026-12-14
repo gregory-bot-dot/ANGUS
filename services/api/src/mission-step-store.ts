@@ -21,6 +21,7 @@ export interface MissionStepDatabase {
 
 export type MissionStepTransition =
   | "start"
+  | "retry"
   | "complete"
   | "fail";
 
@@ -34,6 +35,11 @@ const TRANSITIONS: Record<
 > = {
   start: {
     from: "ready",
+    to: "running",
+    event: "started",
+  },
+  retry: {
+    from: "failed",
     to: "running",
     event: "started",
   },
@@ -84,9 +90,7 @@ function parseMission(data: string): Mission {
   return parsed as Mission;
 }
 
-function validateStep(
-  step: MissionStep
-): void {
+function validateStep(step: MissionStep): void {
   if (
     !step ||
     typeof step !== "object" ||
@@ -143,7 +147,10 @@ export async function transitionMissionStep(
 
   let serializedResult: string | undefined;
 
-  if (input.transition === "complete" && input.result !== undefined) {
+  if (
+    input.transition === "complete" &&
+    input.result !== undefined
+  ) {
     try {
       serializedResult = JSON.stringify(input.result);
 
@@ -196,7 +203,10 @@ export async function transitionMissionStep(
     return { status: "not_found_or_conflict" };
   }
 
-  if (input.transition === "start") {
+  if (
+    input.transition === "start" ||
+    input.transition === "retry"
+  ) {
     const dependenciesCompleted = step.dependsOn.every(
       (dependencyId) =>
         mission.steps.some(
@@ -211,11 +221,14 @@ export async function transitionMissionStep(
     }
   }
 
-    const updatedAt = now.toISOString();
+  const updatedAt = now.toISOString();
 
   const completedStepIds = new Set(
     mission.steps
-      .filter((currentStep) => currentStep.status === "completed")
+      .filter(
+        (currentStep) =>
+          currentStep.status === "completed"
+      )
       .map((currentStep) => currentStep.id)
   );
 
@@ -227,7 +240,7 @@ export async function transitionMissionStep(
     ...mission,
     updatedAt,
     steps: mission.steps.map((currentStep) => {
-            if (currentStep.id !== input.stepId) {
+      if (currentStep.id !== input.stepId) {
         if (
           input.transition === "complete" &&
           currentStep.status === "pending" &&
@@ -250,7 +263,10 @@ export async function transitionMissionStep(
         status: definition.to,
       };
 
-      if (input.transition === "start") {
+      if (
+        input.transition === "start" ||
+        input.transition === "retry"
+      ) {
         delete updatedStep.result;
         delete updatedStep.error;
       }
