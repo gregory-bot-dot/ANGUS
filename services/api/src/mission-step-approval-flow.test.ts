@@ -24,6 +24,7 @@ interface ApprovalRow {
   expires_at: string;
   approved_at: string | null;
   consumed_at: string | null;
+  retry_count: number;
 }
 
 interface MissionRow {
@@ -97,6 +98,7 @@ class FakeD1Database {
         expires_at: String(values[6]),
         approved_at: null,
         consumed_at: null,
+        retry_count: 0,
       };
 
       this.approvals.set(row.approval_id, row);
@@ -202,11 +204,13 @@ class FakeD1Database {
       }
 
       return {
-        tool_id: approval.tool_id,
-        action_payload: approval.action_payload,
-        status: approval.status,
-      } as T;
-    }
+  tool_id: approval.tool_id,
+  action_payload: approval.action_payload,
+  status: approval.status,
+  retry_count: approval.retry_count,
+  payload_hash: approval.payload_hash,
+  expires_at: approval.expires_at,
+} as T;
 
     throw new Error(`Lecture D1 non simulée : ${query}`);
   }
