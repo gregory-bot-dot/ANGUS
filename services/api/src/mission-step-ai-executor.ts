@@ -1,0 +1,328 @@
+
+import type {
+  Mission,
+  MissionStep,
+  PermissionLevel,
+} from "../../../packages/contracts/src/index.js";
+import {
+  getCoreSkillRegistry,
+} from "../../../packages/core/src/skills.js";
+import {
+  getMission,
+  type MissionDatabase,
+} from "./mission-store.js";
+import {
+  transitionMissionStep,
+  type MissionStepDatabase,
+} from "./mission-step-store.js";
+import type {
+  AIProvider,
+} from "./providers/types.js";
+import {
+  isFallbackEligible,
+} from "./providers/provider-error.js";
+
+export type MissionStepAIExecutionResult =
+  | {
+      status: "completed";
+      missionId: string;
+      stepId: string;
+      result: {
+        content: string;
+        provider: string;
+        model: string;
+      };
+    }
+  | {
+      status: "not_found";
+    }
+  | {
+      status: "not_ready";
+      reason: string;
+    }
+  | {
+      status: "failed";
+      missionId: string;
+      stepId: string;
+      error: string;
+    };
+
+export interface MissionStepAIExecutionDatabase
+  extends MissionDatabase,
+    MissionStepDatabase {}
+
+export interface MissionStepAIExecutionInput {
+  missionId: string;
+  stepId: string;
+  userId: string;
+  permissions: readonly PermissionLevel[];
+}
+
+function findStep(
+  mission: Mission,
+  stepId: string
+): MissionStep | undefined {
+  const matches = mission.steps.filter(
+    (step) => step.id === stepId
+  );
+
+  return matches.length === 1
+    ? matches[0]
+    : undefined;
+}
+
+function validateExecution(
+  mission: Mission,
+  step: MissionStep,
+  permissions: readonly PermissionLevel[]
+): string | null {
+  if (
+    mission.status !== "planned" &&
+    mission.status !== "running"
+  ) {
+    return "La mission n'est pas dans un état exécutable.";
+  }
+
+  if (step.status !== "ready") {
+    return "L'étape n'est pas prête à être exécutée.";
+  }
+
+  if (
+    !step.requiredPermissions.every(
+      (permission) => permissions.includes(permission)
+    )
+  ) {
+    return "Les permissions nécessaires à cette étape ne sont pas accordées.";
+  }
+
+  const registry = getCoreSkillRegistry();
+
+  for (const skillId of step.skillIds) {
+    const skill = registry.get(skillId);
+
+    if (!skill) {
+      return `Compétence inconnue : ${skillId}.`;
+    }
+
+    if (
+      !skill.permissions.every(
+        (permission) => permissions.includes(permission)
+      )
+    ) {
+      return `Permission insuffisante pour la compétence : ${skillId}.`;
+    }
+
+    if (skill.tools.length > 0) {
+      return "Cette étape nécessite des outils externes qui ne sont pas encore pris en charge par ce moteur.";
+    }
+  }
+
+  if (step.toolIds.length > 0) {
+    return "Cette étape nécessite des outils externes qui ne sont pas encore pris en charge par ce moteur.";
+  }
+
+  return null;
+}
+
+function buildSkillInstructions(
+  step: MissionStep
+): Array<{
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+}> {
+  const registry = getCoreSkillRegistry();
+
+  return step.skillIds.map((skillId) => {
+    const skill = registry.get(skillId);
+
+    if (!skill) {
+      throw new Error(
+        `Compétence inconnue : ${skillId}.`
+      );
+    }
+
+    return {
+      id: skill.id,
+      name: skill.name,
+      description: skill.description,
+      instructions: skill.instructions,
+    };
+  });
+}
+
+function buildExecutionMessage(
+  mission: Mission,
+  step: MissionStep
+): string {
+  return [
+    "Tu exécutes une étape d'une mission ANGUS.",
+    "",
+    `Mission : ${mission.title}`,
+    `Objectif général : ${mission.objective}`,
+    "",
+    `Étape : ${step.title}`,
+    `Description : ${step.description}`,
+    "",
+    "Consignes :",
+    "- Travaille uniquement sur cette étape.",
+    "- Respecte les compétences fournies.",
+    "- N'invente pas de résultat ni d'action externe.",
+    "- Si une information manque, indique-le clairement.",
+    "- Fournis un résultat structuré et exploitable.",
+  ].join("\n");
+}
+
+/**
+ * Exécute une étape intellectuelle avec le fournisseur IA.
+ *
+ * Cette fonction ne lance aucun outil externe.
+ * L'appelant doit avoir obtenu l'approbation requise
+ * avant de déclencher cette exécution.
+ */
+export async function executeMissionStepWithAI(
+  database: MissionStepAIExecutionDatabase,
+  input: MissionStepAIExecutionInput,
+  provider: AIProvider,
+  fallbackProvider: AIProvider | null = null
+): Promise<MissionStepAIExecutionResult> {
+  if (
+    !input ||
+    !input.missionId?.trim() ||
+    !input.stepId?.trim() ||
+    !input.userId?.trim() ||
+    !Array.isArray(input.permissions)
+  ) {
+    throw new Error("Contexte d'exécution invalide.");
+  }
+
+  const mission = await getMission(
+    database,
+    input.userId,
+    input.missionId
+  );
+
+  if (!mission) {
+    return { status: "not_found" };
+  }
+
+  const step = findStep(mission, input.stepId);
+
+  if (!step || step.missionId !== mission.id) {
+    return { status: "not_found" };
+  }
+
+  const validationError = validateExecution(
+    mission,
+    step,
+    input.permissions
+  );
+
+  if (validationError) {
+    return {
+      status: "not_ready",
+      reason: validationError,
+    };
+  }
+
+  const started = await transitionMissionStep(
+    database,
+    {
+      missionId: input.missionId,
+      stepId: input.stepId,
+      userId: input.userId,
+      transition: "start",
+    }
+  );
+
+  if (started.status !== "updated") {
+    return {
+      status: "not_ready",
+      reason:
+        started.status === "dependency_not_completed"
+          ? "Une dépendance de cette étape n'est pas terminée."
+          : "L'étape a changé d'état ou ne peut plus être démarrée.",
+    };
+  }
+
+  let content: string;
+  let activeProvider = provider;
+
+  try {
+    const request = {
+      message: buildExecutionMessage(mission, step),
+      mode: "conversation" as const,
+      skills: buildSkillInstructions(step),
+    };
+
+    try {
+      content = await provider.generate(request);
+    } catch (error) {
+      if (
+        !fallbackProvider ||
+        !isFallbackEligible(error)
+      ) {
+        throw error;
+      }
+
+      activeProvider = fallbackProvider;
+      content = await fallbackProvider.generate(request);
+    }
+
+    if (!content.trim()) {
+      throw new Error("Le fournisseur IA a retourné un résultat vide.");
+    }
+  } catch {
+    const errorMessage =
+      "Le moteur IA n'a pas pu terminer cette étape.";
+
+    await transitionMissionStep(
+      database,
+      {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      }
+    );
+
+    return {
+      status: "failed",
+      missionId: input.missionId,
+      stepId: input.stepId,
+      error: errorMessage,
+    };
+  }
+
+  const result = {
+    content: content.trim(),
+    provider: activeProvider.id,
+    model: activeProvider.model,
+  };
+
+  const completed = await transitionMissionStep(
+    database,
+    {
+      missionId: input.missionId,
+      stepId: input.stepId,
+      userId: input.userId,
+      transition: "complete",
+      result,
+    }
+  );
+
+  if (completed.status !== "updated") {
+    throw new Error(
+      "Le résultat a été produit, mais son enregistrement a échoué."
+    );
+  }
+
+  return {
+    status: "completed",
+    missionId: input.missionId,
+    stepId: input.stepId,
+    result,
+  };
+}
