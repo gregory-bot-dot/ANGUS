@@ -11,6 +11,9 @@ import {
   listMissionEvents,
   type MissionEventDatabase,
 } from "./mission-event-store.js";
+import {
+  selectNextMissionAction,
+} from "../../../packages/core/src/index.js";
 
 interface MissionReadEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
@@ -196,9 +199,10 @@ export async function handleMissionReadRequest(
     );
 
     return Response.json({
-      status: "success",
-      mission,
-      events,
+  status: "success",
+  mission,
+  nextAction: selectNextMissionAction(mission),
+  events,
       metadata: {
         eventCount: events.length,
         eventLimit: DEFAULT_EVENT_LIMIT,
