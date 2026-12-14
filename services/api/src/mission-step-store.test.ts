@@ -557,4 +557,55 @@ describe("ANGUS — Mission step store", () => {
 
     expect(mock.batch).not.toHaveBeenCalled();
   });
+
+  it("bloque le démarrage d'une étape si la mission est en pause", async () => {
+    const mission = createMission();
+    mission.status = "paused";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "not_found_or_conflict",
+    });
+
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("bloque le démarrage d'une étape si la mission est annulée", async () => {
+    const mission = createMission();
+    mission.status = "cancelled";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "not_found_or_conflict",
+    });
+
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
 });
