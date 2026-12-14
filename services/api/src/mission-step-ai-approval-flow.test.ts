@@ -233,8 +233,42 @@ class FakeDatabase {
     for (const statement of statements) {
       const { query, values } = statement;
 
-      if (query.includes("UPDATE missions")) {
-                const [
+            if (query.includes("UPDATE missions")) {
+        if (values.length === 10) {
+          // Mise à jour atomique de la mission lors de l'approbation.
+          const [
+            newMissionData,
+            newStatus,
+            updatedAt,
+            missionId,
+            userId,
+            expectedData,
+          ] = values;
+
+          const row = this.missions.get(String(missionId));
+
+          const ok =
+            row &&
+            row.user_id === userId &&
+            row.mission_data === expectedData;
+
+          if (ok) {
+            row.mission_data = newMissionData;
+            row.status = newStatus;
+            row.updated_at = updatedAt;
+          }
+
+          this.lastChanges = ok ? 1 : 0;
+
+          output.push({
+            meta: { changes: this.lastChanges },
+          });
+
+          continue;
+        }
+
+        // Mise à jour classique du cycle de vie d'une étape.
+        const [
           newMissionData,
           newStatus,
           updatedAt,
@@ -256,86 +290,6 @@ class FakeDatabase {
           row.status = newStatus;
           row.updated_at = updatedAt;
           row.completed_at = completedAt;
-        }
-
-        this.lastChanges = ok ? 1 : 0;
-
-        output.push({
-          meta: { changes: this.lastChanges },
-        });
-
-        continue;
-      }
-
-      if (
-        query.includes("INSERT INTO mission_step_events") &&
-        query.includes("SELECT NULL")
-      ) {
-        if (this.lastChanges === 0) {
-          throw new Error("Contrainte NOT NULL simulée");
-        }
-
-        output.push({ meta: { changes: 0 } });
-        continue;
-      }
-
-      if (
-        query.includes("UPDATE action_approvals") &&
-        query.includes("SET status = 'approved'")
-      ) {
-        const row = this.approvals.get(String(values[1]));
-        const missionId = String(values[5]);
-        const mission = this.missions.get(missionId);
-
-        const ok =
-          row &&
-          row.user_id === values[2] &&
-          row.tool_id === values[3] &&
-          row.status === "pending" &&
-          row.expires_at > String(values[4]) &&
-          mission &&
-          mission.user_id === values[6] &&
-          mission.mission_data === values[7];
-
-        if (ok) {
-          row.status = "approved";
-          row.approved_at = values[0];
-        }
-
-        this.lastChanges = ok ? 1 : 0;
-
-        output.push({
-          meta: { changes: this.lastChanges },
-        });
-
-        continue;
-      }
-
-      if (
-        query.includes("INSERT INTO mission_step_events") &&
-        query.includes("'approved'")
-      ) {
-        const approval = this.approvals.get(String(values[7]));
-        const mission = this.missions.get(String(values[9]));
-
-        const ok =
-          approval?.user_id === values[8] &&
-          approval.status === "approved" &&
-          mission?.user_id === values[10] &&
-          mission.mission_data === values[11];
-
-        if (ok) {
-          this.events.push({
-            id: values[0],
-            mission_id: values[1],
-            step_id: values[2],
-            user_id: values[3],
-            actor_user_id: values[4],
-            event_type: "approved",
-            from_status: "awaiting_approval",
-            to_status: values[5],
-            created_at: values[6],
-          });
         }
 
         this.lastChanges = ok ? 1 : 0;
