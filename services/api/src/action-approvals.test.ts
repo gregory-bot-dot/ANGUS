@@ -7,11 +7,22 @@ import {
   type ApprovalDatabase,
 } from "./action-approvals.js";
 
-function createDatabase(changes: number[] = [1]) {
+function createDatabase(
+  changes: number[] = [1],
+  approvalOverrides: Record<string, unknown> = {}
+) {
   const calls: Array<{
     query: string;
     values: unknown[];
   }> = [];
+
+  const approval = {
+    tool_id: "calendar.create",
+    action_payload: '{"title":"Test"}',
+    status: "pending",
+    expires_at: "2026-12-13T10:05:00.000Z",
+    ...approvalOverrides,
+  };
 
   const database: ApprovalDatabase = {
     prepare: vi.fn((query: string) => {
@@ -23,6 +34,11 @@ function createDatabase(changes: number[] = [1]) {
           calls.push({ query, values });
           return statement;
         },
+
+        async first<T>() {
+          return approval as T;
+        },
+
         async run() {
           return {
             meta: { changes: changes.shift() ?? 0 },
@@ -147,7 +163,7 @@ describe("ANGUS — Action approvals", () => {
   });
 
   it("accepte une approbation valide", async () => {
-    const { database, calls } = createDatabase([0, 1]);
+    const { database, calls } = createDatabase([1]);
 
     const result = await decideActionApproval(
       database,
@@ -165,12 +181,13 @@ describe("ANGUS — Action approvals", () => {
     });
 
     expect(calls).toHaveLength(2);
+    expect(calls[0].query).toContain("SELECT tool_id");
     expect(calls[1].query).toContain("status = 'pending'");
     expect(calls[1].values).toContain("user-001");
   });
 
   it("accepte un refus valide", async () => {
-    const { database } = createDatabase([0, 1]);
+    const { database, calls } = createDatabase([1]);
 
     const result = await decideActionApproval(
       database,
@@ -186,10 +203,15 @@ describe("ANGUS — Action approvals", () => {
       success: true,
       status: "rejected",
     });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1].query).toContain("status = 'rejected'");
   });
 
   it("refuse une demande expirée", async () => {
-    const { database } = createDatabase([1]);
+    const { database, calls } = createDatabase([1], {
+      expires_at: "2026-12-13T09:00:00.000Z",
+    });
 
     const result = await decideActionApproval(
       database,
@@ -205,10 +227,15 @@ describe("ANGUS — Action approvals", () => {
       success: false,
       reason: "expired",
     });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1].query).toContain("status = 'expired'");
   });
 
   it("empêche une deuxième décision", async () => {
-    const { database } = createDatabase([0, 0]);
+    const { database, calls } = createDatabase([1], {
+      status: "approved",
+    });
 
     const result = await decideActionApproval(
       database,
@@ -224,6 +251,8 @@ describe("ANGUS — Action approvals", () => {
       success: false,
       reason: "already_decided",
     });
+
+    expect(calls).toHaveLength(1);
   });
 
   it("refuse une demande sans identifiant utilisateur", async () => {
