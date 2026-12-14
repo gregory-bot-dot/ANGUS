@@ -301,7 +301,40 @@ class FakeDatabase {
         continue;
       }
 
-      if (query.includes("INSERT INTO mission_step_events")) {
+                        if (query.includes("INSERT INTO mission_step_events")) {
+        if (query.includes("SELECT NULL")) {
+          output.push({
+            meta: { changes: 0 },
+          });
+          continue;
+        }
+
+        if (query.includes("'approved'")) {
+          if (this.lastChanges === 1) {
+            this.events.push({
+              id: values[0],
+              mission_id: values[1],
+              step_id: values[2],
+              user_id: values[3],
+              actor_user_id: values[4],
+              event_type: "approved",
+              from_status: "awaiting_approval",
+              to_status: values[5],
+              created_at: values[6],
+            });
+
+            output.push({
+              meta: { changes: 1 },
+            });
+          } else {
+            output.push({
+              meta: { changes: 0 },
+            });
+          }
+
+          continue;
+        }
+
         if (this.lastChanges === 1) {
           this.events.push({
             id: values[0],
@@ -325,6 +358,32 @@ class FakeDatabase {
         }
 
         continue;
+      }
+
+        if (this.lastChanges === 1) {
+          this.events.push({
+            id: values[0],
+            mission_id: values[1],
+            step_id: values[2],
+            user_id: values[3],
+            actor_user_id: values[4],
+            event_type: values[5],
+            from_status: values[6],
+            to_status: values[7],
+            created_at: values[8],
+          });
+
+          output.push({
+            meta: { changes: 1 },
+          });
+        } else {
+          output.push({
+            meta: { changes: 0 },
+          });
+        }
+
+        continue;
+      };
       }
       if (
         query.includes("UPDATE action_approvals") &&
