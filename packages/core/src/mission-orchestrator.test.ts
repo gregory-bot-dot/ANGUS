@@ -135,7 +135,7 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     });
   });
 
-  it("signale les étapes qui attendent leurs dépendances", () => {
+  it("sélectionne une étape prête même si une autre attend", () => {
     expect(
       selectNextMissionAction(
         createMission("planned", [
@@ -168,12 +168,10 @@ describe("ANGUS CORE — Mission orchestrator", () => {
 
     expect(
       selectNextMissionAction(invalidMission)
-    ).toMatchObject({
-      action: "blocked",
-    });
+    ).toMatchObject({ action: "blocked" });
   });
 
-  it("ne sélectionne pas une étape prête dont les dépendances ne sont pas terminées", () => {
+  it("bloque une étape prête dont les dépendances ne sont pas terminées", () => {
     expect(
       selectNextMissionAction(
         createMission("planned", [
@@ -181,8 +179,84 @@ describe("ANGUS CORE — Mission orchestrator", () => {
           createStep("step-2", "pending"),
         ])
       )
-    ).toMatchObject({
-      action: "blocked",
-    });
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("refuse deux étapes ayant le même identifiant", () => {
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [
+          createStep("step-1", "ready"),
+          createStep("step-1", "pending"),
+        ])
+      )
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("refuse une étape appartenant à une autre mission", () => {
+    const foreignStep = {
+      ...createStep("step-1", "ready"),
+      missionId: "another-mission",
+    };
+
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [foreignStep])
+      )
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("refuse une dépendance inexistante", () => {
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [
+          createStep("step-1", "pending", ["missing-step"]),
+        ])
+      )
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("refuse les dépendances répétées", () => {
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [
+          createStep("step-1", "pending", ["step-2", "step-2"]),
+          createStep("step-2", "ready"),
+        ])
+      )
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("refuse une dépendance vers elle-même", () => {
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [
+          createStep("step-1", "pending", ["step-1"]),
+        ])
+      )
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("détecte une dépendance circulaire entre deux étapes", () => {
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [
+          createStep("step-1", "pending", ["step-2"]),
+          createStep("step-2", "pending", ["step-1"]),
+        ])
+      )
+    ).toMatchObject({ action: "blocked" });
+  });
+
+  it("détecte une dépendance circulaire sur plusieurs étapes", () => {
+    expect(
+      selectNextMissionAction(
+        createMission("planned", [
+          createStep("step-1", "pending", ["step-2"]),
+          createStep("step-2", "pending", ["step-3"]),
+          createStep("step-3", "pending", ["step-1"]),
+        ])
+      )
+    ).toMatchObject({ action: "blocked" });
   });
 });
