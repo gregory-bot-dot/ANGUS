@@ -234,6 +234,37 @@ class FakeDatabase {
       const { query, values } = statement;
 
       if (query.includes("UPDATE missions")) {
+        // Mise à jour d'une mission lors d'une transition d'étape.
+        if (values.length === 7) {
+          const [
+            newMissionData,
+            newStatus,
+            updatedAt,
+            completedAt,
+            missionId,
+            userId,
+            expectedData,
+          ] = values;
+
+          const row = this.missions.get(String(missionId));
+          const ok =
+            row &&
+            row.user_id === userId &&
+            row.mission_data === expectedData;
+
+          if (ok) {
+            row.mission_data = newMissionData;
+            row.status = newStatus;
+            row.updated_at = updatedAt;
+            row.completed_at = completedAt;
+          }
+
+          this.lastChanges = ok ? 1 : 0;
+          output.push({
+            meta: { changes: this.lastChanges },
+          });
+          continue;
+        }
         const [
           newMissionData,
           newStatus,
