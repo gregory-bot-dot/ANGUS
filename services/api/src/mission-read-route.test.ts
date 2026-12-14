@@ -215,10 +215,10 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(result.status).toBe("success");
     expect(result.mission.steps).toEqual(mission.steps);
     expect(result.events).toEqual(events);
-expect(result.nextAction).toEqual({
-  action: "execute",
-  stepId: "step-001",
-});
+    expect(result.nextAction).toEqual({
+      action: "execute",
+      stepId: "step-001",
+    });
     expect(result.metadata.eventCount).toBe(1);
     expect(result.metadata.eventLimit).toBe(100);
 
@@ -228,6 +228,32 @@ expect(result.nextAction).toEqual({
       "mission-001",
       100
     );
+  });
+
+  it("indique lorsqu'une étape attend une approbation", async () => {
+    mocks.getMission.mockResolvedValue({
+      ...mission,
+      status: "awaiting_approval",
+      steps: [
+        {
+          ...mission.steps[0],
+          status: "awaiting_approval",
+        },
+      ],
+    });
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.nextAction).toEqual({
+      action: "approval_required",
+      stepId: "step-001",
+    });
   });
 
   it("ne permet pas de consulter une mission appartenant à un autre utilisateur", async () => {
