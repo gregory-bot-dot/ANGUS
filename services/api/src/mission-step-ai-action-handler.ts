@@ -30,8 +30,8 @@ function readIdentifier(
  * Enregistre l'exécution IA d'une étape comme action approuvable.
  *
  * L'approbation modify est obligatoire.
- * Les permissions propres à l'étape et à ses compétences
- * restent vérifiées par le moteur d'exécution.
+ * Une reprise n'est autorisée que si le système
+ * d'approbation a explicitement validé le retry.
  */
 export function registerMissionStepAIActionHandler(
   registry: ActionHandlerRegistry,
@@ -54,6 +54,7 @@ export function registerMissionStepAIActionHandler(
           stepId,
           userId: context.userId,
           permissions: context.permissions,
+          retry: context.retry,
         },
         provider,
         fallbackProvider
