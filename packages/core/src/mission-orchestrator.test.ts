@@ -147,7 +147,7 @@ describe("Mission orchestrator", () => {
     });
   });
 
-  it("bloque une étape prête dont les dépendances ne sont pas terminées", () => {
+  it("bloque une étape prête dont ses dépendances ne sont pas terminées", () => {
     const mission = createMission([
       createStep("step-001", "pending"),
       createStep("step-002", "pending", ["step-001"]),
@@ -251,5 +251,83 @@ describe("Mission orchestrator", () => {
     );
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission planned avec une étape awaiting_approval", () => {
+    const mission = createMission(
+      [createStep("step-001", "awaiting_approval")],
+      "planned"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission awaiting_approval avec une étape failed", () => {
+    const mission = createMission(
+      [createStep("step-001", "failed")],
+      "awaiting_approval"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission failed sans étape failed", () => {
+    const mission = createMission(
+      [createStep("step-001", "ready")],
+      "failed"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission completed avec une étape encore prête", () => {
+    const mission = createMission(
+      [createStep("step-001", "ready")],
+      "completed"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission completed sans aucune étape", () => {
+    const mission = createMission([], "completed");
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("accepte une mission planned avec des étapes prêtes", () => {
+    const mission = createMission(
+      [createStep("step-001", "ready")],
+      "planned"
+    );
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "execute",
+      stepId: "step-001",
+    });
+  });
+
+  it("accepte une mission running avec une étape running", () => {
+    const mission = createMission(
+      [createStep("step-001", "running")],
+      "running"
+    );
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "in_progress",
+      stepId: "step-001",
+    });
+  });
+
+  it("accepte une mission awaiting_approval avec une étape correspondante", () => {
+    const mission = createMission(
+      [createStep("step-001", "awaiting_approval")],
+      "awaiting_approval"
+    );
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "approval_required",
+      stepId: "step-001",
+    });
   });
 });
