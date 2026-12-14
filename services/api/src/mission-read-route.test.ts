@@ -256,6 +256,38 @@ describe("ANGUS API — Consultation des missions", () => {
     });
   });
 
+  it("indique lorsqu'une mission attend ses dépendances", async () => {
+    mocks.getMission.mockResolvedValue({
+      ...mission,
+      steps: [
+        {
+          ...mission.steps[0],
+          status: "pending",
+        },
+        {
+          ...mission.steps[0],
+          id: "step-002",
+          title: "Préparer le planning",
+          status: "pending",
+          dependsOn: ["step-001"],
+        },
+      ],
+    });
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.nextAction).toEqual({
+      action: "waiting_dependencies",
+      stepIds: ["step-002"],
+    });
+  });
+
   it("ne permet pas de consulter une mission appartenant à un autre utilisateur", async () => {
     mocks.getMission.mockResolvedValue(null);
 
