@@ -1,3 +1,4 @@
+
 export type JsonValue =
   | string
   | number
@@ -54,6 +55,7 @@ export type ConsumeApprovalResult =
 const APPROVAL_DURATION_MS = 5 * 60 * 1000;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
+const RETRYABLE_AI_TOOL = "mission.step.execute-ai";
 
 function canonicalize(value: JsonValue): string {
   if (value === null || typeof value !== "object") {
@@ -227,10 +229,7 @@ export async function decideActionApproval(
 
 /**
  * Consomme une approbation une seule fois.
- *
  * Cette fonction ne lance jamais l'action.
- * Elle vérifie que l'approbation correspond exactement
- * à l'utilisateur, à l'outil et au contenu transmis.
  */
 export async function consumeActionApproval(
   database: ApprovalDatabase,
@@ -317,6 +316,10 @@ export interface LoadApprovedActionInput {
     toolId: string,
     payload: { [key: string]: JsonValue }
   ) => void;
+  beforeRetry?: (
+    toolId: string,
+    payload: { [key: string]: JsonValue }
+  ) => Promise<boolean>;
 }
 
 export type LoadApprovedActionResult =
@@ -325,6 +328,7 @@ export type LoadApprovedActionResult =
       status: "consumed";
       toolId: string;
       payload: { [key: string]: JsonValue };
+      retry: boolean;
     }
   | {
       success: false;
@@ -332,11 +336,13 @@ export type LoadApprovedActionResult =
     };
 
 /**
- * Récupère l'action approuvée depuis D1,
- * puis consomme son approbation une seule fois.
+ * Charge une action approuvée depuis D1.
+ *
+ * Une approbation consommée ne peut être reprise que pour
+ * mission.step.execute-ai, une seule fois, si le contrôle
+ * métier confirme que l'étape est réellement en échec.
  *
  * Le navigateur ne fournit jamais le contenu à exécuter.
- * Cette fonction ne lance pas elle-même l'action.
  */
 export async function loadAndConsumeApprovedAction(
   database: ApprovalDatabase,
@@ -353,9 +359,15 @@ export async function loadAndConsumeApprovedAction(
     };
   }
 
-    const statement = database
+  const statement = database
     .prepare(
-      `SELECT tool_id, action_payload, status
+      `SELECT
+         tool_id,
+         action_payload,
+         status,
+         retry_count,
+         payload_hash,
+         expires_at
        FROM action_approvals
        WHERE approval_id = ?
          AND user_id = ?
@@ -369,9 +381,12 @@ export async function loadAndConsumeApprovedAction(
     tool_id: unknown;
     action_payload: unknown;
     status: unknown;
+    retry_count: unknown;
+    payload_hash: unknown;
+    expires_at: unknown;
   }>();
 
-  if (!row || row.status !== "approved") {
+  if (!row) {
     return {
       success: false,
       reason: "not_available",
@@ -380,7 +395,9 @@ export async function loadAndConsumeApprovedAction(
 
   if (
     typeof row.tool_id !== "string" ||
-    typeof row.action_payload !== "string"
+    typeof row.action_payload !== "string" ||
+    typeof row.payload_hash !== "string" ||
+    typeof row.expires_at !== "string"
   ) {
     return {
       success: false,
@@ -409,25 +426,100 @@ export async function loadAndConsumeApprovedAction(
       reason: "not_available",
     };
   }
-  input.beforeConsume?.(
-    row.tool_id,
-    payload as { [key: string]: JsonValue }
-  );
-  const result = await consumeActionApproval(
-    database,
-    {
-      approvalId: input.approvalId,
-      userId: input.userId,
-      toolId: row.tool_id,
-      payload: payload as { [key: string]: JsonValue },
-    },
-    now
-  );
 
-  if (!result.success) {
+  const actionPayload = payload as {
+    [key: string]: JsonValue;
+  };
+
+  if (row.status === "approved") {
+    input.beforeConsume?.(row.tool_id, actionPayload);
+
+    const result = await consumeActionApproval(
+      database,
+      {
+        approvalId: input.approvalId,
+        userId: input.userId,
+        toolId: row.tool_id,
+        payload: actionPayload,
+      },
+      now
+    );
+
+    if (!result.success) {
+      return {
+        success: false,
+        reason: result.reason,
+      };
+    }
+
+    return {
+      success: true,
+      status: "consumed",
+      toolId: row.tool_id,
+      payload: actionPayload,
+      retry: false,
+    };
+  }
+
+  if (
+    row.status !== "consumed" ||
+    row.tool_id !== RETRYABLE_AI_TOOL ||
+    Number(row.retry_count) !== 0 ||
+    Date.parse(row.expires_at) <= now.getTime() ||
+    !input.beforeRetry
+  ) {
     return {
       success: false,
-      reason: result.reason,
+      reason: "not_available",
+    };
+  }
+
+  const calculatedHash = await hashPayload(actionPayload);
+
+  if (calculatedHash !== row.payload_hash) {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  const retryAllowed = await input.beforeRetry(
+    row.tool_id,
+    actionPayload
+  );
+
+  if (!retryAllowed) {
+    return {
+      success: false,
+      reason: "not_available",
+    };
+  }
+
+  const claimed = await database
+    .prepare(
+      `UPDATE action_approvals
+       SET retry_count = 1
+       WHERE approval_id = ?
+         AND user_id = ?
+         AND tool_id = ?
+         AND payload_hash = ?
+         AND status = 'consumed'
+         AND retry_count = 0
+         AND expires_at > ?`
+    )
+    .bind(
+      input.approvalId,
+      input.userId,
+      row.tool_id,
+      calculatedHash,
+      now.toISOString()
+    )
+    .run();
+
+  if ((claimed.meta?.changes ?? 0) !== 1) {
+    return {
+      success: false,
+      reason: "not_available",
     };
   }
 
@@ -435,6 +527,7 @@ export async function loadAndConsumeApprovedAction(
     success: true,
     status: "consumed",
     toolId: row.tool_id,
-    payload: payload as { [key: string]: JsonValue },
+    payload: actionPayload,
+    retry: true,
   };
 }
