@@ -140,7 +140,26 @@ class FakeD1Database {
 
       return { meta: { changes: 0 } };
     }
+    if (
+  query.includes("UPDATE action_approvals") &&
+  query.includes("SET status = 'approved'")
+) {
+  const approval = this.approvals.get(String(values[1]));
 
+  if (
+    approval &&
+    approval.user_id === String(values[2]) &&
+    approval.status === "pending" &&
+    approval.expires_at > String(values[3])
+  ) {
+    approval.status = "approved";
+    approval.approved_at = String(values[0]);
+
+    return { meta: { changes: 1 } };
+  }
+
+  return { meta: { changes: 0 } };
+}
     if (
       query.includes("UPDATE action_approvals") &&
       query.includes("approved_at = CASE")
