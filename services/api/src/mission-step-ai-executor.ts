@@ -9,11 +9,9 @@ import {
 } from "../../../packages/core/src/skills.js";
 import {
   getMission,
-  type MissionDatabase,
 } from "./mission-store.js";
 import {
   transitionMissionStep,
-  type MissionStepDatabase,
 } from "./mission-step-store.js";
 import type {
   AIProvider,
@@ -47,9 +45,16 @@ export type MissionStepAIExecutionResult =
       error: string;
     };
 
-export interface MissionStepAIExecutionDatabase
-  extends MissionDatabase,
-    MissionStepDatabase {}
+interface MissionStepAIExecutionStatement {
+  bind(...values: unknown[]): MissionStepAIExecutionStatement;
+  all<T>(): Promise<{ results?: T[] }>;
+  run(): Promise<{ meta?: { changes?: number } }>;
+}
+
+export interface MissionStepAIExecutionDatabase {
+  prepare(query: string): MissionStepAIExecutionStatement;
+  batch(statements: any[]): Promise<any[]>;
+}
 
 export interface MissionStepAIExecutionInput {
   missionId: string;
