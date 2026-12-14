@@ -31,7 +31,7 @@ const TRANSITIONS: Record<
   {
     from: MissionStepStatus;
     to: MissionStepStatus;
-    event: "started" | "completed" | "failed";
+    event: "started" | "completed" | "failed" | "approved";
   }
 > = {
   approve: {
@@ -226,7 +226,17 @@ export async function transitionMissionStep(
       return { status: "dependency_not_completed" };
     }
   }
-
+const nextStepStatus: MissionStepStatus =
+  input.transition === "approve" &&
+  !step.dependsOn.every((dependencyId) =>
+    mission.steps.some(
+      (dependency) =>
+        dependency.id === dependencyId &&
+        dependency.status === "completed"
+    )
+  )
+    ? "pending"
+    : definition.to;
   const updatedAt = now.toISOString();
 
   const completedStepIds = new Set(
