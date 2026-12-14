@@ -5,7 +5,10 @@ import {
   type ApprovalDatabase,
   type JsonValue,
 } from "./action-approvals.js";
-import { ActionHandlerRegistry } from "./action-handler-registry.js";
+import {
+  ActionHandlerRegistry,
+  type ActionExecutionContext,
+} from "./action-handler-registry.js";
 
 export interface ExecuteApprovedActionInput {
   approvalId: string;
@@ -24,6 +27,80 @@ export type ExecuteApprovedActionResult =
       reason: "not_available" | "expired";
     };
 
+interface MissionStepStatusRow {
+  mission_data: string;
+}
+
+async function isMissionStepFailed(
+  database: ApprovalDatabase,
+  userId: string,
+  payload: { [key: string]: JsonValue }
+): Promise<boolean> {
+  const missionId = payload.missionId;
+  const stepId = payload.stepId;
+
+  if (
+    typeof missionId !== "string" ||
+    !missionId.trim() ||
+    typeof stepId !== "string" ||
+    !stepId.trim()
+  ) {
+    return false;
+  }
+
+  const statement = database
+    .prepare(
+      `SELECT mission_data
+       FROM missions
+       WHERE id = ?
+         AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(missionId, userId) as ReturnType<
+      ApprovalDatabase["prepare"]
+    > & {
+      first<T>(): Promise<T | null>;
+    };
+
+  const row = await statement.first<MissionStepStatusRow>();
+
+  if (!row || typeof row.mission_data !== "string") {
+    return false;
+  }
+
+  try {
+    const mission: unknown = JSON.parse(row.mission_data);
+
+    if (
+      !mission ||
+      typeof mission !== "object" ||
+      !("userId" in mission) ||
+      !("steps" in mission) ||
+      mission.userId !== userId ||
+      !Array.isArray(mission.steps)
+    ) {
+      return false;
+    }
+
+    const step = mission.steps.find(
+      (item: unknown) =>
+        item &&
+        typeof item === "object" &&
+        "id" in item &&
+        item.id === stepId
+    );
+
+    return Boolean(
+      step &&
+      typeof step === "object" &&
+      "status" in step &&
+      step.status === "failed"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function executeApprovedAction(
   database: ApprovalDatabase,
   registry: ActionHandlerRegistry,
@@ -40,9 +117,10 @@ export async function executeApprovedAction(
     throw new Error("Contexte d'exécution invalide.");
   }
 
-  const context = {
+  const context: ActionExecutionContext = {
     userId: input.userId,
     permissions: input.permissions,
+    retry: false,
   };
 
   const approvedAction = await loadAndConsumeApprovedAction(
@@ -51,9 +129,22 @@ export async function executeApprovedAction(
       approvalId: input.approvalId,
       userId: input.userId,
 
-      // Contrôle effectué avant la consommation dans D1.
       beforeConsume: (toolId) => {
         registry.assertCanExecute(toolId, context);
+      },
+
+      beforeRetry: async (toolId, payload) => {
+        if (toolId !== "mission.step.execute-ai") {
+          return false;
+        }
+
+        registry.assertCanExecute(toolId, context);
+
+        return isMissionStepFailed(
+          database,
+          input.userId,
+          payload
+        );
       },
     }
   );
@@ -62,10 +153,15 @@ export async function executeApprovedAction(
     return approvedAction;
   }
 
+  const executionContext: ActionExecutionContext = {
+    ...context,
+    retry: approvedAction.retry,
+  };
+
   const result = await registry.execute(
     approvedAction.toolId,
     approvedAction.payload,
-    context
+    executionContext
   );
 
   return {
