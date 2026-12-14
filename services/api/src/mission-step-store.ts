@@ -35,10 +35,10 @@ const TRANSITIONS: Record<
   }
 > = {
   approve: {
-  from: "awaiting_approval",
-  to: "ready",
-  event: "approved",
-},
+    from: "awaiting_approval",
+    to: "ready",
+    event: "approved",
+  },
   start: {
     from: "ready",
     to: "running",
@@ -191,6 +191,17 @@ export async function transitionMissionStep(
     return { status: "not_found_or_conflict" };
   }
 
+  // Une mission en pause ou annulée ne peut pas démarrer
+  // ni reprendre une étape.
+  if (
+    (input.transition === "start" ||
+      input.transition === "retry") &&
+    mission.status !== "planned" &&
+    mission.status !== "running"
+  ) {
+    return { status: "not_found_or_conflict" };
+  }
+
   const matchingSteps = mission.steps.filter(
     (step) => step.id === input.stepId
   );
@@ -226,17 +237,19 @@ export async function transitionMissionStep(
       return { status: "dependency_not_completed" };
     }
   }
-const nextStepStatus: MissionStepStatus =
-  input.transition === "approve" &&
-  !step.dependsOn.every((dependencyId) =>
-    mission.steps.some(
-      (dependency) =>
-        dependency.id === dependencyId &&
-        dependency.status === "completed"
+
+  const nextStepStatus: MissionStepStatus =
+    input.transition === "approve" &&
+    !step.dependsOn.every((dependencyId) =>
+      mission.steps.some(
+        (dependency) =>
+          dependency.id === dependencyId &&
+          dependency.status === "completed"
+      )
     )
-  )
-    ? "pending"
-    : definition.to;
+      ? "pending"
+      : definition.to;
+
   const updatedAt = now.toISOString();
 
   const completedStepIds = new Set(
@@ -305,23 +318,25 @@ const nextStepStatus: MissionStepStatus =
       return updatedStep;
     }),
   };
-if (
-  input.transition === "approve" &&
-  !updatedMission.steps.some(
-    (currentStep) =>
-      currentStep.status === "awaiting_approval"
-  )
-) {
-  updatedMission.status = "planned";
-}
+
+  if (
+    input.transition === "approve" &&
+    !updatedMission.steps.some(
+      (currentStep) =>
+        currentStep.status === "awaiting_approval"
+    )
+  ) {
+    updatedMission.status = "planned";
+  }
+
   const eventId = crypto.randomUUID();
 
   const updateMission = database
     .prepare(
       `UPDATE missions
        SET mission_data = ?,
-    status = ?,
-    updated_at = ?
+           status = ?,
+           updated_at = ?
        WHERE id = ?
          AND user_id = ?
          AND mission_data = ?`
