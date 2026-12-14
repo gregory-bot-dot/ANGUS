@@ -105,14 +105,15 @@ function createDatabase(initialMission = createMission()) {
       const update = statements[0];
       const event = statements[1];
 
-      const [
-  newMissionData,
-  ,
-  ,
-  missionId,
-  userId,
-  expectedData,
-] = update.values;
+            const [
+        newMissionData,
+        newStatus,
+        updatedAt,
+        completedAt,
+        missionId,
+        userId,
+        expectedData,
+      ] = update.values;
 
       const currentMission = JSON.parse(storedMission) as Mission;
 
