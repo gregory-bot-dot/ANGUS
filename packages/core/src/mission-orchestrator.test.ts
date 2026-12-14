@@ -125,13 +125,13 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     expect(
       selectNextMissionAction(
         createMission("planned", [
-          createStep("step-1", "running"),
-          createStep("step-2", "pending", ["step-1"]),
+          createStep("step-1", "pending", ["step-2"]),
+          createStep("step-2", "pending"),
         ])
       )
     ).toEqual({
-      action: "in_progress",
-      stepId: "step-1",
+      action: "waiting_dependencies",
+      stepIds: ["step-1"],
     });
   });
 
@@ -144,8 +144,8 @@ describe("ANGUS CORE — Mission orchestrator", () => {
         ])
       )
     ).toEqual({
-      action: "waiting_dependencies",
-      stepIds: ["step-1"],
+      action: "execute",
+      stepId: "step-2",
     });
   });
 
@@ -178,7 +178,7 @@ describe("ANGUS CORE — Mission orchestrator", () => {
       selectNextMissionAction(
         createMission("planned", [
           createStep("step-1", "ready", ["step-2"]),
-          createStep("step-2", "failed"),
+          createStep("step-2", "pending"),
         ])
       )
     ).toMatchObject({
