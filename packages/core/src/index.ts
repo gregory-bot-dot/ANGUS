@@ -2,11 +2,11 @@
 import type {
   CoreRequest,
   CoreResponse,
+  AuthenticatedContext,
 } from "../../contracts/src/index.js";
 
 import { isAuthenticatedContext } from "../../security/src/index.js";
 import { getSkillsForMessage } from "./skills.js";
-import type { AuthenticatedContext } from "../../contracts/src/index.js";
 import {
   createMissionPlan,
   type MissionPlanInput,
@@ -15,6 +15,7 @@ import {
   getCoreSkillRegistry,
   getCoreToolRegistry,
 } from "./skills.js";
+
 export function processRequest(
   request: CoreRequest
 ): CoreResponse {
@@ -59,6 +60,7 @@ export function processRequest(
     },
   };
 }
+
 export function prepareMission(
   input: MissionPlanInput,
   context: AuthenticatedContext
@@ -69,8 +71,9 @@ export function prepareMission(
     getCoreSkillRegistry(),
     getCoreToolRegistry()
   );
+}
+
 export {
   selectNextMissionAction,
   type MissionOrchestrationDecision,
 } from "./mission-orchestrator.js";
-}
