@@ -1,0 +1,204 @@
+
+import { describe, expect, it, vi } from "vitest";
+import {
+  createActionApproval,
+  decideActionApproval,
+  type ApprovalDatabase,
+} from "./action-approvals.js";
+import { executeApprovedAction } from "./action-execution.js";
+import { ActionHandlerRegistry } from "./action-handler-registry.js";
+import {
+  registerMissionStepAIActionHandler,
+} from "./mission-step-ai-action-handler.js";
+import type { MissionStepAIExecutionDatabase } from "./mission-step-ai-executor.js";
+import type { AIProvider } from "./providers/types.js";
+
+type Row = Record<string, unknown>;
+
+class FakeStatement {
+  values: unknown[] = [];
+  constructor(private db: FakeDatabase, readonly query: string) {}
+  bind(...values: unknown[]): this { this.values = values; return this; }
+  run() { return this.db.run(this.query, this.values); }
+  first<T>() { return this.db.first<T>(this.query, this.values); }
+  all<T>() { return this.db.all<T>(this.query, this.values); }
+}
+
+class FakeDatabase {
+  approvals = new Map<string, Row>();
+  missions = new Map<string, Row>();
+  events: Row[] = [];
+  private lastChanges = 0;
+
+  prepare(query: string) { return new FakeStatement(this, query); }
+
+  async run(query: string, values: unknown[]) {
+    if (query.includes("INSERT INTO action_approvals")) {
+      this.approvals.set(String(values[0]), {
+        approval_id: values[0], user_id: values[1], tool_id: values[2],
+        action_payload: values[3], payload_hash: values[4],
+        status: "pending", expires_at: values[6], consumed_at: null,
+      });
+      return { meta: { changes: 1 } };
+    }
+
+    if (query.includes("UPDATE action_approvals") && query.includes("SET status = 'expired'")) {
+      const row = this.approvals.get(String(values[0]));
+      const expected = query.includes("status = 'pending'") ? "pending" : "approved";
+      const hasTool = query.includes("tool_id = ?");
+      const hashIndex = hasTool ? 3 : 2;
+      const matches = row && row.user_id === values[1] && row.status === expected &&
+        row.expires_at <= values[values.length - 1] &&
+        (!hasTool || row.tool_id === values[2]) &&
+        (!query.includes("payload_hash = ?") || row.payload_hash === values[hashIndex]);
+      if (matches) { row.status = "expired"; return { meta: { changes: 1 } }; }
+      return { meta: { changes: 0 } };
+    }
+
+    if (query.includes("UPDATE action_approvals") && query.includes("approved_at = CASE")) {
+      const row = this.approvals.get(String(values[3]));
+      if (row && row.user_id === values[4] && row.status === "pending" && row.expires_at > values[5]) {
+        row.status = values[0]; row.approved_at = values[0] === "approved" ? values[2] : null;
+        return { meta: { changes: 1 } };
+      }
+      return { meta: { changes: 0 } };
+    }
+
+    if (query.includes("UPDATE action_approvals") && query.includes("SET status = 'consumed'")) {
+      const row = this.approvals.get(String(values[1]));
+      if (row && row.user_id === values[2] && row.tool_id === values[3] &&
+          row.payload_hash === values[4] && row.status === "approved" && row.expires_at > values[5]) {
+        row.status = "consumed"; row.consumed_at = values[0];
+        return { meta: { changes: 1 } };
+      }
+      return { meta: { changes: 0 } };
+    }
+    throw new Error("SQL non simulé : " + query);
+  }
+
+  async first<T>(query: string, values: unknown[]): Promise<T | null> {
+    if (query.includes("FROM action_approvals")) {
+      const row = this.approvals.get(String(values[0]));
+      if (!row || row.user_id !== values[1]) return null;
+      return { tool_id: row.tool_id, action_payload: row.action_payload, status: row.status } as T;
+    }
+    throw new Error("SELECT first non simulé : " + query);
+  }
+
+  async all<T>(query: string, values: unknown[]): Promise<{ results?: T[] }> {
+    if (query.includes("SELECT mission_data")) {
+      const row = this.missions.get(String(values[0]));
+      if (!row || row.user_id !== values[1]) return { results: [] };
+      return { results: [{ mission_data: row.mission_data } as T] };
+    }
+    throw new Error("SELECT all non simulé : " + query);
+  }
+
+  async batch(statements: FakeStatement[]): Promise<any[]> {
+    const output: any[] = [];
+    for (const statement of statements) {
+      const { query, values } = statement;
+      if (query.includes("UPDATE missions")) {
+        const row = this.missions.get(String(values[2]));
+        const ok = row && row.user_id === values[3] && row.mission_data === values[4];
+        if (ok) { row.mission_data = values[0]; row.updated_at = values[1]; }
+        this.lastChanges = ok ? 1 : 0;
+        output.push({ meta: { changes: this.lastChanges } });
+      } else if (query.includes("INSERT INTO mission_step_events")) {
+        if (this.lastChanges === 1) {
+          this.events.push({
+            id: values[0], mission_id: values[1], step_id: values[2],
+            user_id: values[3], actor_user_id: values[4], event_type: values[5],
+            from_status: values[6], to_status: values[7], created_at: values[8],
+          });
+          output.push({ meta: { changes: 1 } });
+        } else output.push({ meta: { changes: 0 } });
+      } else throw new Error("Batch SQL non simulé : " + query);
+    }
+    return output;
+  }
+}
+
+describe("ANGUS — Approbation et exécution IA d'une étape", () => {
+  it("n'exécute l'IA qu'après approbation et empêche la réutilisation", async () => {
+    const db = new FakeDatabase();
+    const userId = "user-ai-approved";
+    const missionId = "mission-ai-approved";
+    const stepId = "step-ai-approved";
+    const now = new Date().toISOString();
+
+    db.missions.set(missionId, {
+      id: missionId, user_id: userId, updated_at: now,
+      mission_data: JSON.stringify({
+        id: missionId, userId, title: "Mission IA",
+        objective: "Valider le circuit d'exécution IA",
+        status: "planned", createdAt: now, updatedAt: now,
+        steps: [{
+          id: stepId, missionId, title: "Analyser",
+          description: "Produire une analyse concrète",
+          status: "ready", skillIds: [], toolIds: [],
+          requiredPermissions: ["prepare"], dependsOn: [],
+        }],
+      }),
+    });
+
+    const provider: AIProvider = {
+      id: "groq",
+      model: "openai/gpt-oss-120b",
+      generate: vi.fn().mockResolvedValue("Analyse IA enregistrée."),
+    };
+    const registry = new ActionHandlerRegistry();
+    registerMissionStepAIActionHandler(
+      registry,
+      db as unknown as MissionStepAIExecutionDatabase,
+      provider
+    );
+
+    const payload = { missionId, stepId };
+    const approval = await createActionApproval(
+      db as unknown as ApprovalDatabase,
+      { userId, toolId: "mission.step.execute-ai", payload }
+    );
+
+    expect(db.approvals.get(approval.approvalId)?.status).toBe("pending");
+    expect(provider.generate).not.toHaveBeenCalled();
+
+    const decision = await decideActionApproval(
+      db as unknown as ApprovalDatabase,
+      { approvalId: approval.approvalId, userId, decision: "approved" }
+    );
+    expect(decision).toEqual({ success: true, status: "approved" });
+
+    const execution = await executeApprovedAction(
+      db as unknown as ApprovalDatabase,
+      registry,
+      { approvalId: approval.approvalId, userId, permissions: ["read", "modify", "prepare"] }
+    );
+
+    expect(execution).toMatchObject({
+      success: true, status: "executed",
+      result: {
+        status: "completed", missionId, stepId,
+        result: { content: "Analyse IA enregistrée.", provider: "groq", model: "openai/gpt-oss-120b" },
+      },
+    });
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+
+    const saved = JSON.parse(String(db.missions.get(missionId)?.mission_data));
+    expect(saved.steps[0].status).toBe("completed");
+    expect(saved.steps[0].result).toEqual({
+      content: "Analyse IA enregistrée.", provider: "groq", model: "openai/gpt-oss-120b",
+    });
+    expect(db.events.map((event) => event.event_type)).toEqual(["started", "completed"]);
+    expect(db.approvals.get(approval.approvalId)?.status).toBe("consumed");
+
+    const secondExecution = await executeApprovedAction(
+      db as unknown as ApprovalDatabase,
+      registry,
+      { approvalId: approval.approvalId, userId, permissions: ["read", "modify", "prepare"] }
+    );
+    expect(secondExecution).toEqual({ success: false, reason: "not_available" });
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(db.events).toHaveLength(2);
+  });
+});
