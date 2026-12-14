@@ -158,7 +158,7 @@ function isMissionStateConsistent(mission: Mission): boolean {
     )
   );
     case "failed":
-      return hasFailed;
+  return hasFailed && !hasRunning && !hasApproval;
 
     case "completed":
       return (
