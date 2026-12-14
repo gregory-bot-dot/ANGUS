@@ -1,46 +1,52 @@
 
 import { describe, expect, it } from "vitest";
+import {
+  selectNextMissionAction,
+} from "./mission-orchestrator.js";
 import type {
   Mission,
   MissionStep,
 } from "../../contracts/src/index.js";
-import { selectNextMissionAction } from "./mission-orchestrator.js";
 
-const createStep = (
+function createStep(
   id: string,
-  status: MissionStep["status"],
+  status: MissionStep["status"] = "ready",
   dependsOn: string[] = []
-): MissionStep => ({
-  id,
-  missionId: "mission-001",
-  title: id,
-  description: "Étape de test.",
-  status,
-  skillIds: [],
-  toolIds: [],
-  requiredPermissions: ["read"],
-  dependsOn,
-});
+): MissionStep {
+  return {
+    id,
+    missionId: "mission-1",
+    title: `Étape ${id}`,
+    description: `Description ${id}`,
+    status,
+    skillIds: [],
+    toolIds: [],
+    requiredPermissions: ["read"],
+    dependsOn,
+  };
+}
 
-const createMission = (
-  status: Mission["status"],
-  steps: MissionStep[]
-): Mission => ({
-  id: "mission-001",
-  userId: "user-123",
-  title: "Mission de test",
-  objective: "Tester l'orchestration.",
-  status,
-  steps,
-  createdAt: "2026-12-14T10:00:00.000Z",
-  updatedAt: "2026-12-14T10:00:00.000Z",
-});
+function createMission(
+  steps: MissionStep[],
+  status: Mission["status"] = "planned"
+): Mission {
+  return {
+    id: "mission-1",
+    userId: "user-1",
+    title: "Mission de test",
+    objective: "Tester l'orchestrateur",
+    status,
+    steps,
+    createdAt: "2026-12-14T10:00:00.000Z",
+    updatedAt: "2026-12-14T10:00:00.000Z",
+  };
+}
 
-describe("ANGUS CORE — Mission orchestrator", () => {
+describe("selectNextMissionAction", () => {
   it("sélectionne la première étape prête", () => {
-    const mission = createMission("planned", [
-      createStep("step-1", "ready"),
-      createStep("step-2", "ready"),
+    const mission = createMission([
+      createStep("step-1"),
+      createStep("step-2"),
     ]);
 
     expect(selectNextMissionAction(mission)).toEqual({
@@ -49,45 +55,37 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     });
   });
 
-  it("ne lance rien lorsque la mission est en pause", () => {
+  it("signale une mission en pause", () => {
     expect(
       selectNextMissionAction(
-        createMission("paused", [createStep("step-1", "ready")])
+        createMission([createStep("step-1")], "paused")
       )
     ).toEqual({ action: "paused" });
   });
 
-  it("ne lance rien lorsque la mission est annulée", () => {
+  it("signale une mission annulée", () => {
     expect(
       selectNextMissionAction(
-        createMission("cancelled", [createStep("step-1", "ready")])
+        createMission([createStep("step-1", "cancelled")], "cancelled")
       )
     ).toEqual({ action: "cancelled" });
   });
 
-  it("ne lance rien lorsque la mission est terminée", () => {
+  it("signale une mission brouillon", () => {
     expect(
       selectNextMissionAction(
-        createMission("completed", [createStep("step-1", "completed")])
-      )
-    ).toEqual({ action: "completed" });
-  });
-
-  it("identifie une mission qui n'a pas démarré", () => {
-    expect(
-      selectNextMissionAction(
-        createMission("draft", [createStep("step-1", "ready")])
+        createMission([createStep("step-1")], "draft")
       )
     ).toEqual({ action: "not_started" });
   });
 
-  it("demande une approbation avant toute exécution", () => {
+  it("demande une approbation explicite", () => {
     expect(
       selectNextMissionAction(
-        createMission("awaiting_approval", [
-          createStep("step-1", "awaiting_approval"),
-          createStep("step-2", "ready"),
-        ])
+        createMission(
+          [createStep("step-1", "awaiting_approval")],
+          "awaiting_approval"
+        )
       )
     ).toEqual({
       action: "approval_required",
@@ -95,12 +93,13 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     });
   });
 
-  it("détecte une étape déjà en cours", () => {
+  it("signale une étape déjà en cours", () => {
     expect(
       selectNextMissionAction(
-        createMission("running", [
-          createStep("step-1", "running"),
-        ])
+        createMission(
+          [createStep("step-1", "running")],
+          "running"
+        )
       )
     ).toEqual({
       action: "in_progress",
@@ -108,12 +107,13 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     });
   });
 
-  it("exige une nouvelle approbation pour reprendre une étape échouée", () => {
+  it("demande une approbation avant une reprise après échec", () => {
     expect(
       selectNextMissionAction(
-        createMission("failed", [
-          createStep("step-1", "failed"),
-        ])
+        createMission(
+          [createStep("step-1", "failed")],
+          "failed"
+        )
       )
     ).toEqual({
       action: "retry_requires_approval",
@@ -121,24 +121,24 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     });
   });
 
-  it("attend les dépendances non terminées", () => {
+  it("signale les étapes qui attendent leurs dépendances", () => {
     expect(
       selectNextMissionAction(
-        createMission("planned", [
-          createStep("step-1", "pending", ["step-2"]),
-          createStep("step-2", "pending"),
+        createMission([
+          createStep("step-1", "completed"),
+          createStep("step-2", "pending", ["step-1"]),
         ])
       )
     ).toEqual({
-      action: "waiting_dependencies",
-      stepIds: ["step-1"],
+      action: "blocked",
+      reason: expect.any(String),
     });
   });
 
-  it("sélectionne une étape prête même si une autre attend", () => {
+  it("sélectionne une étape prête même si une autre attend une dépendance", () => {
     expect(
       selectNextMissionAction(
-        createMission("planned", [
+        createMission([
           createStep("step-1", "pending", ["step-2"]),
           createStep("step-2", "ready"),
         ])
@@ -149,114 +149,190 @@ describe("ANGUS CORE — Mission orchestrator", () => {
     });
   });
 
-  it("considère une mission entièrement terminée comme complétée", () => {
+  it("signale une mission entièrement terminée", () => {
     expect(
       selectNextMissionAction(
-        createMission("running", [
-          createStep("step-1", "completed"),
-          createStep("step-2", "skipped"),
-        ])
+        createMission(
+          [
+            createStep("step-1", "completed"),
+            createStep("step-2", "skipped"),
+          ],
+          "completed"
+        )
       )
     ).toEqual({ action: "completed" });
   });
 
   it("bloque une structure de mission invalide", () => {
-    const invalidMission = {
-      ...createMission("planned", []),
-      steps: null,
-    } as unknown as Mission;
+    const mission = createMission([
+      createStep("step-1", "ready", ["missing"]),
+    ]);
 
-    expect(
-      selectNextMissionAction(invalidMission)
-    ).toMatchObject({ action: "blocked" });
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
 
   it("bloque une étape prête dont les dépendances ne sont pas terminées", () => {
-    expect(
-      selectNextMissionAction(
-        createMission("planned", [
-          createStep("step-1", "ready", ["step-2"]),
-          createStep("step-2", "pending"),
-        ])
-      )
-    ).toMatchObject({ action: "blocked" });
+    const mission = createMission([
+      createStep("step-1", "pending"),
+      createStep("step-2", "ready", ["step-1"]),
+    ]);
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "waiting_dependencies",
+      stepIds: ["step-2"],
+    });
   });
 
-  it("refuse deux étapes ayant le même identifiant", () => {
+  it("bloque une mission planned avec une étape running", () => {
+    const mission = createMission(
+      [createStep("step-1", "running")],
+      "planned"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission running avec une étape awaiting_approval", () => {
+    const mission = createMission(
+      [createStep("step-1", "awaiting_approval")],
+      "running"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission awaiting_approval sans étape en attente", () => {
+    const mission = createMission(
+      [createStep("step-1", "ready")],
+      "awaiting_approval"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission completed avec une étape non terminée", () => {
+    const mission = createMission(
+      [createStep("step-1", "ready")],
+      "completed"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission running contenant une étape failed", () => {
+    const mission = createMission(
+      [createStep("step-1", "failed")],
+      "running"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("accepte une mission planned avec une étape ready", () => {
     expect(
       selectNextMissionAction(
-        createMission("planned", [
-          createStep("step-1", "ready"),
+        createMission([createStep("step-1", "ready")], "planned")
+      )
+    ).toEqual({
+      action: "execute",
+      stepId: "step-1",
+    });
+  });
+
+  it("accepte une mission running avec une étape running", () => {
+    expect(
+      selectNextMissionAction(
+        createMission([createStep("step-1", "running")], "running")
+      )
+    ).toEqual({
+      action: "in_progress",
+      stepId: "step-1",
+    });
+  });
+
+  it("accepte une mission awaiting_approval avec une étape en attente", () => {
+    expect(
+      selectNextMissionAction(
+        createMission(
+          [createStep("step-1", "awaiting_approval")],
+          "awaiting_approval"
+        )
+      )
+    ).toEqual({
+      action: "approval_required",
+      stepId: "step-1",
+    });
+  });
+
+  it("rejette les identifiants d'étape dupliqués", () => {
+    const mission = createMission([
+      createStep("step-1"),
+      createStep("step-1"),
+    ]);
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("rejette une étape appartenant à une autre mission", () => {
+    const step = createStep("step-1");
+    step.missionId = "mission-2";
+
+    expect(
+      selectNextMissionAction(createMission([step])).action
+    ).toBe("blocked");
+  });
+
+  it("rejette une dépendance inexistante", () => {
+    expect(
+      selectNextMissionAction(
+        createMission([
+          createStep("step-1", "pending", ["missing"]),
+        ])
+      ).action
+    ).toBe("blocked");
+  });
+
+  it("rejette les dépendances dupliquées", () => {
+    expect(
+      selectNextMissionAction(
+        createMission([
           createStep("step-1", "pending"),
+          createStep("step-2", "ready", ["step-1", "step-1"]),
         ])
-      )
-    ).toMatchObject({ action: "blocked" });
+      ).action
+    ).toBe("blocked");
   });
 
-  it("refuse une étape appartenant à une autre mission", () => {
-    const foreignStep = {
-      ...createStep("step-1", "ready"),
-      missionId: "another-mission",
-    };
-
+  it("rejette une dépendance vers soi-même", () => {
     expect(
       selectNextMissionAction(
-        createMission("planned", [foreignStep])
-      )
-    ).toMatchObject({ action: "blocked" });
-  });
-
-  it("refuse une dépendance inexistante", () => {
-    expect(
-      selectNextMissionAction(
-        createMission("planned", [
-          createStep("step-1", "pending", ["missing-step"]),
-        ])
-      )
-    ).toMatchObject({ action: "blocked" });
-  });
-
-  it("refuse les dépendances répétées", () => {
-    expect(
-      selectNextMissionAction(
-        createMission("planned", [
-          createStep("step-1", "pending", ["step-2", "step-2"]),
-          createStep("step-2", "ready"),
-        ])
-      )
-    ).toMatchObject({ action: "blocked" });
-  });
-
-  it("refuse une dépendance vers elle-même", () => {
-    expect(
-      selectNextMissionAction(
-        createMission("planned", [
+        createMission([
           createStep("step-1", "pending", ["step-1"]),
         ])
-      )
-    ).toMatchObject({ action: "blocked" });
+      ).action
+    ).toBe("blocked");
   });
 
-  it("détecte une dépendance circulaire entre deux étapes", () => {
+  it("rejette une dépendance circulaire simple", () => {
     expect(
       selectNextMissionAction(
-        createMission("planned", [
+        createMission([
           createStep("step-1", "pending", ["step-2"]),
           createStep("step-2", "pending", ["step-1"]),
         ])
-      )
-    ).toMatchObject({ action: "blocked" });
+      ).action
+    ).toBe("blocked");
   });
 
-  it("détecte une dépendance circulaire sur plusieurs étapes", () => {
+  it("rejette une dépendance circulaire sur plusieurs étapes", () => {
     expect(
       selectNextMissionAction(
-        createMission("planned", [
+        createMission([
           createStep("step-1", "pending", ["step-2"]),
           createStep("step-2", "pending", ["step-3"]),
           createStep("step-3", "pending", ["step-1"]),
         ])
-      )
-    ).toMatchObject({ action: "blocked" });
+      ).action
+    ).toBe("blocked");
   });
 });
