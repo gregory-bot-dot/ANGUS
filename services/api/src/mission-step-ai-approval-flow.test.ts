@@ -255,6 +255,7 @@ class FakeDatabase {
           row.mission_data = newMissionData;
           row.status = newStatus;
           row.updated_at = updatedAt;
+          row.completed_at = completedAt;
         }
 
         this.lastChanges = ok ? 1 : 0;
