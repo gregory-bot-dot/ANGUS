@@ -17,6 +17,113 @@ export type MissionOrchestrationDecision =
   | { action: "not_started" }
   | { action: "blocked"; reason: string };
 
+function isValidMissionStructure(mission: Mission): boolean {
+  if (
+    !mission ||
+    typeof mission.id !== "string" ||
+    !mission.id.trim() ||
+    !Array.isArray(mission.steps)
+  ) {
+    return false;
+  }
+
+  const validMissionStatuses: Mission["status"][] = [
+    "draft",
+    "planned",
+    "awaiting_approval",
+    "running",
+    "paused",
+    "completed",
+    "failed",
+    "cancelled",
+  ];
+
+  const validStepStatuses: MissionStep["status"][] = [
+    "pending",
+    "ready",
+    "awaiting_approval",
+    "running",
+    "completed",
+    "failed",
+    "skipped",
+    "cancelled",
+  ];
+
+  if (!validMissionStatuses.includes(mission.status)) {
+    return false;
+  }
+
+  const ids = new Set<string>();
+
+  for (const step of mission.steps) {
+    if (
+      !step ||
+      typeof step.id !== "string" ||
+      !step.id.trim() ||
+      step.missionId !== mission.id ||
+      !validStepStatuses.includes(step.status) ||
+      !Array.isArray(step.dependsOn) ||
+      ids.has(step.id)
+    ) {
+      return false;
+    }
+
+    ids.add(step.id);
+  }
+
+  for (const step of mission.steps) {
+    const dependencies = new Set(step.dependsOn);
+
+    if (
+      dependencies.size !== step.dependsOn.length ||
+      step.dependsOn.some(
+        (dependencyId) =>
+          typeof dependencyId !== "string" ||
+          !ids.has(dependencyId) ||
+          dependencyId === step.id
+      )
+    ) {
+      return false;
+    }
+  }
+
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+
+  function hasCycle(stepId: string): boolean {
+    if (visiting.has(stepId)) {
+      return true;
+    }
+
+    if (visited.has(stepId)) {
+      return false;
+    }
+
+    visiting.add(stepId);
+
+    const step = mission.steps.find(
+      (item) => item.id === stepId
+    );
+
+    if (
+      step?.dependsOn.some((dependencyId) =>
+        hasCycle(dependencyId)
+      )
+    ) {
+      return true;
+    }
+
+    visiting.delete(stepId);
+    visited.add(stepId);
+
+    return false;
+  }
+
+  return !mission.steps.some((step) =>
+    hasCycle(step.id)
+  );
+}
+
 function dependenciesCompleted(
   step: MissionStep,
   steps: MissionStep[]
@@ -33,20 +140,10 @@ function dependenciesCompleted(
 export function selectNextMissionAction(
   mission: Mission
 ): MissionOrchestrationDecision {
-  if (
-    !mission ||
-    !Array.isArray(mission.steps) ||
-    !mission.steps.every(
-      (step) =>
-        step &&
-        typeof step.id === "string" &&
-        typeof step.missionId === "string" &&
-        Array.isArray(step.dependsOn)
-    )
-  ) {
+  if (!isValidMissionStructure(mission)) {
     return {
       action: "blocked",
-      reason: "La structure de la mission est invalide.",
+      reason: "La structure de la mission ou ses dépendances sont invalides.",
     };
   }
 
