@@ -15,6 +15,9 @@ interface D1Statement {
 
 export interface ApprovalDatabase {
   prepare(query: string): D1Statement;
+  batch?(
+    statements: D1Statement[]
+  ): Promise<Array<{ meta?: { changes?: number } }>>;
 }
 
 export interface CreateApprovalInput {
@@ -181,35 +184,382 @@ export async function decideActionApproval(
 
   const timestamp = now.toISOString();
 
-  const expired = await database
+  const approvalStatement = database
     .prepare(
-      `UPDATE action_approvals
-       SET status = 'expired'
+      `SELECT tool_id, action_payload, status, expires_at
+       FROM action_approvals
        WHERE approval_id = ?
          AND user_id = ?
-         AND status = 'pending'
-         AND expires_at <= ?`
+       LIMIT 1`
     )
-    .bind(input.approvalId, input.userId, timestamp)
-    .run();
+    .bind(input.approvalId, input.userId) as D1Statement & {
+      first<T>(): Promise<T | null>;
+    };
 
-  if ((expired.meta?.changes ?? 0) === 1) {
+  const approval = await approvalStatement.first<{
+    tool_id: unknown;
+    action_payload: unknown;
+    status: unknown;
+    expires_at: unknown;
+  }>();
+
+  if (!approval) {
+    return { success: false, reason: "not_found" };
+  }
+
+  if (approval.status !== "pending") {
+    return { success: false, reason: "already_decided" };
+  }
+
+  if (
+    typeof approval.expires_at !== "string" ||
+    approval.expires_at <= timestamp
+  ) {
+    await database
+      .prepare(
+        `UPDATE action_approvals
+         SET status = 'expired'
+         WHERE approval_id = ?
+           AND user_id = ?
+           AND status = 'pending'
+           AND expires_at <= ?`
+      )
+      .bind(input.approvalId, input.userId, timestamp)
+      .run();
+
     return { success: false, reason: "expired" };
   }
 
-  const result = await database
+  if (input.decision === "rejected") {
+    const rejected = await database
+      .prepare(
+        `UPDATE action_approvals
+         SET status = 'rejected',
+             approved_at = NULL
+         WHERE approval_id = ?
+           AND user_id = ?
+           AND status = 'pending'
+           AND expires_at > ?`
+      )
+      .bind(input.approvalId, input.userId, timestamp)
+      .run();
+
+    if ((rejected.meta?.changes ?? 0) !== 1) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    return { success: true, status: "rejected" };
+  }
+
+  if (approval.tool_id === RETRYABLE_AI_TOOL) {
+    if (typeof approval.action_payload !== "string") {
+      return { success: false, reason: "already_decided" };
+    }
+
+    let payload: unknown;
+
+    try {
+      payload = JSON.parse(approval.action_payload);
+    } catch {
+      return { success: false, reason: "already_decided" };
+    }
+
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      Array.isArray(payload)
+    ) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const missionId = (payload as Record<string, unknown>).missionId;
+    const stepId = (payload as Record<string, unknown>).stepId;
+
+    if (
+      typeof missionId !== "string" ||
+      typeof stepId !== "string"
+    ) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const missionStatement = database
+      .prepare(
+        `SELECT mission_data
+         FROM missions
+         WHERE id = ?
+           AND user_id = ?
+         LIMIT 1`
+      )
+      .bind(missionId, input.userId) as D1Statement & {
+        first<T>(): Promise<T | null>;
+      };
+
+    const missionRow = await missionStatement.first<{
+      mission_data: unknown;
+    }>();
+
+    if (typeof missionRow?.mission_data !== "string") {
+      return { success: false, reason: "already_decided" };
+    }
+
+    let mission: any;
+
+    try {
+      mission = JSON.parse(missionRow.mission_data);
+    } catch {
+      return { success: false, reason: "already_decided" };
+    }
+
+    if (
+      !mission ||
+      mission.userId !== input.userId ||
+      !Array.isArray(mission.steps)
+    ) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const matchingSteps = mission.steps.filter(
+      (step: any) => step?.id === stepId
+    );
+
+    if (
+      matchingSteps.length !== 1 ||
+      matchingSteps[0].missionId !== missionId ||
+      matchingSteps[0].status !== "awaiting_approval" ||
+      !Array.isArray(matchingSteps[0].dependsOn)
+    ) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const step = matchingSteps[0];
+
+    const dependenciesCompleted = step.dependsOn.every(
+      (dependencyId: string) =>
+        mission.steps.some(
+          (dependency: any) =>
+            dependency?.id === dependencyId &&
+            dependency.status === "completed"
+        )
+    );
+
+    const nextStepStatus = dependenciesCompleted
+      ? "ready"
+      : "pending";
+
+    const updatedMission = {
+      ...mission,
+      updatedAt: timestamp,
+      steps: mission.steps.map((currentStep: any) =>
+        currentStep.id === stepId
+          ? {
+              ...currentStep,
+              status: nextStepStatus,
+            }
+          : currentStep
+      ),
+    };
+
+    if (
+      !updatedMission.steps.some(
+        (currentStep: any) =>
+          currentStep.status === "awaiting_approval"
+      )
+    ) {
+      updatedMission.status = "planned";
+    }
+
+    const updatedMissionData = JSON.stringify(updatedMission);
+
+    if (!database.batch) {
+      throw new Error(
+        "La base de données ne prend pas en charge les transactions batch."
+      );
+    }
+
+    /*
+     * Chaque garde provoque volontairement une erreur SQL
+     * si l'opération précédente n'a modifié aucune ligne.
+     * Une erreur dans D1 batch annule toute la transaction.
+     */
+
+    const statements = [
+      database
+        .prepare(
+          `UPDATE missions
+           SET mission_data = ?,
+               status = ?,
+               updated_at = ?
+           WHERE id = ?
+             AND user_id = ?
+             AND mission_data = ?
+             AND EXISTS (
+               SELECT 1
+               FROM action_approvals
+               WHERE approval_id = ?
+                 AND user_id = ?
+                 AND tool_id = ?
+                 AND status = 'pending'
+                 AND expires_at > ?
+             )`
+        )
+        .bind(
+          updatedMissionData,
+          updatedMission.status,
+          timestamp,
+          missionId,
+          input.userId,
+          missionRow.mission_data,
+          input.approvalId,
+          input.userId,
+          RETRYABLE_AI_TOOL,
+          timestamp
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id,
+             mission_id,
+             step_id,
+             user_id,
+             actor_user_id,
+             event_type,
+             from_status,
+             to_status,
+             created_at
+           )
+           SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           WHERE changes() = 0`
+        ),
+
+      database
+        .prepare(
+          `UPDATE action_approvals
+           SET status = 'approved',
+               approved_at = ?
+           WHERE approval_id = ?
+             AND user_id = ?
+             AND tool_id = ?
+             AND status = 'pending'
+             AND expires_at > ?
+             AND EXISTS (
+               SELECT 1
+               FROM missions
+               WHERE id = ?
+                 AND user_id = ?
+                 AND mission_data = ?
+             )`
+        )
+        .bind(
+          timestamp,
+          input.approvalId,
+          input.userId,
+          RETRYABLE_AI_TOOL,
+          timestamp,
+          missionId,
+          input.userId,
+          updatedMissionData
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id,
+             mission_id,
+             step_id,
+             user_id,
+             actor_user_id,
+             event_type,
+             from_status,
+             to_status,
+             created_at
+           )
+           SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           WHERE changes() = 0`
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id,
+             mission_id,
+             step_id,
+             user_id,
+             actor_user_id,
+             event_type,
+             from_status,
+             to_status,
+             created_at
+           )
+           SELECT ?, ?, ?, ?, ?, 'approved',
+                  'awaiting_approval', ?, ?
+           WHERE EXISTS (
+             SELECT 1
+             FROM action_approvals
+             WHERE approval_id = ?
+               AND user_id = ?
+               AND status = 'approved'
+           )
+           AND EXISTS (
+             SELECT 1
+             FROM missions
+             WHERE id = ?
+               AND user_id = ?
+               AND mission_data = ?
+           )`
+        )
+        .bind(
+          crypto.randomUUID(),
+          missionId,
+          stepId,
+          input.userId,
+          input.userId,
+          nextStepStatus,
+          timestamp,
+          input.approvalId,
+          input.userId,
+          missionId,
+          input.userId,
+          updatedMissionData
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id,
+             mission_id,
+             step_id,
+             user_id,
+             actor_user_id,
+             event_type,
+             from_status,
+             to_status,
+             created_at
+           )
+           SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           WHERE changes() = 0`
+        ),
+    ];
+
+    await database.batch(statements);
+
+    return {
+      success: true,
+      status: "approved",
+    };
+  }
+
+  const approved = await database
     .prepare(
       `UPDATE action_approvals
-       SET status = ?,
-           approved_at = CASE WHEN ? = 'approved' THEN ? ELSE NULL END
+       SET status = 'approved',
+           approved_at = ?
        WHERE approval_id = ?
          AND user_id = ?
          AND status = 'pending'
          AND expires_at > ?`
     )
     .bind(
-      input.decision,
-      input.decision,
       timestamp,
       input.approvalId,
       input.userId,
@@ -217,14 +567,14 @@ export async function decideActionApproval(
     )
     .run();
 
-  if ((result.meta?.changes ?? 0) === 1) {
-    return {
-      success: true,
-      status: input.decision,
-    };
+  if ((approved.meta?.changes ?? 0) !== 1) {
+    return { success: false, reason: "already_decided" };
   }
 
-  return { success: false, reason: "already_decided" };
+  return {
+    success: true,
+    status: "approved",
+  };
 }
 
 /**
