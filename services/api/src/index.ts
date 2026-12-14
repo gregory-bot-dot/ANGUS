@@ -18,6 +18,9 @@ import type { MissionDatabase } from "./mission-store.js";
 import type {
   MissionEventDatabase,
 } from "./mission-event-store.js";
+import type {
+  MissionStepDatabase,
+} from "./mission-step-store.js";
 import { handleMemoryRequest } from "./memory-routes.js";
 import { handleActionApprovalRequest } from "./action-approval-routes.js";
 import { handleActionExecutionRequest } from "./action-execution-route.js";
@@ -27,6 +30,9 @@ import { handleMissionReadRequest } from "./mission-read-route.js";
 import {
   registerMissionActionHandlers,
 } from "./mission-action-handlers.js";
+import {
+  registerMissionStepActionHandlers,
+} from "./mission-step-action-handlers.js";
 import type {
   MissionTransitionDatabase,
 } from "./mission-transitions.js";
@@ -39,7 +45,8 @@ interface ApiEnvironment {
     & ApprovalDatabase
     & MissionDatabase
     & MissionTransitionDatabase
-    & MissionEventDatabase;
+    & MissionEventDatabase
+    & MissionStepDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -311,6 +318,11 @@ export default {
     const actionHandlerRegistry = new ActionHandlerRegistry();
 
     registerMissionActionHandlers(
+      actionHandlerRegistry,
+      env.DB
+    );
+
+    registerMissionStepActionHandlers(
       actionHandlerRegistry,
       env.DB
     );
