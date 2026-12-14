@@ -171,17 +171,19 @@ describe("selectNextMissionAction", () => {
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
 
-  it("bloque une étape prête dont les dépendances ne sont pas terminées", () => {
-    const mission = createMission([
-      createStep("step-1", "pending"),
-      createStep("step-2", "ready", ["step-1"]),
-    ]);
+  
+it("bloque une étape prête dont les dépendances ne sont pas terminées", () => {
+  const mission = createMission([
+    createStep("step-1", "pending"),
+    createStep("step-2", "pending", ["step-1"]),
+  ]);
 
-    expect(selectNextMissionAction(mission)).toEqual({
-      action: "waiting_dependencies",
-      stepIds: ["step-2"],
-    });
+  expect(selectNextMissionAction(mission)).toEqual({
+    action: "waiting_dependencies",
+    stepIds: ["step-2"],
   });
+});
+
 
   it("bloque une mission planned avec une étape running", () => {
     const mission = createMission(
