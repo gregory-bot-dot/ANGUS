@@ -341,4 +341,21 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+  it("bloque une mission planned dont toutes les étapes sont terminées", () => {
+    const mission = createMission(
+      [
+        createStep("step-001", "completed"),
+        createStep("step-002", "skipped"),
+      ],
+      "planned"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+
+  it("bloque une mission planned sans aucune étape", () => {
+    const mission = createMission([], "planned");
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
 });
