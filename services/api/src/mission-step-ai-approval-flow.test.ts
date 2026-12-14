@@ -326,7 +326,47 @@ class FakeDatabase {
 
         continue;
       }
+      if (
+        query.includes("UPDATE action_approvals") &&
+        query.includes("SET status = 'approved'")
+      ) {
+        const [
+          approvedAt,
+          approvalId,
+          userId,
+          toolId,
+          expiresAt,
+          missionId,
+          missionUserId,
+          missionData,
+        ] = values;
 
+        const approval = this.approvals.get(String(approvalId));
+        const mission = this.missions.get(String(missionId));
+
+        const ok =
+          approval &&
+          approval.user_id === userId &&
+          approval.tool_id === toolId &&
+          approval.status === "pending" &&
+          approval.expires_at > String(expiresAt) &&
+          mission &&
+          mission.user_id === missionUserId &&
+          mission.mission_data === missionData;
+
+        if (ok) {
+          approval.status = "approved";
+          approval.approved_at = approvedAt;
+        }
+
+        this.lastChanges = ok ? 1 : 0;
+
+        output.push({
+          meta: { changes: this.lastChanges },
+        });
+
+        continue;
+      }
       throw new Error("Batch SQL non simulé : " + query);
     }
 
