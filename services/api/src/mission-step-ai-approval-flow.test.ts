@@ -233,63 +233,37 @@ class FakeDatabase {
     for (const statement of statements) {
       const { query, values } = statement;
 
-            if (query.includes("UPDATE missions")) {
-        if (values.length === 10) {
-          // Mise à jour atomique de la mission lors de l'approbation.
-          const [
-            newMissionData,
-            newStatus,
-            updatedAt,
-            missionId,
-            userId,
-            expectedData,
-          ] = values;
-
-          const row = this.missions.get(String(missionId));
-
-          const ok =
-            row &&
-            row.user_id === userId &&
-            row.mission_data === expectedData;
-
-          if (ok) {
-            row.mission_data = newMissionData;
-            row.status = newStatus;
-            row.updated_at = updatedAt;
-          }
-
-          this.lastChanges = ok ? 1 : 0;
-
-          output.push({
-            meta: { changes: this.lastChanges },
-          });
-
-          continue;
-        }
-
-        // Mise à jour classique du cycle de vie d'une étape.
+      if (query.includes("UPDATE missions")) {
         const [
           newMissionData,
           newStatus,
           updatedAt,
-          completedAt,
           missionId,
           userId,
           expectedData,
+          approvalId,
+          approvalUserId,
+          toolId,
+          expiresAt,
         ] = values;
 
         const row = this.missions.get(String(missionId));
+        const approval = this.approvals.get(String(approvalId));
 
         const ok =
           row &&
           row.user_id === userId &&
-          row.mission_data === expectedData;
+          row.mission_data === expectedData &&
+          approval &&
+          approval.user_id === approvalUserId &&
+          approval.tool_id === toolId &&
+          approval.status === "pending" &&
+          approval.expires_at > String(expiresAt);
 
         if (ok) {
           row.mission_data = newMissionData;
           row.status = newStatus;
           row.updated_at = updatedAt;
-          row.completed_at = completedAt;
         }
 
         this.lastChanges = ok ? 1 : 0;
@@ -301,36 +275,68 @@ class FakeDatabase {
         continue;
       }
 
-                        if (query.includes("INSERT INTO mission_step_events")) {
+      if (query.includes("INSERT INTO mission_step_events")) {
         if (query.includes("SELECT NULL")) {
+          if (this.lastChanges === 0) {
+            throw new Error(
+              "Garde transactionnelle : opération précédente sans modification."
+            );
+          }
+
           output.push({
             meta: { changes: 0 },
           });
+
           continue;
         }
 
         if (query.includes("'approved'")) {
-          if (this.lastChanges === 1) {
+          const [
+            id,
+            missionId,
+            stepId,
+            userId,
+            actorUserId,
+            nextStatus,
+            createdAt,
+            approvalId,
+            approvalUserId,
+            checkedMissionId,
+            checkedUserId,
+            missionData,
+          ] = values;
+
+          const approval = this.approvals.get(String(approvalId));
+          const mission = this.missions.get(String(checkedMissionId));
+
+          const ok =
+            this.lastChanges === 1 &&
+            approval &&
+            approval.user_id === approvalUserId &&
+            approval.status === "approved" &&
+            mission &&
+            mission.user_id === checkedUserId &&
+            mission.mission_data === missionData;
+
+          if (ok) {
             this.events.push({
-              id: values[0],
-              mission_id: values[1],
-              step_id: values[2],
-              user_id: values[3],
-              actor_user_id: values[4],
+              id,
+              mission_id: missionId,
+              step_id: stepId,
+              user_id: userId,
+              actor_user_id: actorUserId,
               event_type: "approved",
               from_status: "awaiting_approval",
-              to_status: values[5],
-              created_at: values[6],
-            });
-
-            output.push({
-              meta: { changes: 1 },
-            });
-          } else {
-            output.push({
-              meta: { changes: 0 },
+              to_status: nextStatus,
+              created_at: createdAt,
             });
           }
+
+          this.lastChanges = ok ? 1 : 0;
+
+          output.push({
+            meta: { changes: this.lastChanges },
+          });
 
           continue;
         }
@@ -357,34 +363,11 @@ class FakeDatabase {
           });
         }
 
+        this.lastChanges = output[output.length - 1].meta.changes;
+
         continue;
       }
 
-        if (this.lastChanges === 1) {
-          this.events.push({
-            id: values[0],
-            mission_id: values[1],
-            step_id: values[2],
-            user_id: values[3],
-            actor_user_id: values[4],
-            event_type: values[5],
-            from_status: values[6],
-            to_status: values[7],
-            created_at: values[8],
-          });
-
-          output.push({
-            meta: { changes: 1 },
-          });
-        } else {
-          output.push({
-            meta: { changes: 0 },
-          });
-        }
-
-        continue;
-      };
-      }
       if (
         query.includes("UPDATE action_approvals") &&
         query.includes("SET status = 'approved'")
@@ -404,6 +387,7 @@ class FakeDatabase {
         const mission = this.missions.get(String(missionId));
 
         const ok =
+          this.lastChanges === 1 &&
           approval &&
           approval.user_id === userId &&
           approval.tool_id === toolId &&
@@ -426,6 +410,7 @@ class FakeDatabase {
 
         continue;
       }
+
       throw new Error("Batch SQL non simulé : " + query);
     }
 
