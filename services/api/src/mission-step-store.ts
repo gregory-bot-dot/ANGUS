@@ -276,7 +276,7 @@ const nextStepStatus: MissionStepStatus =
 
       const updatedStep: MissionStep = {
         ...currentStep,
-        status: definition.to,
+        status: nextStepStatus,
       };
 
       if (
@@ -380,6 +380,6 @@ if (
 
   return {
     status: "updated",
-    stepStatus: definition.to,
+    stepStatus: nextStepStatus,
   };
 }
