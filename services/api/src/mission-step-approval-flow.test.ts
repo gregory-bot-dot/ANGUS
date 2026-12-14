@@ -270,10 +270,11 @@ class FakeD1Database {
       const { query, values } = statement;
 
       if (query.includes("UPDATE missions")) {
-        const [
+                const [
           newMissionData,
-          ,
+          newStatus,
           updatedAt,
+          completedAt,
           missionId,
           userId,
           expectedData,
@@ -288,6 +289,9 @@ class FakeD1Database {
         ) {
           mission.mission_data = String(newMissionData);
           mission.updated_at = String(updatedAt);
+          mission.status = String(newStatus);
+mission.completed_at =
+  completedAt == null ? null : String(completedAt);
           this.lastChanges = 1;
         } else {
           this.lastChanges = 0;
