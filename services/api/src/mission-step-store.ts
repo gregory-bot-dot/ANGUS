@@ -318,6 +318,7 @@ if (
     )
     .bind(
       JSON.stringify(updatedMission),
+      updatedMission.status,
       updatedAt,
       input.missionId,
       input.userId,
