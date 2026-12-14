@@ -69,4 +69,8 @@ export function prepareMission(
     getCoreSkillRegistry(),
     getCoreToolRegistry()
   );
+export {
+  selectNextMissionAction,
+  type MissionOrchestrationDecision,
+} from "./mission-orchestrator.js";
 }
