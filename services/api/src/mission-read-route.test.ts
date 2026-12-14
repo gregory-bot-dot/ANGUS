@@ -215,6 +215,10 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(result.status).toBe("success");
     expect(result.mission.steps).toEqual(mission.steps);
     expect(result.events).toEqual(events);
+expect(result.nextAction).toEqual({
+  action: "execute",
+  stepId: "step-001",
+});
     expect(result.metadata.eventCount).toBe(1);
     expect(result.metadata.eventLimit).toBe(100);
 
