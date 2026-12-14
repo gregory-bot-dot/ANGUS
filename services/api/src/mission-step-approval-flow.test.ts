@@ -211,6 +211,7 @@ class FakeD1Database {
   payload_hash: approval.payload_hash,
   expires_at: approval.expires_at,
 } as T;
+}
 
     throw new Error(`Lecture D1 non simulée : ${query}`);
   }
