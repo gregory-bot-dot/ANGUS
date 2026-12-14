@@ -359,7 +359,7 @@ if (
       input.userId,
       definition.event,
       definition.from,
-      definition.to,
+      nextStepStatus,
       updatedAt
     );
 
