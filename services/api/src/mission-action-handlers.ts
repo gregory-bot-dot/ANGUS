@@ -1,4 +1,3 @@
-
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import type { MissionStatus } from "../../../packages/contracts/src/index.js";
@@ -26,7 +25,12 @@ const ACTIONS: Array<{
   {
     toolId: "mission.cancel",
     transition: "cancel",
-    expectedStatuses: ["planned", "paused"],
+    expectedStatuses: [
+      "planned",
+      "paused",
+      "awaiting_approval",
+      "failed",
+    ],
   },
 ];
 
@@ -46,11 +50,6 @@ function readMissionId(payload: {
   return missionId;
 }
 
-/**
- * Enregistre les actions de cycle de vie.
- * Chaque action exige la permission modify
- * et passe par le système d'approbation existant.
- */
 export function registerMissionActionHandlers(
   registry: ActionHandlerRegistry,
   database: MissionTransitionDatabase
