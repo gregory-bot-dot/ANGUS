@@ -82,6 +82,8 @@ describe("ANGUS — Mission action handlers", () => {
     ["mission.resume", "paused", "planned"],
     ["mission.cancel", "planned", "cancelled"],
     ["mission.cancel", "paused", "cancelled"],
+    ["mission.cancel", "awaiting_approval", "cancelled"],
+    ["mission.cancel", "failed", "cancelled"],
   ] as const)(
     "exécute %s avec l'état attendu %s",
     async (toolId, expectedStatus, toStatus) => {
