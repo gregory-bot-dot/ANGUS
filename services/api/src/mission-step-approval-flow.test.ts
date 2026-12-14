@@ -140,26 +140,28 @@ class FakeD1Database {
 
       return { meta: { changes: 0 } };
     }
+
     if (
-  query.includes("UPDATE action_approvals") &&
-  query.includes("SET status = 'approved'")
-) {
-  const approval = this.approvals.get(String(values[1]));
+      query.includes("UPDATE action_approvals") &&
+      query.includes("SET status = 'approved'")
+    ) {
+      const approval = this.approvals.get(String(values[1]));
 
-  if (
-    approval &&
-    approval.user_id === String(values[2]) &&
-    approval.status === "pending" &&
-    approval.expires_at > String(values[3])
-  ) {
-    approval.status = "approved";
-    approval.approved_at = String(values[0]);
+      if (
+        approval &&
+        approval.user_id === String(values[2]) &&
+        approval.status === "pending" &&
+        approval.expires_at > String(values[3])
+      ) {
+        approval.status = "approved";
+        approval.approved_at = String(values[0]);
 
-    return { meta: { changes: 1 } };
-  }
+        return { meta: { changes: 1 } };
+      }
 
-  return { meta: { changes: 0 } };
-}
+      return { meta: { changes: 0 } };
+    }
+
     if (
       query.includes("UPDATE action_approvals") &&
       query.includes("approved_at = CASE")
@@ -223,14 +225,14 @@ class FakeD1Database {
       }
 
       return {
-  tool_id: approval.tool_id,
-  action_payload: approval.action_payload,
-  status: approval.status,
-  retry_count: approval.retry_count,
-  payload_hash: approval.payload_hash,
-  expires_at: approval.expires_at,
-} as T;
-}
+        tool_id: approval.tool_id,
+        action_payload: approval.action_payload,
+        status: approval.status,
+        retry_count: approval.retry_count,
+        payload_hash: approval.payload_hash,
+        expires_at: approval.expires_at,
+      } as T;
+    }
 
     throw new Error(`Lecture D1 non simulée : ${query}`);
   }
@@ -268,15 +270,24 @@ class FakeD1Database {
       const { query, values } = statement;
 
       if (query.includes("UPDATE missions")) {
-        const mission = this.missions.get(String(values[2]));
+        const [
+          newMissionData,
+          ,
+          updatedAt,
+          missionId,
+          userId,
+          expectedData,
+        ] = values;
+
+        const mission = this.missions.get(String(missionId));
 
         if (
           mission &&
-          mission.user_id === String(values[3]) &&
-          mission.mission_data === String(values[4])
+          mission.user_id === String(userId) &&
+          mission.mission_data === String(expectedData)
         ) {
-          mission.mission_data = String(values[0]);
-          mission.updated_at = String(values[1]);
+          mission.mission_data = String(newMissionData);
+          mission.updated_at = String(updatedAt);
           this.lastChanges = 1;
         } else {
           this.lastChanges = 0;
