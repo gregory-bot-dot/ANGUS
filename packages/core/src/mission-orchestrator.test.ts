@@ -330,4 +330,15 @@ describe("Mission orchestrator", () => {
       stepId: "step-001",
     });
   });
+  it("bloque une mission running lorsque toutes ses étapes sont déjà terminées", () => {
+    const mission = createMission(
+      [
+        createStep("step-001", "completed"),
+        createStep("step-002", "skipped"),
+      ],
+      "running"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
 });
