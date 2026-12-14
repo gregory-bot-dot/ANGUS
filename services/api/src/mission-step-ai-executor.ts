@@ -61,6 +61,7 @@ export interface MissionStepAIExecutionInput {
   stepId: string;
   userId: string;
   permissions: readonly PermissionLevel[];
+  retry?: boolean;
 }
 
 function findStep(
@@ -79,7 +80,8 @@ function findStep(
 function validateExecution(
   mission: Mission,
   step: MissionStep,
-  permissions: readonly PermissionLevel[]
+  permissions: readonly PermissionLevel[],
+  retry: boolean
 ): string | null {
   if (
     mission.status !== "planned" &&
@@ -88,8 +90,12 @@ function validateExecution(
     return "La mission n'est pas dans un état exécutable.";
   }
 
-  if (step.status !== "ready") {
-    return "L'étape n'est pas prête à être exécutée.";
+  if (
+    step.status !== (retry ? "failed" : "ready")
+  ) {
+    return retry
+      ? "L'étape n'est pas en échec et ne peut pas être reprise."
+      : "L'étape n'est pas prête à être exécutée.";
   }
 
   if (
@@ -182,9 +188,11 @@ function buildExecutionMessage(
 /**
  * Exécute une étape intellectuelle avec le fournisseur IA.
  *
+ * Une exécution normale exige une étape ready.
+ * Une reprise exige une étape failed et un indicateur
+ * retry transmis par le système d'approbation.
+ *
  * Cette fonction ne lance aucun outil externe.
- * L'appelant doit avoir obtenu l'approbation requise
- * avant de déclencher cette exécution.
  */
 export async function executeMissionStepWithAI(
   database: MissionStepAIExecutionDatabase,
@@ -197,10 +205,16 @@ export async function executeMissionStepWithAI(
     !input.missionId?.trim() ||
     !input.stepId?.trim() ||
     !input.userId?.trim() ||
-    !Array.isArray(input.permissions)
+    !Array.isArray(input.permissions) ||
+    (
+      input.retry !== undefined &&
+      typeof input.retry !== "boolean"
+    )
   ) {
     throw new Error("Contexte d'exécution invalide.");
   }
+
+  const retry = input.retry === true;
 
   const mission = await getMission(
     database,
@@ -221,7 +235,8 @@ export async function executeMissionStepWithAI(
   const validationError = validateExecution(
     mission,
     step,
-    input.permissions
+    input.permissions,
+    retry
   );
 
   if (validationError) {
@@ -237,7 +252,7 @@ export async function executeMissionStepWithAI(
       missionId: input.missionId,
       stepId: input.stepId,
       userId: input.userId,
-      transition: "start",
+      transition: retry ? "retry" : "start",
     }
   );
 
@@ -276,7 +291,9 @@ export async function executeMissionStepWithAI(
     }
 
     if (!content.trim()) {
-      throw new Error("Le fournisseur IA a retourné un résultat vide.");
+      throw new Error(
+        "Le fournisseur IA a retourné un résultat vide."
+      );
     }
   } catch {
     const errorMessage =
