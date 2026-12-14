@@ -21,18 +21,34 @@ import type {
 import type {
   MissionStepDatabase,
 } from "./mission-step-store.js";
-import { handleMemoryRequest } from "./memory-routes.js";
-import { handleActionApprovalRequest } from "./action-approval-routes.js";
-import { handleActionExecutionRequest } from "./action-execution-route.js";
+import {
+  handleMemoryRequest,
+} from "./memory-routes.js";
+import {
+  handleActionApprovalRequest,
+} from "./action-approval-routes.js";
+import {
+  handleActionExecutionRequest,
+} from "./action-execution-route.js";
 import { ActionHandlerRegistry } from "./action-handler-registry.js";
-import { handleMissionPlanRequest } from "./mission-plan-route.js";
-import { handleMissionReadRequest } from "./mission-read-route.js";
+import {
+  handleMissionPlanRequest,
+} from "./mission-plan-route.js";
+import {
+  handleMissionReadRequest,
+} from "./mission-read-route.js";
 import {
   registerMissionActionHandlers,
 } from "./mission-action-handlers.js";
 import {
   registerMissionStepActionHandlers,
 } from "./mission-step-action-handlers.js";
+import {
+  registerMissionStepAIActionHandler,
+} from "./mission-step-ai-action-handler.js";
+import type {
+  MissionStepAIExecutionDatabase,
+} from "./mission-step-ai-executor.js";
 import type {
   MissionTransitionDatabase,
 } from "./mission-transitions.js";
@@ -326,6 +342,30 @@ export default {
       actionHandlerRegistry,
       env.DB
     );
+
+    // Le moteur IA n'est enregistré que pour les routes
+    // d'exécution d'approbations.
+    // Si aucun fournisseur n'est configuré, les autres actions
+    // continuent de fonctionner normalement.
+    const isActionExecutionPath =
+      /^\/api\/v1\/action-approvals\/[^/]+\/execute$/.test(pathname);
+
+    if (isActionExecutionPath) {
+      try {
+        const provider = createAIProvider(env);
+        const fallbackProvider = createFallbackProvider(env);
+
+        registerMissionStepAIActionHandler(
+          actionHandlerRegistry,
+          env.DB as unknown as MissionStepAIExecutionDatabase,
+          provider,
+          fallbackProvider
+        );
+      } catch {
+        // Sans fournisseur configuré, l'action IA reste
+        // non enregistrée. L'approbation n'est pas consommée.
+      }
+    }
 
     const executionResponse = await handleActionExecutionRequest(
       request,
