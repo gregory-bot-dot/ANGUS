@@ -111,6 +111,69 @@ function validateStep(step: MissionStep): void {
   }
 }
 
+function synchronizeMissionStatus(
+  mission: Mission,
+  transition: MissionStepTransition,
+  updatedAt: string
+): void {
+  if (transition === "start" || transition === "retry") {
+    mission.status = "running";
+    delete mission.completedAt;
+    delete mission.error;
+    return;
+  }
+
+  if (transition === "fail") {
+    mission.status = "failed";
+    delete mission.completedAt;
+    return;
+  }
+
+  if (transition === "approve") {
+    if (
+      mission.steps.some(
+        (step) => step.status === "awaiting_approval"
+      )
+    ) {
+      mission.status = "awaiting_approval";
+    } else if (
+      mission.steps.some((step) => step.status === "running")
+    ) {
+      mission.status = "running";
+    } else {
+      mission.status = "planned";
+    }
+
+    return;
+  }
+
+  if (transition === "complete") {
+    if (
+      mission.steps.every(
+        (step) =>
+          step.status === "completed" ||
+          step.status === "skipped"
+      )
+    ) {
+      mission.status = "completed";
+      mission.completedAt = updatedAt;
+      delete mission.error;
+      return;
+    }
+
+    if (
+      mission.steps.some(
+        (step) => step.status === "awaiting_approval"
+      )
+    ) {
+      mission.status = "awaiting_approval";
+      return;
+    }
+
+    mission.status = "running";
+  }
+}
+
 export async function transitionMissionStep(
   database: MissionStepDatabase,
   input: {
@@ -191,13 +254,12 @@ export async function transitionMissionStep(
     return { status: "not_found_or_conflict" };
   }
 
-  // Une mission en pause ou annulée ne peut pas démarrer
-  // ni reprendre une étape.
   if (
     (input.transition === "start" ||
       input.transition === "retry") &&
     mission.status !== "planned" &&
-    mission.status !== "running"
+    mission.status !== "running" &&
+    !(input.transition === "retry" && mission.status === "failed")
   ) {
     return { status: "not_found_or_conflict" };
   }
@@ -319,15 +381,11 @@ export async function transitionMissionStep(
     }),
   };
 
-  if (
-    input.transition === "approve" &&
-    !updatedMission.steps.some(
-      (currentStep) =>
-        currentStep.status === "awaiting_approval"
-    )
-  ) {
-    updatedMission.status = "planned";
-  }
+  synchronizeMissionStatus(
+    updatedMission,
+    input.transition,
+    updatedAt
+  );
 
   const eventId = crypto.randomUUID();
 
@@ -336,7 +394,8 @@ export async function transitionMissionStep(
       `UPDATE missions
        SET mission_data = ?,
            status = ?,
-           updated_at = ?
+           updated_at = ?,
+           completed_at = ?
        WHERE id = ?
          AND user_id = ?
          AND mission_data = ?`
@@ -345,6 +404,7 @@ export async function transitionMissionStep(
       JSON.stringify(updatedMission),
       updatedMission.status,
       updatedAt,
+      updatedMission.completedAt ?? null,
       input.missionId,
       input.userId,
       row.mission_data
