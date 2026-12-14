@@ -83,9 +83,10 @@ function validateExecution(
   permissions: readonly PermissionLevel[],
   retry: boolean
 ): string | null {
-  if (
+    if (
     mission.status !== "planned" &&
-    mission.status !== "running"
+    mission.status !== "running" &&
+    !(retry && mission.status === "failed")
   ) {
     return "La mission n'est pas dans un état exécutable.";
   }
