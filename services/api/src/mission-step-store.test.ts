@@ -90,6 +90,7 @@ function createDatabase(
         newMissionData,
         newStatus,
         updatedAt,
+        completedAt,
         missionId,
         userId,
         expectedData,
@@ -118,6 +119,9 @@ function createDatabase(
 
       expect(updatedMission.status).toBe(newStatus);
       expect(updatedMission.updatedAt).toBe(updatedAt);
+      expect(updatedMission.completedAt ?? null).toBe(
+        completedAt ?? null
+      );
 
       events.push({
         id: event.values[0],
@@ -607,5 +611,4 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.batch).not.toHaveBeenCalled();
     expect(mock.events).toHaveLength(0);
   });
-
 });
