@@ -234,10 +234,11 @@ class FakeDatabase {
       const { query, values } = statement;
 
       if (query.includes("UPDATE missions")) {
-        const [
+                const [
           newMissionData,
           newStatus,
           updatedAt,
+          completedAt,
           missionId,
           userId,
           expectedData,
