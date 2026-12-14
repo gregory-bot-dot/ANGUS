@@ -435,4 +435,75 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).not.toHaveBeenCalled();
     expect(mock.events).toHaveLength(0);
   });
+
+  it("reprend une étape en échec et enregistre le nouvel essai", async () => {
+    const mock = createDatabase(
+      createMission({
+        stepStatus: "failed",
+      })
+    );
+
+    const provider = createProvider(
+      "groq",
+      "retry-model",
+      vi.fn().mockResolvedValue(
+        "Résultat obtenu après reprise."
+      )
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        retry: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: {
+        content: "Résultat obtenu après reprise.",
+        provider: "groq",
+        model: "retry-model",
+      },
+    });
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+
+    expect(mock.events).toHaveLength(2);
+    expect(mock.events[0].event_type).toBe("started");
+    expect(mock.events[0].from_status).toBe("failed");
+    expect(mock.events[1].event_type).toBe("completed");
+  });
+
+  it("refuse de reprendre une étape en échec sans autorisation de reprise", async () => {
+    const mock = createDatabase(
+      createMission({
+        stepStatus: "failed",
+      })
+    );
+
+    const provider = createProvider(
+      "groq",
+      "test-model",
+      vi.fn().mockResolvedValue("Résultat")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      input,
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "not_ready",
+    });
+
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+    expect(mock.getMission().steps[0].status).toBe("failed");
+  });
+
 });
