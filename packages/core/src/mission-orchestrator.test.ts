@@ -369,4 +369,19 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+  it("autorise la reprise d'une mission failed avec des étapes non exécutées", () => {
+    const mission = createMission(
+      [
+        createStep("step-001", "failed"),
+        createStep("step-002", "ready"),
+        createStep("step-003", "pending"),
+      ],
+      "failed"
+    );
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "retry_requires_approval",
+      stepId: "step-001",
+    });
+  });
 });
