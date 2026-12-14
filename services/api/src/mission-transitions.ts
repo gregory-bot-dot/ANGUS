@@ -1,10 +1,5 @@
-
 import type { MissionStatus } from "../../../packages/contracts/src/index.js";
 
-/**
- * Utilise les types D1 natifs de Cloudflare.
- * Cela garantit la compatibilité avec DB.batch().
- */
 interface MissionTransitionStatement {
   bind(...values: unknown[]): MissionTransitionStatement;
 }
@@ -31,7 +26,8 @@ const TRANSITIONS: Record<
     event: "resumed",
   },
   cancel: {
-    from: ["planned", "paused"],
+    // Une mission running reste protégée.
+    from: ["planned", "paused", "awaiting_approval", "failed"],
     to: "cancelled",
     event: "cancelled",
   },
