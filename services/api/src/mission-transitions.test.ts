@@ -44,6 +44,13 @@ describe("ANGUS — Mission transitions", () => {
     ["resume", "paused", "planned", "resumed"],
     ["cancel", "planned", "cancelled", "cancelled"],
     ["cancel", "paused", "cancelled", "cancelled"],
+    [
+      "cancel",
+      "awaiting_approval",
+      "cancelled",
+      "cancelled",
+    ],
+    ["cancel", "failed", "cancelled", "cancelled"],
   ] as const)(
     "applique %s de %s vers %s",
     async (transition, from, to, event) => {
@@ -84,6 +91,21 @@ describe("ANGUS — Mission transitions", () => {
       expect(mock.statements[1].values).toContain(to);
     }
   );
+
+  it("refuse l'annulation d'une mission en cours", async () => {
+    const mock = createDatabase();
+
+    await expect(
+      transitionMission(mock.database, {
+        missionId: "mission-001",
+        userId: "user-001",
+        transition: "cancel",
+        expectedStatus: "running",
+      })
+    ).rejects.toThrow("Transition de mission invalide.");
+
+    expect(mock.batch).not.toHaveBeenCalled();
+  });
 
   it("refuse une transition depuis un état non autorisé", async () => {
     const mock = createDatabase();
