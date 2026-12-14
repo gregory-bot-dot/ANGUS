@@ -20,6 +20,7 @@ export interface MissionStepDatabase {
 }
 
 export type MissionStepTransition =
+  | "approve"
   | "start"
   | "retry"
   | "complete"
@@ -33,6 +34,11 @@ const TRANSITIONS: Record<
     event: "started" | "completed" | "failed";
   }
 > = {
+  approve: {
+  from: "awaiting_approval",
+  to: "ready",
+  event: "approved",
+},
   start: {
     from: "ready",
     to: "running",
@@ -289,14 +295,23 @@ export async function transitionMissionStep(
       return updatedStep;
     }),
   };
-
+if (
+  input.transition === "approve" &&
+  !updatedMission.steps.some(
+    (currentStep) =>
+      currentStep.status === "awaiting_approval"
+  )
+) {
+  updatedMission.status = "planned";
+}
   const eventId = crypto.randomUUID();
 
   const updateMission = database
     .prepare(
       `UPDATE missions
        SET mission_data = ?,
-           updated_at = ?
+    status = ?,
+    updated_at = ?
        WHERE id = ?
          AND user_id = ?
          AND mission_data = ?`
