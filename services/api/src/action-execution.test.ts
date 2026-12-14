@@ -24,7 +24,7 @@ describe("ANGUS — Action execution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-        mocks.loadAndConsumeApprovedAction.mockImplementation(
+    mocks.loadAndConsumeApprovedAction.mockImplementation(
       async (_database, input) => {
         input.beforeConsume?.(
           "calendar.create",
@@ -36,6 +36,7 @@ describe("ANGUS — Action execution", () => {
           status: "consumed",
           toolId: "calendar.create",
           payload: { title: "Réunion" },
+          retry: false,
         };
       }
     );
@@ -69,12 +70,13 @@ describe("ANGUS — Action execution", () => {
       result: { created: true },
     });
 
-        expect(mocks.loadAndConsumeApprovedAction).toHaveBeenCalledWith(
+    expect(mocks.loadAndConsumeApprovedAction).toHaveBeenCalledWith(
       database,
       expect.objectContaining({
         approvalId: "approval-001",
         userId: "user-001",
         beforeConsume: expect.any(Function),
+        beforeRetry: expect.any(Function),
       })
     );
 
@@ -83,6 +85,53 @@ describe("ANGUS — Action execution", () => {
       {
         userId: "user-001",
         permissions: ["read", "modify"],
+        retry: false,
+      }
+    );
+  });
+
+  it("transmet le droit de reprise uniquement lorsqu'il est validé", async () => {
+    mocks.loadAndConsumeApprovedAction.mockResolvedValue({
+      success: true,
+      status: "consumed",
+      toolId: "mission.step.execute-ai",
+      payload: {
+        missionId: "mission-001",
+        stepId: "step-001",
+      },
+      retry: true,
+    });
+
+    const registry = new ActionHandlerRegistry();
+    const handler = vi.fn().mockResolvedValue({
+      status: "completed",
+    });
+
+    registry.register({
+      toolId: "mission.step.execute-ai",
+      requiredPermissions: ["modify"],
+      handler,
+    });
+
+    await executeApprovedAction(
+      database,
+      registry,
+      {
+        approvalId: "approval-retry",
+        userId: "user-001",
+        permissions: ["read", "modify"],
+      }
+    );
+
+    expect(handler).toHaveBeenCalledWith(
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+      },
+      {
+        userId: "user-001",
+        permissions: ["read", "modify"],
+        retry: true,
       }
     );
   });
