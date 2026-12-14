@@ -124,6 +124,41 @@ function isValidMissionStructure(mission: Mission): boolean {
   );
 }
 
+function isMissionStateConsistent(mission: Mission): boolean {
+  const statuses = mission.steps.map((step) => step.status);
+
+  const hasRunning = statuses.includes("running");
+  const hasFailed = statuses.includes("failed");
+  const hasApproval = statuses.includes("awaiting_approval");
+
+  switch (mission.status) {
+    case "planned":
+      return !hasRunning && !hasFailed && !hasApproval;
+
+    case "awaiting_approval":
+      return hasApproval && !hasRunning && !hasFailed;
+
+    case "running":
+      return !hasApproval && !hasFailed;
+
+    case "failed":
+      return hasFailed;
+
+    case "completed":
+      return (
+        statuses.length > 0 &&
+        statuses.every(
+          (status) =>
+            status === "completed" ||
+            status === "skipped"
+        )
+      );
+
+    default:
+      return true;
+  }
+}
+
 function dependenciesCompleted(
   step: MissionStep,
   steps: MissionStep[]
@@ -144,6 +179,13 @@ export function selectNextMissionAction(
     return {
       action: "blocked",
       reason: "La structure de la mission ou ses dépendances sont invalides.",
+    };
+  }
+
+  if (!isMissionStateConsistent(mission)) {
+    return {
+      action: "blocked",
+      reason: "Le statut général de la mission est incohérent avec celui de ses étapes.",
     };
   }
 
