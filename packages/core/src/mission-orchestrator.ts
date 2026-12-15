@@ -132,17 +132,18 @@ function isMissionStateConsistent(mission: Mission): boolean {
   const hasApproval = statuses.includes("awaiting_approval");
 
   switch (mission.status) {
-    case "planned":
-  return (
-    !hasRunning &&
-    !hasFailed &&
-    !hasApproval &&
-    statuses.some(
-      (status) =>
-        status === "ready" ||
-        status === "pending"
-    )
-  );
+        case "planned":
+      return (
+        !hasRunning &&
+        !hasFailed &&
+        !hasApproval &&
+        !statuses.includes("cancelled") &&
+        statuses.some(
+          (status) =>
+            status === "ready" ||
+            status === "pending"
+        )
+      );
     case "awaiting_approval":
       return hasApproval && !hasRunning && !hasFailed;
 
