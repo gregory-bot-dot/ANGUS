@@ -1,3 +1,4 @@
+
 import type {
   Mission,
   MissionStep,
@@ -61,6 +62,7 @@ export interface MissionStepAIExecutionInput {
   userId: string;
   permissions: readonly PermissionLevel[];
   retry?: boolean;
+  preparationOnly?: boolean;
 }
 
 function findStep(
@@ -80,24 +82,55 @@ function validateExecution(
   mission: Mission,
   step: MissionStep,
   permissions: readonly PermissionLevel[],
-  retry: boolean
+  retry: boolean,
+  preparationOnly: boolean
 ): string | null {
-  if (
-    mission.status !== "planned" &&
-    mission.status !== "running" &&
-    !(retry && mission.status === "failed")
-  ) {
-    return "La mission n'est pas dans un état exécutable.";
-  }
+  if (preparationOnly) {
+    if (
+      !permissions.includes("read") ||
+      !permissions.includes("prepare")
+    ) {
+      return "Les permissions read et prepare sont nécessaires.";
+    }
 
-  if (
-    retry
-      ? step.status !== "failed" && step.status !== "ready"
-      : step.status !== "ready"
-  ) {
-    return retry
-      ? "L'étape n'est pas dans un état autorisé pour une reprise."
-      : "L'étape n'est pas prête à être exécutée.";
+    if (
+      mission.status !== "planned" &&
+      mission.status !== "running"
+    ) {
+      return "La mission n'est pas dans un état autorisé pour une préparation.";
+    }
+
+    if (step.status !== "ready") {
+      return "Seule une étape prête peut être préparée directement.";
+    }
+
+    if (
+      step.requiredPermissions.some(
+        (permission) =>
+          permission === "modify" ||
+          permission === "sensitive"
+      )
+    ) {
+      return "Cette étape nécessite une approbation et ne peut pas utiliser la préparation directe.";
+    }
+  } else {
+    if (
+      mission.status !== "planned" &&
+      mission.status !== "running" &&
+      !(retry && mission.status === "failed")
+    ) {
+      return "La mission n'est pas dans un état exécutable.";
+    }
+
+    if (
+      retry
+        ? step.status !== "failed" && step.status !== "ready"
+        : step.status !== "ready"
+    ) {
+      return retry
+        ? "L'étape n'est pas dans un état autorisé pour une reprise."
+        : "L'étape n'est pas prête à être exécutée.";
+    }
   }
 
   if (
@@ -115,6 +148,17 @@ function validateExecution(
 
     if (!skill) {
       return `Compétence inconnue : ${skillId}.`;
+    }
+
+    if (
+      preparationOnly &&
+      skill.permissions.some(
+        (permission) =>
+          permission === "modify" ||
+          permission === "sensitive"
+      )
+    ) {
+      return `La compétence ${skillId} nécessite une approbation.`;
     }
 
     if (
@@ -190,11 +234,10 @@ function buildExecutionMessage(
 /**
  * Exécute une étape intellectuelle avec le fournisseur IA.
  *
- * Une exécution normale exige une étape ready.
- * Une reprise approuvée peut reprendre une étape failed
- * ou relancer une étape ready dont l'exécution n'a pas démarré.
+ * Le mode preparationOnly est réservé aux étapes read/prepare.
+ * Il interdit les actions modify/sensitive et les outils externes.
  *
- * Cette fonction ne lance aucun outil externe.
+ * Le mode normal conserve le circuit existant d'exécution approuvée.
  */
 export async function executeMissionStepWithAI(
   database: MissionStepAIExecutionDatabase,
@@ -211,12 +254,24 @@ export async function executeMissionStepWithAI(
     (
       input.retry !== undefined &&
       typeof input.retry !== "boolean"
+    ) ||
+    (
+      input.preparationOnly !== undefined &&
+      typeof input.preparationOnly !== "boolean"
     )
   ) {
     throw new Error("Contexte d'exécution invalide.");
   }
 
   const retry = input.retry === true;
+  const preparationOnly = input.preparationOnly === true;
+
+  if (preparationOnly && retry) {
+    return {
+      status: "not_ready",
+      reason: "La reprise directe n'est pas autorisée pour ce mode de préparation.",
+    };
+  }
 
   const mission = await getMission(
     database,
@@ -238,7 +293,8 @@ export async function executeMissionStepWithAI(
     mission,
     step,
     input.permissions,
-    retry
+    retry,
+    preparationOnly
   );
 
   if (validationError) {
