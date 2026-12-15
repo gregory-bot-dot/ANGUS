@@ -14,7 +14,11 @@ import {
   selectNextMissionAction,
   calculateMissionProgress,
 } from "../../../packages/core/src/index.js";
-
+import {
+  getReadyMissionStepIds,
+  selectNextMissionAction,
+  calculateMissionProgress,
+} from "../../../packages/core/src/index.js";
 interface MissionReadEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase & MissionDatabase & MissionEventDatabase;
