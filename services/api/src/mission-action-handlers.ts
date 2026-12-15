@@ -1,3 +1,4 @@
+
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import type { MissionStatus } from "../../../packages/contracts/src/index.js";
@@ -15,7 +16,7 @@ const ACTIONS: Array<{
   {
     toolId: "mission.pause",
     transition: "pause",
-    expectedStatuses: ["planned"],
+    expectedStatuses: ["planned", "running"],
   },
   {
     toolId: "mission.resume",
