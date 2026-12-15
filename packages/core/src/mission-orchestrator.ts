@@ -190,7 +190,46 @@ function dependenciesCompleted(
     )
   );
 }
+/**
+ * Retourne les étapes prêtes à être exécutées.
+ *
+ * L'orchestration reste séquentielle :
+ * aucune nouvelle étape ne démarre lorsqu'une autre
+ * est déjà en cours.
+ */
+export function getReadyMissionStepIds(
+  mission: Mission
+): string[] {
+  if (
+    !isValidMissionStructure(mission) ||
+    !isMissionStateConsistent(mission)
+  ) {
+    return [];
+  }
 
+  if (
+    mission.status !== "planned" &&
+    mission.status !== "running"
+  ) {
+    return [];
+  }
+
+  if (
+    mission.steps.some(
+      (step) => step.status === "running"
+    )
+  ) {
+    return [];
+  }
+
+  return mission.steps
+    .filter(
+      (step) =>
+        step.status === "ready" &&
+        dependenciesCompleted(step, mission.steps)
+    )
+    .map((step) => step.id);
+}
 export function selectNextMissionAction(
   mission: Mission
 ): MissionOrchestrationDecision {
