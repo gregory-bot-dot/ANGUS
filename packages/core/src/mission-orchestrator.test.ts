@@ -384,4 +384,12 @@ describe("Mission orchestrator", () => {
       stepId: "step-001",
     });
   });
+  it("bloque une mission paused avec une étape running", () => {
+    const mission = createMission(
+      [createStep("step-001", "running")],
+      "paused"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
 });
