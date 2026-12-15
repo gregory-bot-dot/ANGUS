@@ -1,4 +1,3 @@
-
 import { describe, expect, it, vi } from "vitest";
 import type { Mission } from "../../../packages/contracts/src/index.js";
 import {
@@ -105,7 +104,7 @@ function createDatabase(initialMission = createMission()) {
       const update = statements[0];
       const event = statements[1];
 
-            const [
+      const [
         newMissionData,
         newStatus,
         updatedAt,
@@ -480,6 +479,46 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events[1].event_type).toBe("completed");
   });
 
+  it("relance une étape ready après consommation de l'approbation", async () => {
+    const mock = createDatabase(
+      createMission({
+        stepStatus: "ready",
+      })
+    );
+
+    const provider = createProvider(
+      "groq",
+      "retry-ready-model",
+      vi.fn().mockResolvedValue(
+        "Résultat obtenu après relance autorisée."
+      )
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        retry: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: {
+        content: "Résultat obtenu après relance autorisée.",
+        provider: "groq",
+        model: "retry-ready-model",
+      },
+    });
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+    expect(mock.events).toHaveLength(2);
+    expect(mock.events[0].from_status).toBe("ready");
+    expect(mock.events[0].event_type).toBe("started");
+  });
+
   it("refuse de reprendre une étape en échec sans autorisation de reprise", async () => {
     const mock = createDatabase(
       createMission({
@@ -507,5 +546,4 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events).toHaveLength(0);
     expect(mock.getMission().steps[0].status).toBe("failed");
   });
-
 });
