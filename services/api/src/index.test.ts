@@ -61,7 +61,6 @@ describe("ANGUS API", () => {
       response.headers.get("Access-Control-Allow-Methods")
     ).toBe("GET, POST, OPTIONS");
   });
-  });
 
   it("répond au contrôle de santé sans authentification", async () => {
     const response = await exports.default.fetch(
