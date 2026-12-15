@@ -1,23 +1,22 @@
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
+import type { MissionDatabase } from "./mission-store.js";
 import {
   createActionApproval,
   decideActionApproval,
   type ApprovalDatabase,
   type JsonValue,
 } from "./action-approvals.js";
-
 interface ActionApprovalEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase & ApprovalDatabase;
+  DB: PermissionsDatabase & ApprovalDatabase & MissionDatabase;
 }
-
 const API_PREFIX = "/api/v1";
 const BASE_PATH = `${API_PREFIX}/action-approvals`;
 const MAX_REQUEST_BYTES = 40 * 1024;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
-
+const MISSION_STEP_AI_TOOL = "mission.step.execute-ai";
 function jsonError(
   code: string,
   message: string,
@@ -28,7 +27,6 @@ function jsonError(
     { status }
   );
 }
-
 function hasActionPermission(
   permissions: readonly string[]
 ): boolean {
@@ -37,22 +35,18 @@ function hasActionPermission(
     permissions.includes("sensitive")
   );
 }
-
 async function readJsonBody(
   request: Request
 ): Promise<Record<string, unknown> | null> {
   try {
     const body = await request.text();
-
     if (
       new TextEncoder().encode(body).byteLength >
       MAX_REQUEST_BYTES
     ) {
       return null;
     }
-
     const parsed: unknown = JSON.parse(body);
-
     if (
       !parsed ||
       typeof parsed !== "object" ||
@@ -60,28 +54,94 @@ async function readJsonBody(
     ) {
       return null;
     }
-
     return parsed as Record<string, unknown>;
   } catch {
     return null;
   }
 }
-
+async function isMissionStepAwaitingApproval(
+  database: MissionDatabase,
+  userId: string,
+  payload: Record<string, unknown>
+): Promise<boolean> {
+  const missionId = payload.missionId;
+  const stepId = payload.stepId;
+  if (
+    typeof missionId !== "string" ||
+    !missionId.trim() ||
+    missionId.length > 128 ||
+    typeof stepId !== "string" ||
+    !stepId.trim() ||
+    stepId.length > 128
+  ) {
+    return false;
+  }
+  const result = await database
+    .prepare(
+      `SELECT mission_data
+       FROM missions
+       WHERE id = ?
+         AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(missionId, userId)
+    .all<{ mission_data: unknown }>();
+  const row = result.results?.[0];
+  if (typeof row?.mission_data !== "string") {
+    return false;
+  }
+  let mission: unknown;
+  try {
+    mission = JSON.parse(row.mission_data);
+  } catch {
+    return false;
+  }
+  if (
+    !mission ||
+    typeof mission !== "object" ||
+    !("id" in mission) ||
+    !("userId" in mission) ||
+    !("status" in mission) ||
+    !("steps" in mission) ||
+    mission.id !== missionId ||
+    mission.userId !== userId ||
+    mission.status !== "awaiting_approval" ||
+    !Array.isArray(mission.steps)
+  ) {
+    return false;
+  }
+  const matchingSteps = mission.steps.filter(
+    (step: unknown) =>
+      step &&
+      typeof step === "object" &&
+      "id" in step &&
+      step.id === stepId
+  );
+  if (matchingSteps.length !== 1) {
+    return false;
+  }
+  const step = matchingSteps[0];
+  return (
+    typeof step === "object" &&
+    step !== null &&
+    "missionId" in step &&
+    "status" in step &&
+    step.missionId === missionId &&
+    step.status === "awaiting_approval"
+  );
+}
 export async function handleActionApprovalRequest(
   request: Request,
   env: ActionApprovalEnvironment
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const isCreatePath = url.pathname === BASE_PATH;
-
   const decisionMatch = url.pathname.match(
     /^\/api\/v1\/action-approvals\/([^/]+)\/decision$/
   );
-
   if (!isCreatePath && !decisionMatch) {
     return null;
   }
-
   if (request.method !== "POST") {
     return jsonError(
       "METHOD_NOT_ALLOWED",
@@ -89,9 +149,7 @@ export async function handleActionApprovalRequest(
       405
     );
   }
-
   const identity = await authenticateRequest(request, env);
-
   if (!identity) {
     return jsonError(
       "UNAUTHORIZED",
@@ -99,9 +157,7 @@ export async function handleActionApprovalRequest(
       401
     );
   }
-
   let context;
-
   try {
     context = await buildAuthenticatedContext(
       identity,
@@ -114,7 +170,6 @@ export async function handleActionApprovalRequest(
       503
     );
   }
-
   if (!hasActionPermission(context.permissions)) {
     return jsonError(
       "FORBIDDEN",
@@ -122,9 +177,7 @@ export async function handleActionApprovalRequest(
       403
     );
   }
-
   const input = await readJsonBody(request);
-
   if (!input) {
     return jsonError(
       "INVALID_REQUEST",
@@ -132,7 +185,6 @@ export async function handleActionApprovalRequest(
       400
     );
   }
-
   if (isCreatePath) {
     if (
       typeof input.toolId !== "string" ||
@@ -147,7 +199,29 @@ export async function handleActionApprovalRequest(
         400
       );
     }
-
+    if (input.toolId === MISSION_STEP_AI_TOOL) {
+      let validStep: boolean;
+      try {
+        validStep = await isMissionStepAwaitingApproval(
+          env.DB,
+          identity.userId,
+          input.payload as Record<string, unknown>
+        );
+      } catch {
+        return jsonError(
+          "MISSION_STORAGE_UNAVAILABLE",
+          "Impossible de vérifier l'étape de mission.",
+          503
+        );
+      }
+      if (!validStep) {
+        return jsonError(
+          "MISSION_STEP_NOT_APPROVABLE",
+          "Cette étape n'appartient pas à une mission en attente d'approbation ou son état a changé.",
+          409
+        );
+      }
+    }
     try {
       const approval = await createActionApproval(
         env.DB,
@@ -159,7 +233,6 @@ export async function handleActionApprovalRequest(
           },
         }
       );
-
       return Response.json(
         {
           status: "success",
@@ -175,7 +248,6 @@ export async function handleActionApprovalRequest(
       );
     }
   }
-
   if (
     typeof input.decision !== "string" ||
     (
@@ -189,7 +261,6 @@ export async function handleActionApprovalRequest(
       400
     );
   }
-
   try {
     const result = await decideActionApproval(
       env.DB,
@@ -199,10 +270,8 @@ export async function handleActionApprovalRequest(
         decision: input.decision,
       }
     );
-
     if (!result.success) {
       const status = result.reason === "expired" ? 410 : 409;
-
       return jsonError(
         result.reason === "expired"
           ? "APPROVAL_EXPIRED"
@@ -213,7 +282,6 @@ export async function handleActionApprovalRequest(
         status
       );
     }
-
     return Response.json({
       status: "success",
       approval: result,
