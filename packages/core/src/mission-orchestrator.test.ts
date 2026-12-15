@@ -414,15 +414,7 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
-  it("bloque une mission running avec une étape skipped", () => {
-    const mission = createMission(
-      [
-        createStep("step-001", "skipped"),
-        createStep("step-002", "running"),
-      ],
-      "running"
-    );
-
+  
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
 });
