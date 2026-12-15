@@ -194,6 +194,10 @@ describe("ANGUS API — Consultation des missions", () => {
       stepId: "step-001",
     });
 
+    expect(result.missions[0].readyStepIds).toEqual([
+      "step-001",
+    ]);
+
     expect(result.missions[0].progress).toEqual(
       expectedProgress
     );
@@ -247,6 +251,12 @@ describe("ANGUS API — Consultation des missions", () => {
       stepId: "step-002",
     });
 
+    expect(result.missions[0].readyStepIds).toEqual([
+      "step-001",
+    ]);
+
+    expect(result.missions[1].readyStepIds).toEqual([]);
+
     expect(result.missions[0].progress).toEqual(
       expectedProgress
     );
@@ -295,6 +305,8 @@ describe("ANGUS API — Consultation des missions", () => {
       stepId: "step-001",
     });
 
+    expect(result.readyStepIds).toEqual(["step-001"]);
+
     expect(result.progress).toEqual(expectedProgress);
 
     expect(result.metadata.eventCount).toBe(1);
@@ -332,6 +344,7 @@ describe("ANGUS API — Consultation des missions", () => {
       action: "approval_required",
       stepId: "step-001",
     });
+    expect(result.readyStepIds).toEqual([]);
     expect(result.progress.awaitingApprovalSteps).toBe(1);
     expect(result.progress.percentage).toBe(0);
   });
@@ -366,6 +379,7 @@ describe("ANGUS API — Consultation des missions", () => {
       action: "waiting_dependencies",
       stepIds: ["step-002"],
     });
+    expect(result.readyStepIds).toEqual([]);
     expect(result.progress.totalSteps).toBe(2);
     expect(result.progress.pendingSteps).toBe(2);
   });
