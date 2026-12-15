@@ -1,4 +1,3 @@
-
 import type {
   Mission,
   MissionStep,
@@ -83,7 +82,7 @@ function validateExecution(
   permissions: readonly PermissionLevel[],
   retry: boolean
 ): string | null {
-    if (
+  if (
     mission.status !== "planned" &&
     mission.status !== "running" &&
     !(retry && mission.status === "failed")
@@ -92,10 +91,12 @@ function validateExecution(
   }
 
   if (
-    step.status !== (retry ? "failed" : "ready")
+    retry
+      ? step.status !== "failed" && step.status !== "ready"
+      : step.status !== "ready"
   ) {
     return retry
-      ? "L'étape n'est pas en échec et ne peut pas être reprise."
+      ? "L'étape n'est pas dans un état autorisé pour une reprise."
       : "L'étape n'est pas prête à être exécutée.";
   }
 
@@ -190,8 +191,8 @@ function buildExecutionMessage(
  * Exécute une étape intellectuelle avec le fournisseur IA.
  *
  * Une exécution normale exige une étape ready.
- * Une reprise exige une étape failed et un indicateur
- * retry transmis par le système d'approbation.
+ * Une reprise approuvée peut reprendre une étape failed
+ * ou relancer une étape ready dont l'exécution n'a pas démarré.
  *
  * Cette fonction ne lance aucun outil externe.
  */
@@ -253,7 +254,10 @@ export async function executeMissionStepWithAI(
       missionId: input.missionId,
       stepId: input.stepId,
       userId: input.userId,
-      transition: retry ? "retry" : "start",
+      transition:
+        retry && step.status === "failed"
+          ? "retry"
+          : "start",
     }
   );
 
