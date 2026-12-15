@@ -144,11 +144,11 @@ export default {
           status: 204,
           headers: {
                         "Access-Control-Allow-Methods":
-              isMemoryPath
-                ? "GET, POST, DELETE, OPTIONS"
-                : isMissionReadPath || isApprovalListPath
+                              : isMissionReadPath
                   ? "GET, OPTIONS"
-                  : "POST, OPTIONS",
+                  : isApprovalListPath
+                    ? "GET, POST, OPTIONS"
+                    : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
               "Authorization, Content-Type",
             "Access-Control-Max-Age": "86400",
