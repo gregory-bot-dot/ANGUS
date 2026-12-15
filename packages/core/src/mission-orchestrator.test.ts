@@ -1,8 +1,6 @@
 
 import { describe, expect, it } from "vitest";
-import {
-  selectNextMissionAction,
-} from "./mission-orchestrator.js";
+import { selectNextMissionAction } from "./mission-orchestrator.js";
 import type {
   Mission,
   MissionStep,
@@ -147,7 +145,7 @@ describe("Mission orchestrator", () => {
     });
   });
 
-  it("bloque une étape prête dont ses dépendances ne sont pas terminées", () => {
+  it("signale une étape qui attend une dépendance", () => {
     const mission = createMission([
       createStep("step-001", "pending"),
       createStep("step-002", "pending", ["step-001"]),
@@ -160,30 +158,34 @@ describe("Mission orchestrator", () => {
   });
 
   it("signale une mission entièrement terminée", () => {
-    const mission = createMission([
-      createStep("step-001", "completed"),
-      createStep("step-002", "skipped"),
-    ], "completed");
+    const mission = createMission(
+      [
+        createStep("step-001", "completed"),
+        createStep("step-002", "skipped"),
+      ],
+      "completed"
+    );
 
     expect(selectNextMissionAction(mission)).toEqual({
       action: "completed",
     });
   });
 
-  it("bloque une mission avec des identifiants d'étape dupliqués", () => {
+  it("bloque les identifiants d'étape dupliqués", () => {
     const mission = createMission([
       createStep("step-001", "ready"),
       createStep("step-001", "pending"),
     ]);
 
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
 
   it("bloque une étape rattachée à une autre mission", () => {
     const step = createStep("step-001", "ready");
     step.missionId = "mission-foreign";
 
-    expect(
-      selectNextMissionAction(createMission([step])).action
-    ).toBe("blocked");
+    expect(selectNextMissionAction(createMission([step])).action)
+      .toBe("blocked");
   });
 
   it("bloque une dépendance inexistante", () => {
@@ -328,7 +330,8 @@ describe("Mission orchestrator", () => {
       stepId: "step-001",
     });
   });
-  it("bloque une mission running lorsque toutes ses étapes sont déjà terminées", () => {
+
+  it("bloque une mission running lorsque toutes ses étapes sont terminées", () => {
     const mission = createMission(
       [
         createStep("step-001", "completed"),
@@ -339,6 +342,7 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+
   it("bloque une mission planned dont toutes les étapes sont terminées", () => {
     const mission = createMission(
       [
@@ -356,6 +360,7 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+
   it("bloque une mission failed avec une autre étape running", () => {
     const mission = createMission(
       [
@@ -367,6 +372,7 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+
   it("autorise la reprise d'une mission failed avec des étapes non exécutées", () => {
     const mission = createMission(
       [
@@ -382,6 +388,7 @@ describe("Mission orchestrator", () => {
       stepId: "step-001",
     });
   });
+
   it("bloque une mission paused avec une étape running", () => {
     const mission = createMission(
       [createStep("step-001", "running")],
@@ -390,6 +397,7 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+
   it("bloque une mission planned avec une étape cancelled", () => {
     const mission = createMission(
       [
@@ -401,6 +409,7 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+
   it("bloque une mission planned avec une étape skipped", () => {
     const mission = createMission(
       [
@@ -410,9 +419,6 @@ describe("Mission orchestrator", () => {
       "planned"
     );
 
-    expect(selectNextMissionAction(mission).action).toBe("blocked");
-  });
-  
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
 });
