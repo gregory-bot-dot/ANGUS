@@ -611,4 +611,80 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.batch).not.toHaveBeenCalled();
     expect(mock.events).toHaveLength(0);
   });
+
+  it("exécute les étapes successivement et termine la mission", async () => {
+    const mock = createDatabase();
+
+    const firstStart = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(firstStart.status).toBe("updated");
+    expect(mock.getMission().steps[0].status).toBe("running");
+
+    const firstComplete = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+        result: { content: "Première étape terminée" },
+      },
+      fixedDate
+    );
+
+    expect(firstComplete.status).toBe("updated");
+    expect(mock.getMission().steps[0].status).toBe("completed");
+    expect(mock.getMission().steps[1].status).toBe("ready");
+
+    const secondStart = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(secondStart.status).toBe("updated");
+    expect(mock.getMission().steps[1].status).toBe("running");
+
+    const secondComplete = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "complete",
+        result: { content: "Deuxième étape terminée" },
+      },
+      fixedDate
+    );
+
+    const finalMission = mock.getMission();
+
+    expect(secondComplete.status).toBe("updated");
+    expect(finalMission.status).toBe("completed");
+    expect(finalMission.steps.every(
+      (step) => step.status === "completed"
+    )).toBe(true);
+    expect(finalMission.completedAt).toBe(fixedDate.toISOString());
+
+    expect(mock.events.map((event) => event.event_type)).toEqual([
+      "started",
+      "completed",
+      "started",
+      "completed",
+    ]);
+  });
 });
