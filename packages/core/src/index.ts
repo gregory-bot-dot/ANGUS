@@ -77,3 +77,8 @@ export {
   selectNextMissionAction,
   type MissionOrchestrationDecision,
 } from "./mission-orchestrator.js";
+
+export {
+  calculateMissionProgress,
+  type MissionProgress,
+} from "./mission-progress.js";
