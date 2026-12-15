@@ -1,4 +1,3 @@
-
 import type { PermissionLevel } from "../../../packages/contracts/src/index.js";
 import {
   loadAndConsumeApprovedAction,
@@ -31,7 +30,7 @@ interface MissionStepStatusRow {
   mission_data: string;
 }
 
-async function isMissionStepFailed(
+async function isMissionStepRetryable(
   database: ApprovalDatabase,
   userId: string,
   payload: { [key: string]: JsonValue }
@@ -94,7 +93,7 @@ async function isMissionStepFailed(
       step &&
       typeof step === "object" &&
       "status" in step &&
-      step.status === "failed"
+      (step.status === "failed" || step.status === "ready")
     );
   } catch {
     return false;
@@ -140,7 +139,7 @@ export async function executeApprovedAction(
 
         registry.assertCanExecute(toolId, context);
 
-        return isMissionStepFailed(
+        return isMissionStepRetryable(
           database,
           input.userId,
           payload
