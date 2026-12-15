@@ -94,7 +94,34 @@ const missionInput = {
 
 const mission = {
   ...missionInput,
+  userId: identity.userId,
   status: "planned",
+  steps: [
+    {
+      id: "step-001",
+      missionId: "mission-001",
+      title: "Lister les tâches",
+      description: "Identifier les tâches à réaliser.",
+      status: "ready",
+      skillIds: ["organisation"],
+      toolIds: [],
+      requiredPermissions: ["read"],
+      dependsOn: [],
+    },
+  ],
+};
+
+const expectedProgress = {
+  totalSteps: 1,
+  completedSteps: 0,
+  readySteps: 1,
+  runningSteps: 0,
+  awaitingApprovalSteps: 0,
+  pendingSteps: 0,
+  failedSteps: 0,
+  skippedSteps: 0,
+  cancelledSteps: 0,
+  percentage: 0,
 };
 
 const env = {
@@ -251,6 +278,13 @@ describe("ANGUS API — Préparation des missions", () => {
     expect(result.metadata.stage).toBe("mission-planned");
     expect(result.metadata.persisted).toBe(true);
     expect(result.metadata.executed).toBe(false);
+
+    expect(result.nextAction).toEqual({
+      action: "execute",
+      stepId: "step-001",
+    });
+
+    expect(result.progress).toEqual(expectedProgress);
 
     expect(mocks.prepareMission).toHaveBeenCalledWith(
       missionInput,
