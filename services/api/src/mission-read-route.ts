@@ -1,4 +1,3 @@
-
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -13,6 +12,7 @@ import {
 } from "./mission-event-store.js";
 import {
   selectNextMissionAction,
+  calculateMissionProgress,
 } from "../../../packages/core/src/index.js";
 
 interface MissionReadEnvironment {
@@ -93,30 +93,29 @@ export async function handleMissionReadRequest(
   }
 
   try {
-    
     if (isListPath) {
       const missions = await listMissions(
         env.DB,
         identity.userId
       );
 
-      const missionsWithNextAction = missions.map(
+      const missionsWithProgress = missions.map(
         (mission) => ({
           ...mission,
           nextAction: selectNextMissionAction(mission),
+          progress: calculateMissionProgress(mission),
         })
       );
 
       return Response.json({
         status: "success",
-        missions: missionsWithNextAction,
+        missions: missionsWithProgress,
         metadata: {
           count: missions.length,
           limit: 100,
         },
       });
     }
-
 
     let missionId: string;
 
@@ -208,10 +207,11 @@ export async function handleMissionReadRequest(
     );
 
     return Response.json({
-  status: "success",
-  mission,
-  nextAction: selectNextMissionAction(mission),
-  events,
+      status: "success",
+      mission,
+      nextAction: selectNextMissionAction(mission),
+      progress: calculateMissionProgress(mission),
+      events,
       metadata: {
         eventCount: events.length,
         eventLimit: DEFAULT_EVENT_LIMIT,
