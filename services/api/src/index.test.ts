@@ -41,6 +41,24 @@ const validContext = {
 describe("ANGUS API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  it("autorise GET pour la consultation des approbations en CORS", async () => {
+    const response = await exports.default.fetch(
+      new Request(
+        "https://angus.local/api/v1/action-approvals",
+        {
+          method: "OPTIONS",
+          headers: {
+            Origin: "https://gregory-bot-dot.github.io",
+          },
+        }
+      )
+    );
+
+    expect(response.status).toBe(204);
+    expect(
+      response.headers.get("Access-Control-Allow-Methods")
+    ).toBe("GET, OPTIONS");
+  });
   });
 
   it("répond au contrôle de santé sans authentification", async () => {
