@@ -17,7 +17,7 @@ Principe de contrôle : ANGUS propose, l'utilisateur approuve. Aucune action sen
 - MEMORY — fondations serveur en place : stockage et consultation de souvenirs. La recherche de contexte durable et son exploitation par CORE restent à approfondir.
 - MISSIONS — planification et consultation en place : génération IA d'un plan, validation côté serveur, stockage D1, liste, détail et historique.
 - Cycle de vie des missions — socle serveur en place : pause, reprise, annulation, approbation d'étape, transitions, dépendances et événements persistés. Les scénarios intégrés de bout en bout restent à renforcer.
-- Exécution des étapes — première capacité en place : exécution IA d'une étape avec compétences sélectionnées, gestion d'erreur et reprise encadrée. L'orchestration complète d'une mission n'est pas encore disponible.
+- Exécution des étapes — première capacité en place : exécution IA d'une étape avec compétences sélectionnées, gestion d'erreur et reprise encadrée. L'API expose désormais les identifiants des étapes prêtes, sans déclencher leur exécution. L'orchestration complète d'une mission n'est pas encore disponible.
 - Approbations — socle en place : validation liée à l'utilisateur et au contenu de l'action, expiration, consommation unique et reprise limitée après certains échecs IA. Les actions métier concrètes restent à développer.
 - TOOLS — manifestes et registre présents ; les handlers métier opérationnels et leurs intégrations restent à construire.
 - AGENTS, CONNECT et AUTOMATIONS — à construire progressivement.
@@ -48,7 +48,7 @@ Critère de fin : les transitions sont testées de bout en bout, persistées, tr
 ### 2. Construire l'orchestration complète des missions — PROCHAINE PRIORITÉ
 
 - parcourir les étapes dans l'ordre prévu ;
-- déterminer automatiquement les étapes prêtes à partir de leurs dépendances ;
+- déterminer automatiquement les étapes prêtes à partir de leurs dépendances — première brique exposée dans l'API de consultation ;
 - coordonner les approbations sans les confondre avec l'exécution ;
 - arrêter ou suspendre proprement le traitement selon l'état de la mission ;
 - reprendre après un échec sans répéter aveuglément une action ;
