@@ -52,7 +52,9 @@ import type {
 import type {
   MissionTransitionDatabase,
 } from "./mission-transitions.js";
-
+import {
+  handleMissionStepAIPreparationRequest,
+} from "./mission-step-ai-preparation-route.js";
 const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
