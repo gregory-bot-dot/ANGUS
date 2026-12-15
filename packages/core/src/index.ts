@@ -74,6 +74,7 @@ export function prepareMission(
 }
 
 export {
+  getReadyMissionStepIds,
   selectNextMissionAction,
   type MissionOrchestrationDecision,
 } from "./mission-orchestrator.js";
