@@ -126,7 +126,8 @@ export default {
     const isMissionReadPath =
       pathname === `${API_PREFIX}/missions` ||
       /^\/api\/v1\/missions\/[^/]+(?:\/events)?$/.test(pathname);
-
+    const isMissionPreparationPath =
+      /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
     if (
       request.method === "OPTIONS" &&
       (
@@ -321,7 +322,17 @@ export default {
 
       return withCors(Response.json(result), origin);
     }
+    const missionPreparationResponse =
+      await handleMissionStepAIPreparationRequest(
+        request,
+        env as unknown as Parameters<
+          typeof handleMissionStepAIPreparationRequest
+        >[1]
+      );
 
+    if (missionPreparationResponse) {
+      return withCors(missionPreparationResponse, origin);
+    }
     const missionReadResponse = await handleMissionReadRequest(
       request,
       env
