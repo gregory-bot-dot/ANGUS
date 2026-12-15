@@ -75,6 +75,19 @@ const events = [
   },
 ];
 
+const expectedProgress = {
+  totalSteps: 1,
+  completedSteps: 0,
+  readySteps: 1,
+  runningSteps: 0,
+  awaitingApprovalSteps: 0,
+  pendingSteps: 0,
+  failedSteps: 0,
+  skippedSteps: 0,
+  cancelledSteps: 0,
+  percentage: 0,
+};
+
 const env = {
   ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
   DB: {} as never,
@@ -181,6 +194,10 @@ describe("ANGUS API — Consultation des missions", () => {
       stepId: "step-001",
     });
 
+    expect(result.missions[0].progress).toEqual(
+      expectedProgress
+    );
+
     expect(result.metadata.count).toBe(1);
     expect(result.metadata.limit).toBe(100);
 
@@ -229,6 +246,16 @@ describe("ANGUS API — Consultation des missions", () => {
       action: "approval_required",
       stepId: "step-002",
     });
+
+    expect(result.missions[0].progress).toEqual(
+      expectedProgress
+    );
+
+    expect(result.missions[1].progress).toEqual({
+      ...expectedProgress,
+      readySteps: 0,
+      awaitingApprovalSteps: 1,
+    });
   });
 
   it("consulte une mission en utilisant l'identité authentifiée", async () => {
@@ -262,10 +289,14 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(result.status).toBe("success");
     expect(result.mission.steps).toEqual(mission.steps);
     expect(result.events).toEqual(events);
+
     expect(result.nextAction).toEqual({
       action: "execute",
       stepId: "step-001",
     });
+
+    expect(result.progress).toEqual(expectedProgress);
+
     expect(result.metadata.eventCount).toBe(1);
     expect(result.metadata.eventLimit).toBe(100);
 
@@ -301,6 +332,8 @@ describe("ANGUS API — Consultation des missions", () => {
       action: "approval_required",
       stepId: "step-001",
     });
+    expect(result.progress.awaitingApprovalSteps).toBe(1);
+    expect(result.progress.percentage).toBe(0);
   });
 
   it("indique lorsqu'une mission attend ses dépendances", async () => {
@@ -333,6 +366,8 @@ describe("ANGUS API — Consultation des missions", () => {
       action: "waiting_dependencies",
       stepIds: ["step-002"],
     });
+    expect(result.progress.totalSteps).toBe(2);
+    expect(result.progress.pendingSteps).toBe(2);
   });
 
   it("ne permet pas de consulter une mission appartenant à un autre utilisateur", async () => {
