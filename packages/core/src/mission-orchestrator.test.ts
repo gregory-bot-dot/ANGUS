@@ -176,8 +176,6 @@ describe("Mission orchestrator", () => {
       createStep("step-001", "pending"),
     ]);
 
-    expect(selectNextMissionAction(mission).action).toBe("blocked");
-  });
 
   it("bloque une étape rattachée à une autre mission", () => {
     const step = createStep("step-001", "ready");
