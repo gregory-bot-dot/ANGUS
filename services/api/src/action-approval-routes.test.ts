@@ -60,6 +60,19 @@ function configureMissionDatabase(mission: unknown) {
   return { prepare, bind, all };
 }
 
+function configureApprovalListDatabase(rows: unknown[] = []) {
+  const all = vi.fn().mockResolvedValue({
+    results: rows,
+  });
+
+  const bind = vi.fn().mockReturnValue({ all });
+  const prepare = vi.fn().mockReturnValue({ bind });
+
+  env.DB = { prepare } as never;
+
+  return { prepare, bind, all };
+}
+
 function createApprovalMission(overrides: Record<string, unknown> = {}) {
   return {
     id: "mission-001",
@@ -76,7 +89,7 @@ function createApprovalMission(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("ANGUS API — Routes d’approbation", () => {
+describe("ANGUS API - Routes d'approbation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     env.DB = {} as never;
@@ -97,7 +110,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     });
   });
 
-  it("refuse une requête non authentifiée", async () => {
+  it("refuse une requete non authentifiee", async () => {
     mocks.authenticateRequest.mockResolvedValue(null);
 
     const response = await handleActionApprovalRequest(
@@ -112,7 +125,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("refuse un utilisateur sans permission d’action", async () => {
+  it("refuse un utilisateur sans permission d'action", async () => {
     mocks.buildAuthenticatedContext.mockResolvedValue({
       identity,
       permissions: ["read"],
@@ -130,7 +143,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("utilise l’identité vérifiée et non un userId fourni par le navigateur", async () => {
+  it("utilise l'identite verifiee et non un userId fourni par le navigateur", async () => {
     const response = await handleActionApprovalRequest(
       createRequest("/api/v1/action-approvals", {
         userId: "attacker-user",
@@ -151,7 +164,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     );
   });
 
-  it("refuse un identifiant d’outil invalide", async () => {
+  it("refuse un identifiant d'outil invalide", async () => {
     const response = await handleActionApprovalRequest(
       createRequest("/api/v1/action-approvals", {
         toolId: "outil interdit !",
@@ -164,7 +177,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("autorise une demande pour une étape appartenant à la mission de l’utilisateur", async () => {
+  it("autorise une demande pour une etape appartenant a la mission de l'utilisateur", async () => {
     configureMissionDatabase(createApprovalMission());
 
     const response = await handleActionApprovalRequest(
@@ -192,7 +205,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     );
   });
 
-  it("refuse une étape qui n’est pas en attente d’approbation", async () => {
+  it("refuse une etape qui n'est pas en attente d'approbation", async () => {
     configureMissionDatabase(
       createApprovalMission({
         steps: [
@@ -220,7 +233,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("refuse une mission qui n’appartient pas à l’utilisateur connecté", async () => {
+  it("refuse une mission qui n'appartient pas a l'utilisateur connecte", async () => {
     configureMissionDatabase(
       createApprovalMission({
         userId: "another-user",
@@ -242,7 +255,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("refuse une étape absente de la mission", async () => {
+  it("refuse une etape absente de la mission", async () => {
     configureMissionDatabase(createApprovalMission());
 
     const response = await handleActionApprovalRequest(
@@ -260,7 +273,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("refuse une mission qui n’est plus en attente d’approbation", async () => {
+  it("refuse une mission qui n'est plus en attente d'approbation", async () => {
     configureMissionDatabase(
       createApprovalMission({
         status: "planned",
@@ -282,7 +295,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("refuse une mission contenant plusieurs étapes avec le même identifiant", async () => {
+  it("refuse une mission contenant plusieurs etapes avec le meme identifiant", async () => {
     configureMissionDatabase(
       createApprovalMission({
         steps: [
@@ -315,7 +328,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("associe la décision à l’utilisateur authentifié", async () => {
+  it("associe la decision a l'utilisateur authentifie", async () => {
     const response = await handleActionApprovalRequest(
       createRequest(
         "/api/v1/action-approvals/approval-001/decision",
@@ -335,7 +348,7 @@ describe("ANGUS API — Routes d’approbation", () => {
     );
   });
 
-  it("refuse une décision invalide", async () => {
+  it("refuse une decision invalide", async () => {
     const response = await handleActionApprovalRequest(
       createRequest(
         "/api/v1/action-approvals/approval-001/decision",
@@ -348,7 +361,19 @@ describe("ANGUS API — Routes d’approbation", () => {
     expect(mocks.decideActionApproval).not.toHaveBeenCalled();
   });
 
-  it("refuse les méthodes autres que POST", async () => {
+  it("liste les approbations de l'utilisateur connecte sans exposer le payload", async () => {
+    const database = configureApprovalListDatabase([
+      {
+        approval_id: "approval-001",
+        tool_id: "calendar.create",
+        status: "approved",
+        created_at: "2026-12-15T10:00:00.000Z",
+        expires_at: "2026-12-15T10:05:00.000Z",
+        approved_at: "2026-12-15T10:01:00.000Z",
+        consumed_at: null,
+      },
+    ]);
+
     const response = await handleActionApprovalRequest(
       new Request(
         "https://angus.test/api/v1/action-approvals",
@@ -357,7 +382,44 @@ describe("ANGUS API — Routes d’approbation", () => {
       env
     );
 
-    expect(response?.status).toBe(405);
-    expect(mocks.authenticateRequest).not.toHaveBeenCalled();
+    const body = await response!.json();
+
+    expect(response?.status).toBe(200);
+    expect(body.approvals).toHaveLength(1);
+    expect(body.approvals[0].approval_id).toBe("approval-001");
+    expect(body.approvals[0].action_payload).toBeUndefined();
+    expect(database.bind).toHaveBeenCalledWith(
+      "user-verified",
+      50
+    );
+  });
+
+  it("refuse la liste sans permission read", async () => {
+    mocks.buildAuthenticatedContext.mockResolvedValue({
+      identity,
+      permissions: ["modify"],
+    });
+
+    const response = await handleActionApprovalRequest(
+      new Request(
+        "https://angus.test/api/v1/action-approvals",
+        { method: "GET" }
+      ),
+      env
+    );
+
+    expect(response?.status).toBe(403);
+  });
+
+  it("refuse une limite superieure a 100", async () => {
+    const response = await handleActionApprovalRequest(
+      new Request(
+        "https://angus.test/api/v1/action-approvals?limit=101",
+        { method: "GET" }
+      ),
+      env
+    );
+
+    expect(response?.status).toBe(400);
   });
 });
