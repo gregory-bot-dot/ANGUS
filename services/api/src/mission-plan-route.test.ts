@@ -298,6 +298,58 @@ describe("ANGUS API — Préparation des missions", () => {
     );
   });
 
+  it("signale une approbation requise dès la préparation de la mission", async () => {
+    const approvalMission = {
+      ...mission,
+      status: "awaiting_approval",
+      steps: mission.steps.map((step) => ({
+        ...step,
+        status: "awaiting_approval",
+      })),
+    };
+
+    mocks.prepareMission.mockReturnValue(approvalMission);
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(201);
+    expect(result.status).toBe("success");
+    expect(result.mission.status).toBe("awaiting_approval");
+
+    expect(result.nextAction).toEqual({
+      action: "approval_required",
+      stepId: "step-001",
+    });
+
+    expect(result.progress).toEqual({
+      totalSteps: 1,
+      completedSteps: 0,
+      readySteps: 0,
+      runningSteps: 0,
+      awaitingApprovalSteps: 1,
+      pendingSteps: 0,
+      failedSteps: 0,
+      skippedSteps: 0,
+      cancelledSteps: 0,
+      percentage: 0,
+    });
+
+    expect(result.metadata.executed).toBe(false);
+    expect(mocks.saveMission).toHaveBeenCalledWith(
+      env.DB,
+      identity.userId,
+      approvalMission
+    );
+  });
+
+
   it("ne transmet au moteur IA que les compétences autorisées", async () => {
     await handleMissionPlanRequest(
       createRequest({
