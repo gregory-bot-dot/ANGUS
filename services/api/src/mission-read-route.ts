@@ -93,21 +93,30 @@ export async function handleMissionReadRequest(
   }
 
   try {
+    
     if (isListPath) {
       const missions = await listMissions(
         env.DB,
         identity.userId
       );
 
+      const missionsWithNextAction = missions.map(
+        (mission) => ({
+          ...mission,
+          nextAction: selectNextMissionAction(mission),
+        })
+      );
+
       return Response.json({
         status: "success",
-        missions,
+        missions: missionsWithNextAction,
         metadata: {
           count: missions.length,
           limit: 100,
         },
       });
     }
+
 
     let missionId: string;
 
