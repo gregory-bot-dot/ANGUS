@@ -138,6 +138,7 @@ function isMissionStateConsistent(mission: Mission): boolean {
         !hasFailed &&
         !hasApproval &&
         !statuses.includes("cancelled") &&
+        !statuses.includes("skipped") &&
         statuses.some(
           (status) =>
             status === "ready" ||
