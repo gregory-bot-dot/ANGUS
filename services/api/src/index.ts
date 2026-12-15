@@ -112,10 +112,12 @@ export default {
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
-    const isApprovalPath =
-      pathname === `${API_PREFIX}/action-approvals` ||
-      /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
+        const isApprovalListPath =
+      pathname === `${API_PREFIX}/action-approvals`;
 
+    const isApprovalPath =
+      isApprovalListPath ||
+      /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
     const isMissionPlanPath =
       pathname === `${API_PREFIX}/missions/plan`;
 
@@ -141,10 +143,10 @@ export default {
         new Response(null, {
           status: 204,
           headers: {
-            "Access-Control-Allow-Methods":
+                        "Access-Control-Allow-Methods":
               isMemoryPath
                 ? "GET, POST, DELETE, OPTIONS"
-                : isMissionReadPath
+                : isMissionReadPath || isApprovalListPath
                   ? "GET, OPTIONS"
                   : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
