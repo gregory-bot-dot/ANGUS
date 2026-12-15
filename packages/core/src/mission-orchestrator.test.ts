@@ -392,4 +392,15 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+  it("bloque une mission planned avec une étape cancelled", () => {
+    const mission = createMission(
+      [
+        createStep("step-001", "cancelled"),
+        createStep("step-002", "ready"),
+      ],
+      "planned"
+    );
+
+    expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
 });
