@@ -175,6 +175,12 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(result.status).toBe("success");
     expect(result.missions).toHaveLength(1);
     expect(result.missions[0].id).toBe("mission-001");
+
+    expect(result.missions[0].nextAction).toEqual({
+      action: "execute",
+      stepId: "step-001",
+    });
+
     expect(result.metadata.count).toBe(1);
     expect(result.metadata.limit).toBe(100);
 
@@ -182,6 +188,47 @@ describe("ANGUS API — Consultation des missions", () => {
       env.DB,
       "user-verified"
     );
+  });
+
+  it("inclut la prochaine action de chaque mission dans la liste", async () => {
+    const approvalMission = {
+      ...mission,
+      id: "mission-002",
+      status: "awaiting_approval",
+      steps: [
+        {
+          ...mission.steps[0],
+          id: "step-002",
+          missionId: "mission-002",
+          status: "awaiting_approval",
+        },
+      ],
+    };
+
+    mocks.listMissions.mockResolvedValue([
+      mission,
+      approvalMission,
+    ]);
+
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.missions).toHaveLength(2);
+
+    expect(result.missions[0].nextAction).toEqual({
+      action: "execute",
+      stepId: "step-001",
+    });
+
+    expect(result.missions[1].nextAction).toEqual({
+      action: "approval_required",
+      stepId: "step-002",
+    });
   });
 
   it("consulte une mission en utilisant l'identité authentifiée", async () => {
