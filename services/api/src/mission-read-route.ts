@@ -1,3 +1,4 @@
+
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -11,14 +12,11 @@ import {
   type MissionEventDatabase,
 } from "./mission-event-store.js";
 import {
-  selectNextMissionAction,
-  calculateMissionProgress,
-} from "../../../packages/core/src/index.js";
-import {
   getReadyMissionStepIds,
   selectNextMissionAction,
   calculateMissionProgress,
 } from "../../../packages/core/src/index.js";
+
 interface MissionReadEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase & MissionDatabase & MissionEventDatabase;
@@ -107,6 +105,7 @@ export async function handleMissionReadRequest(
         (mission) => ({
           ...mission,
           nextAction: selectNextMissionAction(mission),
+          readyStepIds: getReadyMissionStepIds(mission),
           progress: calculateMissionProgress(mission),
         })
       );
@@ -214,6 +213,7 @@ export async function handleMissionReadRequest(
       status: "success",
       mission,
       nextAction: selectNextMissionAction(mission),
+      readyStepIds: getReadyMissionStepIds(mission),
       progress: calculateMissionProgress(mission),
       events,
       metadata: {
