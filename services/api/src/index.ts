@@ -143,8 +143,10 @@ export default {
         new Response(null, {
           status: 204,
           headers: {
-                        "Access-Control-Allow-Methods":
-                              : isMissionReadPath
+                                    "Access-Control-Allow-Methods":
+              isMemoryPath
+                ? "GET, POST, DELETE, OPTIONS"
+                : isMissionReadPath
                   ? "GET, OPTIONS"
                   : isApprovalListPath
                     ? "GET, POST, OPTIONS"
