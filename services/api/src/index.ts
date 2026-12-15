@@ -133,6 +133,7 @@ export default {
         pathname === `${API_PREFIX}/requests` ||
         isMemoryPath ||
         isApprovalPath ||
+        isMissionPreparationPath ||
         isMissionPlanPath ||
         isMissionReadPath
       )
@@ -148,6 +149,8 @@ export default {
                                     "Access-Control-Allow-Methods":
               isMemoryPath
                 ? "GET, POST, DELETE, OPTIONS"
+               : isMissionPreparationPath
+                ? "POST, OPTIONS"
                 : isMissionReadPath
                   ? "GET, OPTIONS"
                   : isApprovalListPath
