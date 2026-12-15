@@ -5,6 +5,10 @@ import type {
   Mission,
   MissionStep,
 } from "../../../packages/contracts/src/index.js";
+import {
+  getReadyMissionStepIds,
+  selectNextMissionAction,
+} from "./mission-orchestrator.js";
 
 function createStep(
   id: string,
@@ -420,5 +424,69 @@ describe("Mission orchestrator", () => {
     );
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
+  });
+  describe("getReadyMissionStepIds", () => {
+    it("retourne toutes les étapes prêtes dans leur ordre", () => {
+      const mission = createMission([
+        createStep("step-001", "ready"),
+        createStep("step-002", "ready"),
+        createStep("step-003", "pending"),
+      ]);
+
+      expect(getReadyMissionStepIds(mission)).toEqual([
+        "step-001",
+        "step-002",
+      ]);
+    });
+
+    it("exclut une étape dont la dépendance n'est pas terminée", () => {
+      const mission = createMission([
+        createStep("step-001", "pending"),
+        createStep("step-002", "ready", ["step-001"]),
+        createStep("step-003", "ready"),
+      ]);
+
+      expect(getReadyMissionStepIds(mission)).toEqual([
+        "step-003",
+      ]);
+    });
+
+    it("ne sélectionne rien si une étape est déjà en cours", () => {
+      const mission = createMission(
+        [
+          createStep("step-001", "running"),
+          createStep("step-002", "ready"),
+        ],
+        "running"
+      );
+
+      expect(getReadyMissionStepIds(mission)).toEqual([]);
+    });
+
+    it.each([
+      ["paused", "ready"],
+      ["awaiting_approval", "awaiting_approval"],
+      ["failed", "failed"],
+      ["cancelled", "ready"],
+    ] as const)(
+      "ne sélectionne rien pour une mission %s",
+      (status, stepStatus) => {
+        const mission = createMission(
+          [createStep("step-001", stepStatus)],
+          status
+        );
+
+        expect(getReadyMissionStepIds(mission)).toEqual([]);
+      }
+    );
+
+    it("ne sélectionne rien si la structure est invalide", () => {
+      const step = createStep("step-001", "ready");
+      step.dependsOn = ["missing-step"];
+
+      const mission = createMission([step]);
+
+      expect(getReadyMissionStepIds(mission)).toEqual([]);
+    });
   });
 });
