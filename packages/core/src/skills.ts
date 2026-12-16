@@ -5,6 +5,7 @@ import {
   type SkillManifest,
 } from "../../skills/src/index.js";
 import { createDefaultToolRegistry } from "../../tools/src/catalog.js";
+import type { ToolManifest } from "../../tools/src/manifest.js";
 import { validateSkillToolAccess } from "./tool-access.js";
 
 const skillRegistry = createDefaultSkillRegistry();
@@ -40,6 +41,27 @@ export function getSkillsForMessage(
     skillRegistry.selectForMessage(message, permissions),
     permissions,
     tools
+  );
+}
+
+export function getAvailableTools(
+  permissions: readonly PermissionLevel[]
+): ToolManifest[] {
+  return toolRegistry.availableForPermissions(permissions);
+}
+
+export function getToolsForSkills(
+  skills: readonly SkillManifest[],
+  permissions: readonly PermissionLevel[]
+): ToolManifest[] {
+  const selectedIds = new Set(
+    skills.flatMap((skill) => skill.tools)
+  );
+
+  return toolRegistry.list().filter(
+    (tool) =>
+      selectedIds.has(tool.id) &&
+      toolRegistry.isAuthorized(tool.id, permissions)
   );
 }
 
