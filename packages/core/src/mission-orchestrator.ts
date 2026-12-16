@@ -124,6 +124,28 @@ function isValidMissionStructure(mission: Mission): boolean {
   );
 }
 
+function hasVerifiableStepResult(step: MissionStep): boolean {
+  const result = step.result;
+
+  if (result === undefined || result === null) {
+    return false;
+  }
+
+  if (typeof result === "string") {
+    return result.trim().length > 0;
+  }
+
+  if (Array.isArray(result)) {
+    return result.length > 0;
+  }
+
+  if (typeof result === "object") {
+    return Object.keys(result).length > 0;
+  }
+
+  return true;
+}
+
 function isMissionStateConsistent(mission: Mission): boolean {
   const statuses = mission.steps.map((step) => step.status);
 
@@ -132,7 +154,7 @@ function isMissionStateConsistent(mission: Mission): boolean {
   const hasApproval = statuses.includes("awaiting_approval");
 
   switch (mission.status) {
-        case "planned":
+    case "planned":
       return (
         !hasRunning &&
         !hasFailed &&
@@ -145,31 +167,38 @@ function isMissionStateConsistent(mission: Mission): boolean {
             status === "pending"
         )
       );
+
     case "awaiting_approval":
       return hasApproval && !hasRunning && !hasFailed;
 
     case "running":
-  return (
-    !hasApproval &&
-    !hasFailed &&
-    statuses.some(
-      (status) =>
-        status === "running" ||
-        status === "ready" ||
-        status === "pending"
-    )
-  );
+      return (
+        !hasApproval &&
+        !hasFailed &&
+        statuses.some(
+          (status) =>
+            status === "running" ||
+            status === "ready" ||
+            status === "pending"
+        )
+      );
+
     case "failed":
-  return hasFailed && !hasRunning && !hasApproval;
+      return hasFailed && !hasRunning && !hasApproval;
+
     case "paused":
       return !hasRunning;
+
     case "completed":
       return (
         statuses.length > 0 &&
-        statuses.every(
-          (status) =>
-            status === "completed" ||
-            status === "skipped"
+        mission.steps.every(
+          (step) =>
+            step.status === "skipped" ||
+            (
+              step.status === "completed" &&
+              hasVerifiableStepResult(step)
+            )
         )
       );
 
@@ -190,6 +219,7 @@ function dependenciesCompleted(
     )
   );
 }
+
 /**
  * Retourne les étapes prêtes à être exécutées.
  *
@@ -230,6 +260,7 @@ export function getReadyMissionStepIds(
     )
     .map((step) => step.id);
 }
+
 export function selectNextMissionAction(
   mission: Mission
 ): MissionOrchestrationDecision {
