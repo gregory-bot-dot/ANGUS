@@ -344,13 +344,12 @@ message: "mettre en pause",
     );
 
     const data = await response.json();
-
+    expect(mockedApprovalHandler).toHaveBeenCalledOnce();
     expect(response.status).toBe(200);
     expect(data.message).toBe("Mettre la mission en pause.");
     expect(data.metadata.actionProposal.status)
       .toBe("pending_approval");
 
-    expect(mockedApprovalHandler).toHaveBeenCalledOnce();
 
     const approvalRequest =
       mockedApprovalHandler.mock.calls[0][0];
