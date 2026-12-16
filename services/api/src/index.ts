@@ -295,12 +295,24 @@ const isMissionAdvancePath =
           const provider = createAIProvider(env);
           const fallbackProvider = createFallbackProvider(env);
 
-          const providerRequest = {
+          const selectedSkills = getSkillsForMessage(
+  coreRequest.message,
+  context.permissions
+);
+
+const selectedTools = getToolsForSkills(
+  selectedSkills,
+  context.permissions
+);
+
+const providerRequest = {
   message: coreRequest.message,
-  skills: getSkillsForMessage(
-    coreRequest.message,
-    context.permissions
-  ),
+  skills: selectedSkills,
+  tools: selectedTools.map((tool) => ({
+    id: tool.id,
+    name: tool.name,
+    description: tool.description,
+  })),
 };
           let activeProvider = provider;
 
