@@ -156,4 +156,48 @@ describe("ANGUS — Action de reprise IA", () => {
 
     expect(executeMissionStepWithAI).not.toHaveBeenCalled();
   });
+
+  it("conserve la reprise historique explicitement autorisée", async () => {
+    const registry = new ActionHandlerRegistry();
+
+    registerMissionStepAIActionHandler(
+      registry,
+      database,
+      provider
+    );
+
+    vi.mocked(executeMissionStepWithAI).mockResolvedValue({
+      status: "completed",
+      missionId: "mission-001",
+      stepId: "step-001",
+      result: {
+        content: "Reprise historique réussie.",
+        provider: "groq",
+        model: "test-model",
+      },
+    });
+
+    await registry.execute(
+      "mission.step.execute-ai",
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+      },
+      {
+        userId: "user-verified",
+        permissions: ["read", "prepare", "modify"],
+        retry: true,
+      }
+    );
+
+    expect(executeMissionStepWithAI).toHaveBeenCalledWith(
+      database,
+      expect.objectContaining({
+        retry: true,
+      }),
+      provider,
+      null
+    );
+  });
+
 });
