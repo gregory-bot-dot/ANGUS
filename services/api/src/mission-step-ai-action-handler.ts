@@ -1,4 +1,3 @@
-
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import {
@@ -7,7 +6,16 @@ import {
 } from "./mission-step-ai-executor.js";
 import type { AIProvider } from "./providers/types.js";
 
-const TOOL_ID = "mission.step.execute-ai";
+const ACTIONS = [
+  {
+    toolId: "mission.step.execute-ai",
+    retry: false,
+  },
+  {
+    toolId: "mission.step.retry-ai",
+    retry: true,
+  },
+] as const;
 
 function readIdentifier(
   payload: { [key: string]: JsonValue },
@@ -26,72 +34,67 @@ function readIdentifier(
   return value;
 }
 
-/**
- * Enregistre l'exécution IA d'une étape comme action approuvable.
- *
- * L'approbation modify est obligatoire.
- * Une reprise n'est autorisée que si le système
- * d'approbation a explicitement validé le retry.
- */
 export function registerMissionStepAIActionHandler(
   registry: ActionHandlerRegistry,
   database: MissionStepAIExecutionDatabase,
   provider: AIProvider,
   fallbackProvider: AIProvider | null = null
 ): void {
-  registry.register({
-    toolId: TOOL_ID,
-    requiredPermissions: ["modify"],
+  for (const action of ACTIONS) {
+    registry.register({
+      toolId: action.toolId,
+      requiredPermissions: ["modify"],
 
-    handler: async (payload, context): Promise<JsonValue> => {
-      const missionId = readIdentifier(payload, "missionId");
-      const stepId = readIdentifier(payload, "stepId");
+      handler: async (payload, context): Promise<JsonValue> => {
+        const missionId = readIdentifier(payload, "missionId");
+        const stepId = readIdentifier(payload, "stepId");
 
-      const result = await executeMissionStepWithAI(
-        database,
-        {
-          missionId,
-          stepId,
-          userId: context.userId,
-          permissions: context.permissions,
-          retry: context.retry,
-        },
-        provider,
-        fallbackProvider
-      );
-
-      if (result.status === "completed") {
-        return {
-          status: result.status,
-          missionId: result.missionId,
-          stepId: result.stepId,
-          result: {
-            content: result.result.content,
-            provider: result.result.provider,
-            model: result.result.model,
+        const result = await executeMissionStepWithAI(
+          database,
+          {
+            missionId,
+            stepId,
+            userId: context.userId,
+            permissions: context.permissions,
+            retry: action.retry,
           },
-        };
-      }
+          provider,
+          fallbackProvider
+        );
 
-      if (result.status === "failed") {
+        if (result.status === "completed") {
+          return {
+            status: result.status,
+            missionId: result.missionId,
+            stepId: result.stepId,
+            result: {
+              content: result.result.content,
+              provider: result.result.provider,
+              model: result.result.model,
+            },
+          };
+        }
+
+        if (result.status === "failed") {
+          return {
+            status: result.status,
+            missionId: result.missionId,
+            stepId: result.stepId,
+            error: result.error,
+          };
+        }
+
+        if (result.status === "not_ready") {
+          return {
+            status: result.status,
+            reason: result.reason,
+          };
+        }
+
         return {
-          status: result.status,
-          missionId: result.missionId,
-          stepId: result.stepId,
-          error: result.error,
+          status: "not_found",
         };
-      }
-
-      if (result.status === "not_ready") {
-        return {
-          status: result.status,
-          reason: result.reason,
-        };
-      }
-
-      return {
-        status: "not_found",
-      };
-    },
-  });
+      },
+    });
+  }
 }
