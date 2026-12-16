@@ -296,13 +296,12 @@ const isMissionAdvancePath =
           const fallbackProvider = createFallbackProvider(env);
 
           const providerRequest = {
-            message: coreRequest.message,
-            skills: getSkillsForMessage(
-              coreRequest.message,
-              context.permissions
-            ),
-          };
-
+  message: coreRequest.message,
+  skills: getSkillsForMessage(
+    coreRequest.message,
+    context.permissions
+  ),
+};
           let activeProvider = provider;
 
           try {
