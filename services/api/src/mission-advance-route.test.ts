@@ -1,4 +1,4 @@
-  
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -301,6 +301,11 @@ describe("ANGUS — Orchestration des missions", () => {
             {
               ...createMission().steps[0],
               status: "completed",
+              result: {
+                content: "Analyse terminée.",
+                provider: "groq",
+                model: "test-model",
+              },
             },
           ],
         })
@@ -344,6 +349,18 @@ describe("ANGUS — Orchestration des missions", () => {
       dependsOn: ["step-001"],
     };
 
+    const firstResult = {
+      content: "Analyse terminée.",
+      provider: "groq",
+      model: "test-model",
+    };
+
+    const secondResult = {
+      content: "Planning préparé.",
+      provider: "groq",
+      model: "test-model",
+    };
+
     mocks.getMission
       .mockResolvedValueOnce(
         createMission({
@@ -359,6 +376,7 @@ describe("ANGUS — Orchestration des missions", () => {
             {
               ...firstStep,
               status: "completed",
+              result: firstResult,
             },
             {
               ...secondStep,
@@ -374,10 +392,12 @@ describe("ANGUS — Orchestration des missions", () => {
             {
               ...firstStep,
               status: "completed",
+              result: firstResult,
             },
             {
               ...secondStep,
               status: "completed",
+              result: secondResult,
             },
           ],
         })
@@ -388,21 +408,13 @@ describe("ANGUS — Orchestration des missions", () => {
         status: "completed",
         missionId: "mission-001",
         stepId: "step-001",
-        result: {
-          content: "Analyse terminée.",
-          provider: "groq",
-          model: "test-model",
-        },
+        result: firstResult,
       })
       .mockResolvedValueOnce({
         status: "completed",
         missionId: "mission-001",
         stepId: "step-002",
-        result: {
-          content: "Planning préparé.",
-          provider: "groq",
-          model: "test-model",
-        },
+        result: secondResult,
       });
 
     const response = await handleMissionAdvanceRequest(
@@ -675,5 +687,4 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
     expect(mocks.getMission).toHaveBeenCalledTimes(2);
   });
-
 });
