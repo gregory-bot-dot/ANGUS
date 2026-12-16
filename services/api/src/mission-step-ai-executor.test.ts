@@ -694,6 +694,80 @@ describe("ANGUS — Mission step AI executor", () => {
     );
   });
 
+  it("transmet tous les résultats de ses dépendances sans inclure les autres étapes", async () => {
+    const mission = createMission({
+      dependsOn: ["step-dependency"],
+      dependencyStatus: "completed",
+    });
+
+    mission.steps[0].dependsOn = [
+      "step-dependency",
+      "step-dependency-2",
+    ];
+
+    mission.steps[1].result = {
+      content: "Premier résultat préalable.",
+    };
+
+    mission.steps.push({
+      id: "step-dependency-2",
+      missionId: mission.id,
+      title: "Deuxième étape préalable",
+      description: "Deuxième dépendance.",
+      status: "completed",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+      result: {
+        content: "Deuxième résultat préalable.",
+      },
+    });
+
+    mission.steps.push({
+      id: "step-unrelated",
+      missionId: mission.id,
+      title: "Étape indépendante",
+      description: "Sans lien avec cette étape.",
+      status: "completed",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+      result: {
+        content: "Résultat qui ne doit pas être transmis.",
+      },
+    });
+
+    const mock = createDatabase(mission);
+
+    const provider = createProvider(
+      "groq",
+      "context-model",
+      vi.fn().mockResolvedValue("Étape terminée.")
+    );
+
+    await executeMissionStepWithAI(
+      mock.database,
+      input,
+      provider
+    );
+
+    const request = vi.mocked(provider.generate).mock.calls[0][0];
+
+    expect(request.message).toContain(
+      "Premier résultat préalable."
+    );
+
+    expect(request.message).toContain(
+      "Deuxième résultat préalable."
+    );
+
+    expect(request.message).not.toContain(
+      "Résultat qui ne doit pas être transmis."
+    );
+  });
+
   it("empêche deux exécutions simultanées de démarrer la même étape", async () => {
     const mock = createDatabase();
 
