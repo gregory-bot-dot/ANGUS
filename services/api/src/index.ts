@@ -4,7 +4,10 @@ import type {
   RequestInput,
 } from "../../../packages/contracts/src/index.js";
 import { processRequest } from "../../../packages/core/src/index.js";
-import { getSkillsForMessage } from "../../../packages/core/src/skills.js";
+import {
+  getSkillsForMessage,
+  getToolsForSkills,
+} from "../../../packages/core/src/skills.js";
 import {
   createAIProvider,
   createFallbackProvider,
