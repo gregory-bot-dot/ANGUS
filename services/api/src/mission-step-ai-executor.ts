@@ -213,6 +213,30 @@ function buildExecutionMessage(
   mission: Mission,
   step: MissionStep
 ): string {
+  const dependencyResults = step.dependsOn.flatMap(
+    (dependencyId) => {
+      const dependency = mission.steps.find(
+        (candidate) => candidate.id === dependencyId
+      );
+
+      if (
+        !dependency ||
+        dependency.status !== "completed" ||
+        dependency.result === undefined
+      ) {
+        return [];
+      }
+
+      return [
+        `Dépendance : ${dependency.title}`,
+        `Résultat : ${
+          JSON.stringify(dependency.result) ??
+          String(dependency.result)
+        }`,
+      ];
+    }
+  );
+
   return [
     "Tu exécutes une étape d'une mission ANGUS.",
     "",
@@ -221,9 +245,17 @@ function buildExecutionMessage(
     "",
     `Étape : ${step.title}`,
     `Description : ${step.description}`,
+    ...(dependencyResults.length > 0
+      ? [
+          "",
+          "Résultats des étapes préalables terminées :",
+          ...dependencyResults,
+        ]
+      : []),
     "",
     "Consignes :",
     "- Travaille uniquement sur cette étape.",
+    "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
     "- N'invente pas de résultat ni d'action externe.",
     "- Si une information manque, indique-le clairement.",
