@@ -624,4 +624,56 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(mocks.getMission).toHaveBeenCalledTimes(2);
   });
 
+  it("arrête l'enchaînement lorsqu'une étape suivante attend une approbation", async () => {
+    const firstStep = createMission().steps[0];
+
+    const secondStep = {
+      ...firstStep,
+      id: "step-002",
+      title: "Valider le planning",
+      status: "pending",
+      dependsOn: ["step-001"],
+    };
+
+    mocks.getMission
+      .mockResolvedValueOnce(
+        createMission({
+          steps: [firstStep, secondStep],
+        })
+      )
+      .mockResolvedValueOnce(
+        createMission({
+          status: "awaiting_approval",
+          steps: [
+            {
+              ...firstStep,
+              status: "completed",
+            },
+            {
+              ...secondStep,
+              status: "awaiting_approval",
+            },
+          ],
+        })
+      );
+
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("approval_required");
+    expect(result.processedStepIds).toEqual(["step-001"]);
+    expect(result.nextAction).toEqual({
+      action: "approval_required",
+      stepId: "step-002",
+    });
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+    expect(mocks.getMission).toHaveBeenCalledTimes(2);
+  });
+
 });
