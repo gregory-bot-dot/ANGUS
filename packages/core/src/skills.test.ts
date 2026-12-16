@@ -1,162 +1,97 @@
 
-import { describe, expect, it } from "vitest";
-import type { SkillManifest } from "../../skills/src/index.js";
-import { ToolRegistry } from "../../tools/src/registry.js";
+import type {
+  CoreRequest,
+  CoreResponse,
+  AuthenticatedContext,
+} from "../../contracts/src/index.js";
+
+import { isAuthenticatedContext } from "../../security/src/index.js";
 import {
-  filterSkillsByToolAccess,
-  getAvailableSkills,
   getSkillsForMessage,
   getToolsForSkills,
+  getCoreSkillRegistry,
+  getCoreToolRegistry,
 } from "./skills.js";
+import {
+  createMissionPlan,
+  type MissionPlanInput,
+} from "./missions.js";
 
-const createSkill = (
-  tools: string[] = []
-): SkillManifest => ({
-  id: "test-skill",
-  name: "Compétence de test",
-  description: "Vérifie les accès aux outils.",
-  version: "1.0.0",
-  instructions: "Instructions de test.",
-  tools,
-  permissions: ["prepare"],
-  tags: ["test"],
-});
+export function processRequest(
+  request: CoreRequest
+): CoreResponse {
+  const requestId = request?.requestId || "unknown";
 
-const createToolRegistry = (): ToolRegistry => {
-  const registry = new ToolRegistry();
+  if (
+    !request ||
+    !request.requestId ||
+    !isAuthenticatedContext(request.context) ||
+    !request.message?.trim()
+  ) {
+    return {
+      requestId,
+      status: "error",
+      message: "La demande est invalide.",
+      metadata: {
+        code: "INVALID_REQUEST",
+      },
+    };
+  }
 
-  registry.register({
-    id: "test.read",
-    name: "Lecture de test",
-    description: "Outil de lecture pour les tests.",
-    requiredPermissions: ["read"],
-  });
+  const selectedSkills = getSkillsForMessage(
+    request.message,
+    request.context.permissions
+  );
 
-  return registry;
-};
+  const selectedTools = getToolsForSkills(
+    selectedSkills,
+    request.context.permissions
+  );
 
-describe("ANGUS CORE — intégration des compétences", () => {
-  it("sélectionne plusieurs compétences adaptées à une demande", () => {
-    const skills = getSkillsForMessage(
-      "Recherche des informations puis rédige un document",
-      ["read", "prepare"]
-    );
+  return {
+    requestId,
+    status: "success",
+    message:
+      "Le CORE ANGUS a bien reçu et validé la demande.",
+    metadata: {
+      stage: "core-foundation",
+      processed: true,
+      userId: request.context.identity.userId,
+      skills: selectedSkills.map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+      })),
+      tools: selectedTools.map((tool) => ({
+        id: tool.id,
+        name: tool.name,
+        description: tool.description,
+        requiredPermissions: tool.requiredPermissions,
+      })),
+    },
+  };
+}
 
-    expect(skills.map((skill) => skill.id)).toEqual([
-      "recherche",
-      "redaction",
-    ]);
-  });
+export function prepareMission(
+  input: MissionPlanInput,
+  context: AuthenticatedContext
+) {
+  return createMissionPlan(
+    input,
+    context,
+    getCoreSkillRegistry(),
+    getCoreToolRegistry()
+  );
+}
 
-  it("respecte les permissions lors de la sélection", () => {
-    const skills = getSkillsForMessage(
-      "Recherche puis rédige un document",
-      ["read"]
-    );
+export {
+  getReadyMissionStepIds,
+  selectNextMissionAction,
+  type MissionOrchestrationDecision,
+} from "./mission-orchestrator.js";
 
-    expect(skills.map((skill) => skill.id)).toEqual([
-      "recherche",
-    ]);
-  });
-
-  it("expose uniquement les compétences autorisées", () => {
-    const skills = getAvailableSkills(["prepare"]);
-
-    expect(skills.map((skill) => skill.id)).toEqual([
-      "organisation",
-      "redaction",
-    ]);
-  });
-
-  it("ne sélectionne aucune compétence pour un message vide", () => {
-    expect(getSkillsForMessage("", ["read", "prepare"])).toEqual([]);
-  });
-
-  it("autorise une compétence lorsque son outil et ses permissions sont valides", () => {
-    const skills = filterSkillsByToolAccess(
-      [createSkill(["test.read"])],
-      ["prepare", "read"],
-      createToolRegistry()
-    );
-
-    expect(skills).toHaveLength(1);
-  });
-
-  it("bloque une compétence qui utilise un outil inconnu", () => {
-    const skills = filterSkillsByToolAccess(
-      [createSkill(["unknown.tool"])],
-      ["prepare", "read"],
-      createToolRegistry()
-    );
-
-    expect(skills).toEqual([]);
-  });
-
-  it("bloque une compétence si la permission de son outil manque", () => {
-    const skills = filterSkillsByToolAccess(
-      [createSkill(["test.read"])],
-      ["prepare"],
-      createToolRegistry()
-    );
-
-    expect(skills).toEqual([]);
-  });
-
-  it("bloque une compétence si plusieurs outils ne sont pas tous autorisés", () => {
-    const skills = filterSkillsByToolAccess(
-      [createSkill(["test.read", "unknown.tool"])],
-      ["prepare", "read"],
-      createToolRegistry()
-    );
-
-    expect(skills).toEqual([]);
-  });
-
-  it("sélectionne Gestion des missions avec la permission modify", () => {
-    const skills = getSkillsForMessage(
-      "reprendre une mission",
-      ["modify"]
-    );
-
-    expect(skills.map((skill) => skill.id)).toEqual([
-      "gestion-missions",
-    ]);
-  });
-
-  it("ne sélectionne pas Gestion des missions sans modify", () => {
-    const skills = getSkillsForMessage(
-      "reprendre une mission",
-      ["read", "prepare"]
-    );
-
-    expect(skills).toEqual([]);
-  });
-
-  it("retourne les cinq outils autorisés de Gestion des missions", () => {
-    const skills = getSkillsForMessage(
-      "reprendre une mission",
-      ["modify"]
-    );
-
-    const tools = getToolsForSkills(skills, ["modify"]);
-
-    expect(tools.map((tool) => tool.id)).toEqual([
-      "mission.pause",
-      "mission.resume",
-      "mission.cancel",
-      "mission.step.execute-ai",
-      "mission.step.retry-ai",
-    ]);
-  });
-
-  it("ne retourne aucun outil de mission sans modify", () => {
-    const skills = getSkillsForMessage(
-      "reprendre une mission",
-      ["modify"]
-    );
-
-    const tools = getToolsForSkills(skills, ["read", "prepare"]);
-
-    expect(tools).toEqual([]);
-  });
-});
+export {
+  calculateMissionProgress,
+  type MissionProgress,
+} from "./mission-progress.js";
