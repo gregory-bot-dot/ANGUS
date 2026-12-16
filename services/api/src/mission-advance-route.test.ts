@@ -386,10 +386,7 @@ describe("ANGUS — Orchestration des missions", () => {
     mocks.getMission
       .mockResolvedValueOnce(
         createMission({
-          steps: [
-            firstStep,
-            secondStep,
-          ],
+          steps: [firstStep, secondStep],
         })
       )
       .mockResolvedValueOnce(
@@ -670,29 +667,149 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(mocks.getMission).toHaveBeenCalledTimes(6);
   });
 
-it("bloque une double exécution si l'étape terminée reste prête dans le stockage", async () => {
-  const mission = createMission();
+  it("reprend au sixième élément lors d'un nouvel appel sans rejouer les cinq premiers", async () => {
+    const template = createMission().steps[0];
 
-  mocks.getMission
-    .mockResolvedValueOnce(mission)
-    .mockResolvedValueOnce(mission);
+    const steps = Array.from({ length: 6 }, (_, index) => ({
+      ...template,
+      id: `step-${String(index + 1).padStart(3, "0")}`,
+      title: `Étape ${index + 1}`,
+      status: "ready",
+      dependsOn: [],
+    }));
 
-  const response = await handleMissionAdvanceRequest(
-    createRequest(),
-    env
-  );
+    const completedSnapshots = Array.from(
+      { length: 5 },
+      (_, completedCount) =>
+        createMission({
+          steps: steps.map((step, index) => ({
+            ...step,
+            status: index <= completedCount
+              ? "completed"
+              : "ready",
+            result: index <= completedCount
+              ? { content: `Résultat ${index + 1}` }
+              : undefined,
+          })),
+        })
+    );
 
-  const result = await response?.json();
+    const afterFiveSteps = completedSnapshots[4];
 
-  expect(response?.status).toBe(200);
-  expect(result.outcome).toBe("blocked");
-  expect(result.nextAction).toMatchObject({
-    action: "blocked",
+    const afterSixSteps = createMission({
+      status: "completed",
+      steps: steps.map((step) => ({
+        ...step,
+        status: "completed",
+        result: {
+          content: `Résultat ${step.id}`,
+          provider: "groq",
+          model: "test-model",
+        },
+      })),
+    });
+
+    const snapshots = [
+      createMission({ steps }),
+      ...completedSnapshots,
+      afterFiveSteps,
+      afterSixSteps,
+    ];
+
+    mocks.getMission.mockImplementation(async () => {
+      return snapshots.shift() ?? null;
+    });
+
+    mocks.executeMissionStepWithAI.mockImplementation(
+      async (_database, input) => ({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: input.stepId,
+        result: {
+          content: `Résultat ${input.stepId}`,
+          provider: "groq",
+          model: "test-model",
+        },
+      })
+    );
+
+    const firstResponse = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const firstResult = await firstResponse?.json();
+
+    expect(firstResponse?.status).toBe(200);
+    expect(firstResult.outcome).toBe("step_limit_reached");
+    expect(firstResult.processedStepIds).toEqual([
+      "step-001",
+      "step-002",
+      "step-003",
+      "step-004",
+      "step-005",
+    ]);
+    expect(firstResult.nextAction).toEqual({
+      action: "execute",
+      stepId: "step-006",
+    });
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(5);
+
+    const secondResponse = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const secondResult = await secondResponse?.json();
+
+    expect(secondResponse?.status).toBe(200);
+    expect(secondResult.outcome).toBe("mission_completed");
+    expect(secondResult.processedStepIds).toEqual(["step-006"]);
+    expect(secondResult.mission.status).toBe("completed");
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(6);
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      6,
+      env.DB,
+      {
+        missionId: "mission-001",
+        stepId: "step-006",
+        userId: "user-verified",
+        permissions: ["read", "prepare"],
+        preparationOnly: true,
+      },
+      expect.any(Object),
+      null
+    );
+
+    expect(mocks.getMission).toHaveBeenCalledTimes(8);
   });
 
-  expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
-  expect(mocks.getMission).toHaveBeenCalledTimes(2);
-});
+  it("bloque une double exécution si l'étape terminée reste prête dans le stockage", async () => {
+    const mission = createMission();
+
+    mocks.getMission
+      .mockResolvedValueOnce(mission)
+      .mockResolvedValueOnce(mission);
+
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("blocked");
+    expect(result.nextAction).toMatchObject({
+      action: "blocked",
+    });
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+    expect(mocks.getMission).toHaveBeenCalledTimes(2);
+  });
+
   it("signale une erreur du stockage ou du moteur", async () => {
     mocks.getMission.mockRejectedValue(
       new Error("D1 unavailable")
