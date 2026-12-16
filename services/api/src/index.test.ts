@@ -338,7 +338,7 @@ describe("ANGUS API", () => {
           "Authorization": "Bearer test-token",
         },
         body: JSON.stringify({
-          message: "Mets la mission en pause",
+message: "mettre en pause",
         }),
       })
     );
@@ -403,7 +403,7 @@ describe("ANGUS API", () => {
           "Authorization": "Bearer test-token",
         },
         body: JSON.stringify({
-          message: "Mets la mission en pause",
+message: "mettre en pause",
         }),
       })
     );
