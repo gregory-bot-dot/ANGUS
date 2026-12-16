@@ -68,6 +68,7 @@ interface ApiEnvironment {
     & MissionTransitionDatabase
     & MissionEventDatabase
     & MissionStepDatabase;
+    & MissionStepAIExecutionDatabase
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -131,6 +132,8 @@ export default {
       /^\/api\/v1\/missions\/[^/]+(?:\/events)?$/.test(pathname);
     const isMissionPreparationPath =
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
+const isMissionAdvancePath =
+  /^\/api\/v1\/missions\/[^/]+\/advance$/.test(pathname);
     if (
       request.method === "OPTIONS" &&
       (
