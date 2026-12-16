@@ -6,7 +6,10 @@ import type {
 } from "../../contracts/src/index.js";
 
 import { isAuthenticatedContext } from "../../security/src/index.js";
-import { getSkillsForMessage } from "./skills.js";
+import {
+  getSkillsForMessage,
+  getToolsForSkills,
+} from "./skills.js";
 import {
   createMissionPlan,
   type MissionPlanInput,
@@ -42,6 +45,11 @@ export function processRequest(
     request.context.permissions
   );
 
+  const selectedTools = getToolsForSkills(
+    selectedSkills,
+    request.context.permissions
+  );
+
   return {
     requestId,
     status: "success",
@@ -56,6 +64,12 @@ export function processRequest(
         name: skill.name,
         description: skill.description,
         instructions: skill.instructions,
+      })),
+      tools: selectedTools.map((tool) => ({
+        id: tool.id,
+        name: tool.name,
+        description: tool.description,
+        requiredPermissions: tool.requiredPermissions,
       })),
     },
   };
