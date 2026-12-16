@@ -597,6 +597,79 @@ describe("ANGUS — Orchestration des missions", () => {
 
     expect(mocks.getMission).toHaveBeenCalledTimes(1);
   });
+
+  it("s'arrête après cinq étapes et conserve la sixième comme prochaine action", async () => {
+    const template = createMission().steps[0];
+
+    const steps = Array.from({ length: 6 }, (_, index) => ({
+      ...template,
+      id: `step-${String(index + 1).padStart(3, "0")}`,
+      title: `Étape ${index + 1}`,
+      status: "ready",
+      dependsOn: [],
+    }));
+
+    const snapshots = [
+      createMission({ steps }),
+      ...Array.from({ length: 5 }, (_, completedCount) =>
+        createMission({
+          steps: steps.map((step, index) => ({
+            ...step,
+            status: index <= completedCount
+              ? "completed"
+              : "ready",
+            result: index <= completedCount
+              ? { content: `Résultat ${index + 1}` }
+              : undefined,
+          })),
+        })
+      ),
+    ];
+
+    mocks.getMission.mockImplementation(async () => {
+      return snapshots.shift() ?? null;
+    });
+
+    mocks.executeMissionStepWithAI.mockImplementation(
+      async (_database, input) => ({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: input.stepId,
+        result: {
+          content: `Résultat de ${input.stepId}`,
+          provider: "groq",
+          model: "test-model",
+        },
+      })
+    );
+
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("step_limit_reached");
+
+    expect(result.processedStepIds).toEqual([
+      "step-001",
+      "step-002",
+      "step-003",
+      "step-004",
+      "step-005",
+    ]);
+
+    expect(result.nextAction).toEqual({
+      action: "execute",
+      stepId: "step-006",
+    });
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(5);
+    expect(mocks.getMission).toHaveBeenCalledTimes(6);
+  });
+
 it("bloque une double exécution si l'étape terminée reste prête dans le stockage", async () => {
   const mission = createMission();
 
