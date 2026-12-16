@@ -658,4 +658,53 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result.status).toBe("not_ready");
     expect(provider.generate).not.toHaveBeenCalled();
   });
+
+  it("empêche deux exécutions simultanées de démarrer la même étape", async () => {
+    const mock = createDatabase();
+
+    const provider = createProvider(
+      "groq",
+      "concurrency-model",
+      vi.fn().mockResolvedValue(
+        "Résultat obtenu une seule fois."
+      )
+    );
+
+    const results = await Promise.all([
+      executeMissionStepWithAI(
+        mock.database,
+        input,
+        provider
+      ),
+      executeMissionStepWithAI(
+        mock.database,
+        input,
+        provider
+      ),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === "completed")
+    ).toHaveLength(1);
+
+    expect(
+      results.filter((result) => result.status === "not_ready")
+    ).toHaveLength(1);
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+
+    expect(mock.getMission().steps[0].status).toBe(
+      "completed"
+    );
+
+    expect(mock.events).toHaveLength(2);
+    expect(
+      mock.events.filter((event) => event.event_type === "started")
+    ).toHaveLength(1);
+
+    expect(
+      mock.events.filter((event) => event.event_type === "completed")
+    ).toHaveLength(1);
+  });
+
 });
