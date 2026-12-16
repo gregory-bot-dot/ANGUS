@@ -31,7 +31,6 @@ const ACTIONS: Array<{
     expectedStatuses: [
       "planned",
       "paused",
-      "running",
       "awaiting_approval",
       "failed",
     ],
