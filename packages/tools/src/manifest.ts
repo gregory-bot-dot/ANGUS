@@ -1,11 +1,24 @@
 
 import type { PermissionLevel } from "../../contracts/src/index.js";
 
+export type ToolInputType =
+  | "string"
+  | "number"
+  | "boolean";
+
+export interface ToolInputField {
+  type: ToolInputType;
+  required: boolean;
+  description: string;
+  maxLength?: number;
+}
+
 export interface ToolManifest {
   id: string;
   name: string;
   description: string;
   requiredPermissions: PermissionLevel[];
+  inputSchema: Record<string, ToolInputField>;
 }
 
 export interface ToolValidationResult {
@@ -23,12 +36,22 @@ const ALLOWED_PERMISSIONS: PermissionLevel[] = [
   "sensitive",
 ];
 
+const ALLOWED_INPUT_TYPES: ToolInputType[] = [
+  "string",
+  "number",
+  "boolean",
+];
+
 export function validateToolManifest(
   value: unknown
 ): ToolValidationResult {
   const errors: string[] = [];
 
-  if (!value || typeof value !== "object") {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
     return {
       valid: false,
       errors: ["Définition d'outil invalide."],
@@ -71,6 +94,70 @@ export function validateToolManifest(
       tool.requiredPermissions.length
   ) {
     errors.push("Permissions de l'outil invalides.");
+  }
+
+  if (
+    !tool.inputSchema ||
+    typeof tool.inputSchema !== "object" ||
+    Array.isArray(tool.inputSchema)
+  ) {
+    errors.push("Schéma d'entrée de l'outil invalide.");
+  } else {
+    const schema = tool.inputSchema as Record<
+      string,
+      unknown
+    >;
+
+    for (const [fieldName, rawField] of Object.entries(schema)) {
+      if (
+        !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(fieldName) ||
+        !rawField ||
+        typeof rawField !== "object" ||
+        Array.isArray(rawField)
+      ) {
+        errors.push(`Champ invalide : ${fieldName}.`);
+        continue;
+      }
+
+      const field = rawField as Record<string, unknown>;
+
+      if (
+        !ALLOWED_INPUT_TYPES.includes(
+          field.type as ToolInputType
+        )
+      ) {
+        errors.push(`Type invalide pour ${fieldName}.`);
+      }
+
+      if (typeof field.required !== "boolean") {
+        errors.push(
+          `Indicateur required invalide pour ${fieldName}.`
+        );
+      }
+
+      if (
+        typeof field.description !== "string" ||
+        !field.description.trim()
+      ) {
+        errors.push(
+          `Description obligatoire pour ${fieldName}.`
+        );
+      }
+
+      if (
+        field.maxLength !== undefined &&
+        (
+          field.type !== "string" ||
+          !Number.isInteger(field.maxLength) ||
+          (field.maxLength as number) < 1 ||
+          (field.maxLength as number) > 10000
+        )
+      ) {
+        errors.push(
+          `Longueur maximale invalide pour ${fieldName}.`
+        );
+      }
+    }
   }
 
   return {
