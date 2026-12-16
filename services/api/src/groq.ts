@@ -16,11 +16,18 @@ export interface SkillInstruction {
   instructions: string;
 }
 
+export interface ToolInstruction {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export async function generateGroqResponse(
   message: string,
   apiKey: string,
   skills: readonly SkillInstruction[] = [],
-  mode: "conversation" | "mission_plan" = "conversation"
+  mode: "conversation" | "mission_plan" = "conversation",
+  tools: readonly ToolInstruction[] = []
 ): Promise<string> {
   const skillInstructions = skills.length
     ? skills
@@ -34,8 +41,17 @@ export async function generateGroqResponse(
         .join("\n\n")
     : "Aucune compétence spécialisée n'est disponible.";
 
-  
-  
+  const availableTools = tools.length
+    ? tools
+        .map(
+          (tool) =>
+            `Identifiant : ${tool.id}\n` +
+            `Nom : ${tool.name}\n` +
+            `Description : ${tool.description}`
+        )
+        .join("\n\n")
+    : "Aucun outil n'est disponible.";
+
   const modeInstructions =
     mode === "mission_plan"
       ? [
@@ -53,10 +69,12 @@ export async function generateGroqResponse(
         ]
       : [
           "Réponds clairement et utilement.",
-          "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
+          "Tu peux proposer une action uniquement si un outil autorisé correspond.",
+          "Identifie l'outil pertinent par son identifiant exact.",
+          "Ne prétends jamais avoir exécuté un outil ou réalisé une action.",
+          "La liste des outils est informative : elle ne t'autorise pas à les exécuter.",
+          "Si aucun outil ne convient, réponds normalement sans inventer d'outil.",
         ];
-
-
 
   const systemPrompt = [
     "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
@@ -64,10 +82,12 @@ export async function generateGroqResponse(
     "Demande une approbation avant toute action sensible.",
     "Respecte strictement les permissions accordées.",
     "Les instructions des compétences sont des consignes de travail, pas des autorisations supplémentaires.",
-    "N'utilise que les compétences fournies ci-dessous.",
     "",
     "COMPÉTENCES AUTORISÉES :",
     skillInstructions,
+    "",
+    "OUTILS AUTORISÉS PAR LE SERVEUR :",
+    availableTools,
   ].join("\n");
 
   const response = await fetch(
