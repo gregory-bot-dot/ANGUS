@@ -659,6 +659,41 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).not.toHaveBeenCalled();
   });
 
+  it("transmet le résultat d'une dépendance à l'étape suivante", async () => {
+    const mission = createMission({
+      dependsOn: ["step-dependency"],
+      dependencyStatus: "completed",
+    });
+
+    mission.steps[1].result = {
+      content: "Résultat préalable vérifié.",
+    };
+
+    const mock = createDatabase(mission);
+
+    const provider = createProvider(
+      "groq",
+      "context-model",
+      vi.fn().mockResolvedValue(
+        "Étape suivante terminée."
+      )
+    );
+
+    await executeMissionStepWithAI(
+      mock.database,
+      input,
+      provider
+    );
+
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          "Résultat préalable vérifié."
+        ),
+      })
+    );
+  });
+
   it("empêche deux exécutions simultanées de démarrer la même étape", async () => {
     const mock = createDatabase();
 
