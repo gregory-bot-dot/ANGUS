@@ -67,8 +67,8 @@ interface ApiEnvironment {
     & MissionDatabase
     & MissionTransitionDatabase
     & MissionEventDatabase
-    & MissionStepDatabase;
-    & MissionStepAIExecutionDatabase
+    & MissionStepDatabase
+    & MissionStepAIExecutionDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -142,7 +142,7 @@ const isMissionAdvancePath =
         isApprovalPath ||
         isMissionPreparationPath ||
         isMissionPlanPath ||
-        isMissionReadPath
+        isMissionReadPath ||
         isMissionAdvancePath
       )
     ) {
