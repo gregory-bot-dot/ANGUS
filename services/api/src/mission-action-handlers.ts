@@ -7,8 +7,8 @@ import {
 import {
   transitionMission,
   type MissionTransitionDatabase,
-  type MissionStatus,
 } from "./mission-transitions.js";
+import type { MissionStatus } from "../../../packages/contracts/src/index.js";
 
 const ACTIONS: Array<{
   toolId: string;
