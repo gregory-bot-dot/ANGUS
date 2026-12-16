@@ -1,3 +1,4 @@
+
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import {
@@ -13,6 +14,10 @@ const ACTIONS: Array<{
   {
     toolId: "mission.step.start",
     transition: "start",
+  },
+  {
+    toolId: "mission.step.retry",
+    transition: "retry",
   },
   {
     toolId: "mission.step.complete",
