@@ -12,6 +12,10 @@ import {
   type MissionEventDatabase,
 } from "./mission-event-store.js";
 import {
+  listMissionStepEvents,
+  type MissionStepEventDatabase,
+} from "./mission-step-event-store.js";
+import {
   getReadyMissionStepIds,
   selectNextMissionAction,
   calculateMissionProgress,
@@ -19,7 +23,10 @@ import {
 
 interface MissionReadEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase & MissionDatabase & MissionEventDatabase;
+  DB: PermissionsDatabase
+    & MissionDatabase
+    & MissionEventDatabase
+    & MissionStepEventDatabase;
 }
 
 const BASE_PATH = "/api/v1/missions";
@@ -160,9 +167,10 @@ export async function handleMissionReadRequest(
       );
     }
 
+    let limit = DEFAULT_EVENT_LIMIT;
+
     if (eventsMatch) {
       const rawLimit = url.searchParams.get("limit");
-      let limit = DEFAULT_EVENT_LIMIT;
 
       if (rawLimit !== null) {
         if (!/^\d+$/.test(rawLimit)) {
@@ -183,31 +191,36 @@ export async function handleMissionReadRequest(
           );
         }
       }
+    }
 
-      const events = await listMissionEvents(
+    const [events, stepEvents] = await Promise.all([
+      listMissionEvents(
         env.DB,
         identity.userId,
         missionId,
         limit
-      );
+      ),
+      listMissionStepEvents(
+        env.DB,
+        identity.userId,
+        missionId,
+        limit
+      ),
+    ]);
 
+    if (eventsMatch) {
       return Response.json({
         status: "success",
         missionId,
         events,
+        stepEvents,
         metadata: {
           count: events.length,
+          stepEventCount: stepEvents.length,
           limit,
         },
       });
     }
-
-    const events = await listMissionEvents(
-      env.DB,
-      identity.userId,
-      missionId,
-      DEFAULT_EVENT_LIMIT
-    );
 
     return Response.json({
       status: "success",
@@ -216,8 +229,10 @@ export async function handleMissionReadRequest(
       readyStepIds: getReadyMissionStepIds(mission),
       progress: calculateMissionProgress(mission),
       events,
+      stepEvents,
       metadata: {
         eventCount: events.length,
+        stepEventCount: stepEvents.length,
         eventLimit: DEFAULT_EVENT_LIMIT,
       },
     });
