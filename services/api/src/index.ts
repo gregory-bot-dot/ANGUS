@@ -55,6 +55,10 @@ import type {
 import {
   handleMissionStepAIPreparationRequest,
 } from "./mission-step-ai-preparation-route.js";
+import type {
+  MissionStepEventDatabase,
+} from "./mission-step-event-store.js";
+
 const API_PREFIX = "/api/v1";
 import {
   handleMissionAdvanceRequest,
@@ -62,13 +66,16 @@ import {
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
+  
   DB: PermissionsDatabase
     & ApprovalDatabase
     & MissionDatabase
     & MissionTransitionDatabase
     & MissionEventDatabase
     & MissionStepDatabase
-    & MissionStepAIExecutionDatabase;
+    & MissionStepAIExecutionDatabase
+    & MissionStepEventDatabase;
+
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
