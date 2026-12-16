@@ -1,16 +1,18 @@
 
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
-import type { MissionStatus } from "../../../packages/contracts/src/index.js";
+import {
+  getCoreToolRegistry,
+} from "../../../packages/core/src/skills.js";
 import {
   transitionMission,
-  type MissionTransition,
   type MissionTransitionDatabase,
+  type MissionStatus,
 } from "./mission-transitions.js";
 
 const ACTIONS: Array<{
   toolId: string;
-  transition: MissionTransition;
+  transition: "pause" | "resume" | "cancel";
   expectedStatuses: MissionStatus[];
 }> = [
   {
@@ -29,26 +31,27 @@ const ACTIONS: Array<{
     expectedStatuses: [
       "planned",
       "paused",
+      "running",
       "awaiting_approval",
       "failed",
     ],
   },
 ];
 
-function readMissionId(payload: {
-  [key: string]: JsonValue;
-}): string {
-  const missionId = payload.missionId;
+function readMissionId(
+  payload: { [key: string]: JsonValue }
+): string {
+  const value = payload.missionId;
 
   if (
-    typeof missionId !== "string" ||
-    !missionId.trim() ||
-    missionId.length > 128
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 128
   ) {
     throw new Error("Identifiant de mission invalide.");
   }
 
-  return missionId;
+  return value;
 }
 
 export function registerMissionActionHandlers(
@@ -56,9 +59,18 @@ export function registerMissionActionHandlers(
   database: MissionTransitionDatabase
 ): void {
   for (const action of ACTIONS) {
+    const tool = getCoreToolRegistry().get(action.toolId);
+
+    if (!tool) {
+      throw new Error(
+        `Outil absent du catalogue CORE : ${action.toolId}.`
+      );
+    }
+
     registry.register({
       toolId: action.toolId,
-      requiredPermissions: ["modify"],
+      requiredPermissions: tool.requiredPermissions,
+
       handler: async (
         payload,
         context
