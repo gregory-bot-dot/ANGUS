@@ -143,6 +143,7 @@ const isMissionAdvancePath =
         isMissionPreparationPath ||
         isMissionPlanPath ||
         isMissionReadPath
+        isMissionAdvancePath
       )
     ) {
       if (origin !== ALLOWED_ORIGIN) {
@@ -156,6 +157,8 @@ const isMissionAdvancePath =
                                     "Access-Control-Allow-Methods":
               isMemoryPath
                 ? "GET, POST, DELETE, OPTIONS"
+              : isMissionAdvancePath
+  ? "POST, OPTIONS"
                : isMissionPreparationPath
                 ? "POST, OPTIONS"
                 : isMissionReadPath
