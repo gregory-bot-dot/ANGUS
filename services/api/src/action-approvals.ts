@@ -59,6 +59,7 @@ const APPROVAL_DURATION_MS = 5 * 60 * 1000;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 const RETRYABLE_AI_TOOL = "mission.step.execute-ai";
+const RETRY_AI_TOOL = "mission.step.retry-ai";
 
 function canonicalize(value: JsonValue): string {
   if (value === null || typeof value !== "object") {
@@ -250,7 +251,184 @@ export async function decideActionApproval(
 
     return { success: true, status: "rejected" };
   }
+  if (approval.tool_id === RETRY_AI_TOOL) {
+    if (typeof approval.action_payload !== "string") {
+      return { success: false, reason: "already_decided" };
+    }
 
+    let payload: unknown;
+
+    try {
+      payload = JSON.parse(approval.action_payload);
+    } catch {
+      return { success: false, reason: "already_decided" };
+    }
+
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const missionId = (payload as Record<string, unknown>).missionId;
+    const stepId = (payload as Record<string, unknown>).stepId;
+
+    if (typeof missionId !== "string" || typeof stepId !== "string") {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const missionStatement = database
+      .prepare(
+        `SELECT mission_data
+         FROM missions
+         WHERE id = ? AND user_id = ?
+         LIMIT 1`
+      )
+      .bind(missionId, input.userId) as D1Statement & {
+        first<T>(): Promise<T | null>;
+      };
+
+    const missionRow = await missionStatement.first<{
+      mission_data: unknown;
+    }>();
+
+    if (typeof missionRow?.mission_data !== "string") {
+      return { success: false, reason: "already_decided" };
+    }
+
+    let mission: any;
+
+    try {
+      mission = JSON.parse(missionRow.mission_data);
+    } catch {
+      return { success: false, reason: "already_decided" };
+    }
+
+    if (
+      !mission ||
+      mission.id !== missionId ||
+      mission.userId !== input.userId ||
+      mission.status !== "failed" ||
+      !Array.isArray(mission.steps)
+    ) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    const matchingSteps = mission.steps.filter(
+      (step: any) => step?.id === stepId
+    );
+
+    if (
+      matchingSteps.length !== 1 ||
+      matchingSteps[0].missionId !== missionId ||
+      matchingSteps[0].status !== "failed" ||
+      !Array.isArray(matchingSteps[0].dependsOn)
+    ) {
+      return { success: false, reason: "already_decided" };
+    }
+
+    if (!database.batch) {
+      throw new Error(
+        "La base de données ne prend pas en charge les transactions batch."
+      );
+    }
+
+    const statements = [
+      database
+        .prepare(
+          `UPDATE action_approvals
+           SET status = 'approved',
+               approved_at = ?
+           WHERE approval_id = ?
+             AND user_id = ?
+             AND tool_id = ?
+             AND status = 'pending'
+             AND expires_at > ?
+             AND EXISTS (
+               SELECT 1
+               FROM missions
+               WHERE id = ?
+                 AND user_id = ?
+                 AND mission_data = ?
+             )`
+        )
+        .bind(
+          timestamp,
+          input.approvalId,
+          input.userId,
+          RETRY_AI_TOOL,
+          timestamp,
+          missionId,
+          input.userId,
+          missionRow.mission_data
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id, mission_id, step_id, user_id, actor_user_id,
+             event_type, from_status, to_status, created_at
+           )
+           SELECT NULL, NULL, NULL, NULL, NULL,
+                  NULL, NULL, NULL, NULL
+           WHERE changes() = 0`
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id, mission_id, step_id, user_id, actor_user_id,
+             event_type, from_status, to_status, created_at
+           )
+           SELECT ?, ?, ?, ?, ?, 'approved', 'failed', 'failed', ?
+           WHERE EXISTS (
+             SELECT 1
+             FROM action_approvals
+             WHERE approval_id = ?
+               AND user_id = ?
+               AND tool_id = ?
+               AND status = 'approved'
+           )
+           AND EXISTS (
+             SELECT 1
+             FROM missions
+             WHERE id = ?
+               AND user_id = ?
+               AND mission_data = ?
+           )`
+        )
+        .bind(
+          crypto.randomUUID(),
+          missionId,
+          stepId,
+          input.userId,
+          input.userId,
+          timestamp,
+          input.approvalId,
+          input.userId,
+          RETRY_AI_TOOL,
+          missionId,
+          input.userId,
+          missionRow.mission_data
+        ),
+
+      database
+        .prepare(
+          `INSERT INTO mission_step_events (
+             id, mission_id, step_id, user_id, actor_user_id,
+             event_type, from_status, to_status, created_at
+           )
+           SELECT NULL, NULL, NULL, NULL, NULL,
+                  NULL, NULL, NULL, NULL
+           WHERE changes() = 0`
+        ),
+    ];
+
+    await database.batch(statements);
+
+    return {
+      success: true,
+      status: "approved",
+    };
+  }
   if (approval.tool_id === RETRYABLE_AI_TOOL) {
     if (typeof approval.action_payload !== "string") {
       return { success: false, reason: "already_decided" };
@@ -807,7 +985,7 @@ export async function loadAndConsumeApprovedAction(
       status: "consumed",
       toolId: row.tool_id,
       payload: actionPayload,
-      retry: false,
+      retry: row.tool_id === RETRY_AI_TOOL,
     };
   }
 
