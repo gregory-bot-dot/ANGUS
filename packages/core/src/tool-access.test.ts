@@ -26,6 +26,7 @@ const createRegistry = (): ToolRegistry => {
     name: "Lire le calendrier",
     description: "Consulte les événements.",
     requiredPermissions: ["read"],
+    inputSchema: {},
   });
 
   registry.register({
@@ -33,6 +34,7 @@ const createRegistry = (): ToolRegistry => {
     name: "Modifier le calendrier",
     description: "Modifie les événements.",
     requiredPermissions: ["modify"],
+    inputSchema: {},
   });
 
   return registry;
@@ -116,6 +118,7 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
       name: "Calendrier sécurisé",
       description: "Accès protégé.",
       requiredPermissions: ["read", "sensitive"],
+      inputSchema: {},
     });
 
     const result = validateSkillToolAccess(
@@ -180,6 +183,7 @@ describe("ANGUS CORE — Validation des accès aux outils", () => {
       name: "Action sensible",
       description: "Effectue une action sensible.",
       requiredPermissions: ["sensitive"],
+      inputSchema: {},
     });
 
     const result = validateSkillToolAccess(
