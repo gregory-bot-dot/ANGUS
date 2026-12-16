@@ -1,4 +1,4 @@
-
+  
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -527,4 +527,53 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(response?.status).toBe(500);
     expect(result.code).toBe("MISSION_ADVANCE_FAILED");
   });
+
+  it("arrête l'enchaînement si la mission est mise en pause entre deux étapes", async () => {
+    const firstStep = createMission().steps[0];
+
+    const secondStep = {
+      ...firstStep,
+      id: "step-002",
+      title: "Préparer le planning",
+      status: "pending",
+      dependsOn: ["step-001"],
+    };
+
+    mocks.getMission
+      .mockResolvedValueOnce(
+        createMission({
+          steps: [firstStep, secondStep],
+        })
+      )
+      .mockResolvedValueOnce(
+        createMission({
+          status: "paused",
+          steps: [
+            {
+              ...firstStep,
+              status: "completed",
+            },
+            {
+              ...secondStep,
+              status: "ready",
+            },
+          ],
+        })
+      );
+
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("paused");
+    expect(result.processedStepIds).toEqual(["step-001"]);
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+    expect(mocks.getMission).toHaveBeenCalledTimes(2);
+  });
+
 });
