@@ -15,11 +15,12 @@ export class GroqProvider implements AIProvider {
   }
 
   generate(request: AIProviderRequest): Promise<string> {
-    return generateGroqResponse(
-  request.message,
-  this.apiKey,
-  request.skills,
-  request.mode
-);
-  }
+  return generateGroqResponse(
+    request.message,
+    this.apiKey,
+    request.skills,
+    request.mode,
+    request.tools ?? []
+  );
+}
 }
