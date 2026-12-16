@@ -1,3 +1,4 @@
+
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import {
@@ -56,7 +57,7 @@ export function registerMissionStepAIActionHandler(
             stepId,
             userId: context.userId,
             permissions: context.permissions,
-            retry: action.retry,
+            retry: action.retry || context.retry === true,
           },
           provider,
           fallbackProvider
