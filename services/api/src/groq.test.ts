@@ -176,7 +176,9 @@ describe("ANGUS — Groq et compétences", () => {
     expect(prompt).toContain("mission.pause");
     expect(prompt).toContain("Mettre en pause");
     expect(prompt).not.toContain("mission.cancel");
-    expect(prompt).toContain("ne t'autorise pas à les exécuter");
+expect(prompt).toContain(
+  "La présence d'un outil dans la liste ne t'autorise jamais à l'exécuter."
+);
   });
   it("remonte une erreur structurée lorsque Groq dépasse son quota", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
