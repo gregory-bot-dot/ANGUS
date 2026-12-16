@@ -444,7 +444,12 @@ export default {
               ? { actionProposal: actionProposalMetadata }
               : {}),
           };
-        } catch {
+                } catch (error) {
+          console.error(
+            "[ANGUS] Erreur pendant le traitement de la demande IA :",
+            error
+          );
+
           return withCors(
             errorResponse(
               "AI_PROVIDER_UNAVAILABLE",
