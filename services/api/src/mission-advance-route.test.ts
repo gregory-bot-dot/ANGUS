@@ -295,6 +295,20 @@ describe("ANGUS — Orchestration des missions", () => {
   });
 
   it("transmet une étape prête au moteur IA", async () => {
+    mocks.getMission
+      .mockResolvedValueOnce(createMission())
+      .mockResolvedValueOnce(
+        createMission({
+          status: "completed",
+          steps: [
+            {
+              ...createMission().steps[0],
+              status: "completed",
+            },
+          ],
+        })
+      );
+
     const response = await handleMissionAdvanceRequest(
       createRequest(),
       env
@@ -303,8 +317,8 @@ describe("ANGUS — Orchestration des missions", () => {
     const result = await response?.json();
 
     expect(response?.status).toBe(200);
-    expect(result.outcome).toBe("step_completed");
-    expect(result.stepId).toBe("step-001");
+    expect(result.outcome).toBe("mission_completed");
+    expect(result.processedStepIds).toEqual(["step-001"]);
 
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledWith(
       env.DB,
@@ -377,7 +391,9 @@ describe("ANGUS — Orchestration des missions", () => {
 
     expect(response?.status).toBe(200);
     expect(result.outcome).toBe("step_failed");
-    expect(result.error).toBe("Échec du fournisseur IA.");
+    expect(result.processedSteps[0].error).toBe(
+      "Échec du fournisseur IA."
+    );
   });
 
   it("signale une erreur du stockage ou du moteur", async () => {
