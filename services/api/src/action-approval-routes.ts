@@ -1,3 +1,4 @@
+
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -30,7 +31,9 @@ const MAX_REQUEST_BYTES = 40 * 1024;
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 100;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
+
 const MISSION_STEP_AI_TOOL = "mission.step.execute-ai";
+const MISSION_STEP_RETRY_AI_TOOL = "mission.step.retry-ai";
 
 function jsonError(
   code: string,
@@ -81,10 +84,12 @@ async function readJsonBody(
   }
 }
 
-async function isMissionStepAwaitingApproval(
+async function isMissionStepInState(
   database: MissionDatabase,
   userId: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  expectedMissionStatus: string,
+  expectedStepStatus: string
 ): Promise<boolean> {
   const missionId = payload.missionId;
   const stepId = payload.stepId;
@@ -134,7 +139,7 @@ async function isMissionStepAwaitingApproval(
     !("steps" in mission) ||
     mission.id !== missionId ||
     mission.userId !== userId ||
-    mission.status !== "awaiting_approval" ||
+    mission.status !== expectedMissionStatus ||
     !Array.isArray(mission.steps)
   ) {
     return false;
@@ -160,7 +165,7 @@ async function isMissionStepAwaitingApproval(
     "missionId" in step &&
     "status" in step &&
     step.missionId === missionId &&
-    step.status === "awaiting_approval"
+    step.status === expectedStepStatus
   );
 }
 
@@ -349,14 +354,22 @@ export async function handleActionApprovalRequest(
       );
     }
 
-    if (input.toolId === MISSION_STEP_AI_TOOL) {
+    if (
+      input.toolId === MISSION_STEP_AI_TOOL ||
+      input.toolId === MISSION_STEP_RETRY_AI_TOOL
+    ) {
+      const isRetry =
+        input.toolId === MISSION_STEP_RETRY_AI_TOOL;
+
       let validStep: boolean;
 
       try {
-        validStep = await isMissionStepAwaitingApproval(
+        validStep = await isMissionStepInState(
           env.DB,
           identity.userId,
-          input.payload as Record<string, unknown>
+          input.payload as Record<string, unknown>,
+          isRetry ? "failed" : "awaiting_approval",
+          isRetry ? "failed" : "awaiting_approval"
         );
       } catch {
         return jsonError(
@@ -368,8 +381,12 @@ export async function handleActionApprovalRequest(
 
       if (!validStep) {
         return jsonError(
-          "MISSION_STEP_NOT_APPROVABLE",
-          "The mission step is not awaiting approval or its state has changed.",
+          isRetry
+            ? "MISSION_STEP_NOT_RETRYABLE"
+            : "MISSION_STEP_NOT_APPROVABLE",
+          isRetry
+            ? "The failed mission step cannot be retried or its state has changed."
+            : "The mission step is not awaiting approval or its state has changed.",
           409
         );
       }
