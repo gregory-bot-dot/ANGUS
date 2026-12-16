@@ -64,8 +64,6 @@ const DEFAULT_SKILLS: SkillManifest[] = [
       "reformuler",
     ],
   },
-];
-
   {
     id: "gestion-missions",
     name: "Gestion des missions",
@@ -90,6 +88,7 @@ const DEFAULT_SKILLS: SkillManifest[] = [
       "relancer une etape",
     ],
   },
+];
 
 export function createDefaultSkillRegistry(): SkillRegistry {
   const registry = new SkillRegistry();
