@@ -61,15 +61,16 @@ import {
 import type {
   MissionStepEventDatabase,
 } from "./mission-step-event-store.js";
-
-const API_PREFIX = "/api/v1";
 import {
   handleMissionAdvanceRequest,
 } from "./mission-advance-route.js";
+import { parseActionProposal } from "./action-proposal.js";
+
+const API_PREFIX = "/api/v1";
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  
+
   DB: PermissionsDatabase
     & ApprovalDatabase
     & MissionDatabase
@@ -128,22 +129,26 @@ export default {
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
-        const isApprovalListPath =
+    const isApprovalListPath =
       pathname === `${API_PREFIX}/action-approvals`;
 
     const isApprovalPath =
       isApprovalListPath ||
       /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
+
     const isMissionPlanPath =
       pathname === `${API_PREFIX}/missions/plan`;
 
     const isMissionReadPath =
       pathname === `${API_PREFIX}/missions` ||
       /^\/api\/v1\/missions\/[^/]+(?:\/events)?$/.test(pathname);
+
     const isMissionPreparationPath =
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
-const isMissionAdvancePath =
-  /^\/api\/v1\/missions\/[^/]+\/advance$/.test(pathname);
+
+    const isMissionAdvancePath =
+      /^\/api\/v1\/missions\/[^/]+\/advance$/.test(pathname);
+
     if (
       request.method === "OPTIONS" &&
       (
@@ -164,18 +169,18 @@ const isMissionAdvancePath =
         new Response(null, {
           status: 204,
           headers: {
-                                    "Access-Control-Allow-Methods":
+            "Access-Control-Allow-Methods":
               isMemoryPath
                 ? "GET, POST, DELETE, OPTIONS"
-              : isMissionAdvancePath
-  ? "POST, OPTIONS"
-               : isMissionPreparationPath
-                ? "POST, OPTIONS"
-                : isMissionReadPath
-                  ? "GET, OPTIONS"
-                  : isApprovalListPath
-                    ? "GET, POST, OPTIONS"
-                    : "POST, OPTIONS",
+                : isMissionAdvancePath
+                  ? "POST, OPTIONS"
+                  : isMissionPreparationPath
+                    ? "POST, OPTIONS"
+                    : isMissionReadPath
+                      ? "GET, OPTIONS"
+                      : isApprovalListPath
+                        ? "GET, POST, OPTIONS"
+                        : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
               "Authorization, Content-Type",
             "Access-Control-Max-Age": "86400",
@@ -296,24 +301,25 @@ const isMissionAdvancePath =
           const fallbackProvider = createFallbackProvider(env);
 
           const selectedSkills = getSkillsForMessage(
-  coreRequest.message,
-  context.permissions
-);
+            coreRequest.message,
+            context.permissions
+          );
 
-const selectedTools = getToolsForSkills(
-  selectedSkills,
-  context.permissions
-);
+          const selectedTools = getToolsForSkills(
+            selectedSkills,
+            context.permissions
+          );
 
-const providerRequest = {
-  message: coreRequest.message,
-  skills: selectedSkills,
-  tools: selectedTools.map((tool) => ({
-    id: tool.id,
-    name: tool.name,
-    description: tool.description,
-  })),
-};
+          const providerRequest = {
+            message: coreRequest.message,
+            skills: selectedSkills,
+            tools: selectedTools.map((tool) => ({
+              id: tool.id,
+              name: tool.name,
+              description: tool.description,
+            })),
+          };
+
           let activeProvider = provider;
 
           try {
@@ -332,11 +338,111 @@ const providerRequest = {
             );
           }
 
+          let actionProposalMetadata:
+            | Record<string, unknown>
+            | undefined;
+
+          let proposal = null;
+
+          try {
+            proposal = parseActionProposal(result.message);
+          } catch {
+            result.message =
+              "Je n'ai pas pu valider la proposition d'action. Aucune action n'a été transmise.";
+
+            actionProposalMetadata = {
+              status: "rejected",
+              reason: "invalid_proposal",
+            };
+          }
+
+          if (proposal) {
+            const authorizedTool = selectedTools.some(
+              (tool) => tool.id === proposal.toolId
+            );
+
+            if (!authorizedTool) {
+              result.message =
+                "Je ne peux pas proposer cette action : l'outil n'est pas autorisé pour cette demande.";
+
+              actionProposalMetadata = {
+                status: "rejected",
+                reason: "tool_not_authorized",
+              };
+            } else {
+              const approvalRequest = new Request(
+                new URL(
+                  `${API_PREFIX}/action-approvals`,
+                  request.url
+                ),
+                {
+                  method: "POST",
+                  headers: {
+                    Authorization:
+                      request.headers.get("Authorization") ?? "",
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    toolId: proposal.toolId,
+                    payload: proposal.payload,
+                  }),
+                }
+              );
+
+              const approvalResponse =
+                await handleActionApprovalRequest(
+                  approvalRequest,
+                  env
+                );
+
+              if (
+                !approvalResponse ||
+                approvalResponse.status !== 201
+              ) {
+                const approvalError = approvalResponse
+                  ? await approvalResponse.json() as {
+                      code?: unknown;
+                      message?: unknown;
+                    }
+                  : null;
+
+                result.message =
+                  typeof approvalError?.message === "string"
+                    ? approvalError.message
+                    : "La demande d'approbation n'a pas pu être créée.";
+
+                actionProposalMetadata = {
+                  status: "rejected",
+                  ...(typeof approvalError?.code === "string"
+                    ? { code: approvalError.code }
+                    : {}),
+                };
+              } else {
+                const approvalData =
+                  await approvalResponse.json() as {
+                    approval?: unknown;
+                  };
+
+                result.message =
+                  proposal.explanation ??
+                  "Une action est proposée et attend votre approbation.";
+
+                actionProposalMetadata = {
+                  status: "pending_approval",
+                  approval: approvalData.approval ?? null,
+                };
+              }
+            }
+          }
+
           result.metadata = {
             ...result.metadata,
             stage: "ai-response",
             provider: activeProvider.id,
             model: activeProvider.model,
+            ...(actionProposalMetadata
+              ? { actionProposal: actionProposalMetadata }
+              : {}),
           };
         } catch {
           return withCors(
@@ -352,17 +458,19 @@ const providerRequest = {
 
       return withCors(Response.json(result), origin);
     }
-const missionAdvanceResponse =
-  await handleMissionAdvanceRequest(
-    request,
-    env as unknown as Parameters<
-      typeof handleMissionAdvanceRequest
-    >[1]
-  );
 
-if (missionAdvanceResponse) {
-  return withCors(missionAdvanceResponse, origin);
-}
+    const missionAdvanceResponse =
+      await handleMissionAdvanceRequest(
+        request,
+        env as unknown as Parameters<
+          typeof handleMissionAdvanceRequest
+        >[1]
+      );
+
+    if (missionAdvanceResponse) {
+      return withCors(missionAdvanceResponse, origin);
+    }
+
     const missionPreparationResponse =
       await handleMissionStepAIPreparationRequest(
         request,
@@ -374,6 +482,7 @@ if (missionAdvanceResponse) {
     if (missionPreparationResponse) {
       return withCors(missionPreparationResponse, origin);
     }
+
     const missionReadResponse = await handleMissionReadRequest(
       request,
       env
