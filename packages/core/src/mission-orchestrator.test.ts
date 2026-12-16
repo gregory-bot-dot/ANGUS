@@ -24,6 +24,9 @@ function createStep(
     toolIds: [],
     requiredPermissions: [],
     dependsOn,
+    ...(status === "completed"
+      ? { result: { content: `Résultat vérifié ${id}` } }
+      : {}),
   };
 }
 
@@ -424,6 +427,20 @@ describe("Mission orchestrator", () => {
 
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
+
+  it("bloque une mission terminée si une étape completed n'a aucun résultat", () => {
+    const step = createStep("step-001", "completed");
+    delete step.result;
+
+    const mission = createMission([step], "completed");
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "blocked",
+      reason:
+        "Le statut général de la mission est incohérent avec celui de ses étapes.",
+    });
+  });
+
   describe("getReadyMissionStepIds", () => {
     it("retourne toutes les étapes prêtes dans leur ordre", () => {
       const mission = createMission([
