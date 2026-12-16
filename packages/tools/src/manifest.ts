@@ -165,3 +165,77 @@ export function validateToolManifest(
     errors,
   };
 }
+
+export function validateToolInput(
+  tool: ToolManifest,
+  payload: unknown
+): ToolValidationResult {
+  const errors: string[] = [];
+
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  ) {
+    return {
+      valid: false,
+      errors: ["Les paramètres de l'outil doivent être un objet."],
+    };
+  }
+
+  const input = payload as Record<string, unknown>;
+  const schema = tool.inputSchema;
+
+  for (const fieldName of Object.keys(input)) {
+    if (!Object.prototype.hasOwnProperty.call(schema, fieldName)) {
+      errors.push(`Paramètre non autorisé : ${fieldName}.`);
+    }
+  }
+
+  for (const [fieldName, field] of Object.entries(schema)) {
+    const value = input[fieldName];
+
+    if (value === undefined) {
+      if (field.required) {
+        errors.push(`Paramètre obligatoire absent : ${fieldName}.`);
+      }
+
+      continue;
+    }
+
+    if (field.type === "string") {
+      if (
+        typeof value !== "string" ||
+        !value.trim() ||
+        (
+          field.maxLength !== undefined &&
+          value.length > field.maxLength
+        )
+      ) {
+        errors.push(`Paramètre texte invalide : ${fieldName}.`);
+      }
+
+      continue;
+    }
+
+    if (field.type === "number") {
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value)
+      ) {
+        errors.push(`Paramètre numérique invalide : ${fieldName}.`);
+      }
+
+      continue;
+    }
+
+    if (field.type === "boolean" && typeof value !== "boolean") {
+      errors.push(`Paramètre booléen invalide : ${fieldName}.`);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
