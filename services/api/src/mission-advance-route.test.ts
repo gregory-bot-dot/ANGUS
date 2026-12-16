@@ -597,7 +597,29 @@ describe("ANGUS — Orchestration des missions", () => {
 
     expect(mocks.getMission).toHaveBeenCalledTimes(1);
   });
+it("bloque une double exécution si l'étape terminée reste prête dans le stockage", async () => {
+  const mission = createMission();
 
+  mocks.getMission
+    .mockResolvedValueOnce(mission)
+    .mockResolvedValueOnce(mission);
+
+  const response = await handleMissionAdvanceRequest(
+    createRequest(),
+    env
+  );
+
+  const result = await response?.json();
+
+  expect(response?.status).toBe(200);
+  expect(result.outcome).toBe("blocked");
+  expect(result.nextAction).toMatchObject({
+    action: "blocked",
+  });
+
+  expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+  expect(mocks.getMission).toHaveBeenCalledTimes(2);
+});
   it("signale une erreur du stockage ou du moteur", async () => {
     mocks.getMission.mockRejectedValue(
       new Error("D1 unavailable")
