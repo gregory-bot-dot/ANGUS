@@ -143,12 +143,15 @@ describe("ANGUS API - Routes d'approbation", () => {
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
 
-  it("utilise l'identite verifiee et non un userId fourni par le navigateur", async () => {
+    it("utilise l'identite verifiee et non un userId fourni par le navigateur", async () => {
     const response = await handleActionApprovalRequest(
       createRequest("/api/v1/action-approvals", {
         userId: "attacker-user",
-        toolId: "calendar.create",
-        payload: { title: "Test" },
+        toolId: "mission.pause",
+        payload: {
+          missionId: "mission-001",
+          expectedStatus: "running",
+        },
       }),
       env
     );
@@ -158,8 +161,11 @@ describe("ANGUS API - Routes d'approbation", () => {
       env.DB,
       {
         userId: "user-verified",
-        toolId: "calendar.create",
-        payload: { title: "Test" },
+        toolId: "mission.pause",
+        payload: {
+          missionId: "mission-001",
+          expectedStatus: "running",
+        },
       }
     );
   });
@@ -176,7 +182,35 @@ describe("ANGUS API - Routes d'approbation", () => {
     expect(response?.status).toBe(400);
     expect(mocks.createActionApproval).not.toHaveBeenCalled();
   });
+  it("refuse un outil absent du catalogue", async () => {
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "calendar.create",
+        payload: { title: "Test" },
+      }),
+      env
+    );
 
+    expect(response?.status).toBe(400);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
+
+  it("refuse les parametres qui ne correspondent pas au schema de l'outil", async () => {
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.pause",
+        payload: {
+          missionId: "mission-001",
+          expectedStatus: "running",
+          adminOverride: true,
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(400);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
   it("autorise une demande pour une etape appartenant a la mission de l'utilisateur", async () => {
     configureMissionDatabase(createApprovalMission());
 
