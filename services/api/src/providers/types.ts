@@ -1,15 +1,25 @@
+
 export interface SkillInstruction {
   id?: string;
   name: string;
   description: string;
   instructions: string;
 }
+
+export interface ToolInstruction {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export type AIProviderMode =
   | "conversation"
   | "mission_plan";
+
 export interface AIProviderRequest {
   message: string;
   skills: readonly SkillInstruction[];
+  tools?: readonly ToolInstruction[];
   mode?: AIProviderMode;
 }
 
