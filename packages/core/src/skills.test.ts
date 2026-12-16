@@ -30,6 +30,7 @@ const createToolRegistry = (): ToolRegistry => {
     name: "Lecture de test",
     description: "Outil de lecture pour les tests.",
     requiredPermissions: ["read"],
+    inputSchema: {},
   });
 
   return registry;
