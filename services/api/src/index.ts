@@ -56,6 +56,9 @@ import {
   handleMissionStepAIPreparationRequest,
 } from "./mission-step-ai-preparation-route.js";
 const API_PREFIX = "/api/v1";
+import {
+  handleMissionAdvanceRequest,
+} from "./mission-advance-route.js";
 
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
