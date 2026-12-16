@@ -331,6 +331,17 @@ const isMissionAdvancePath =
 
       return withCors(Response.json(result), origin);
     }
+const missionAdvanceResponse =
+  await handleMissionAdvanceRequest(
+    request,
+    env as unknown as Parameters<
+      typeof handleMissionAdvanceRequest
+    >[1]
+  );
+
+if (missionAdvanceResponse) {
+  return withCors(missionAdvanceResponse, origin);
+}
     const missionPreparationResponse =
       await handleMissionStepAIPreparationRequest(
         request,
