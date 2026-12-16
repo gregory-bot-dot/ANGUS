@@ -317,19 +317,24 @@ describe("ANGUS API", () => {
       generate,
     });
 
+    let capturedApprovalBody: unknown;
+
     mockedApprovalHandler.mockImplementation(
-  async () =>
-    Response.json(
-      {
-        status: "success",
-        approval: {
-          approval_id: "approval-001",
-          status: "pending",
-        },
-      },
-      { status: 201 }
-    )
-);
+      async (request) => {
+        capturedApprovalBody = await request.json();
+
+        return Response.json(
+          {
+            status: "success",
+            approval: {
+              approval_id: "approval-001",
+              status: "pending",
+            },
+          },
+          { status: 201 }
+        );
+      }
+    );
 
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
@@ -339,18 +344,18 @@ describe("ANGUS API", () => {
           "Authorization": "Bearer test-token",
         },
         body: JSON.stringify({
-message: "mettre en pause",
+          message: "mettre en pause",
         }),
       })
     );
 
     const data = await response.json();
+
     expect(mockedApprovalHandler).toHaveBeenCalledOnce();
     expect(response.status).toBe(200);
     expect(data.message).toBe("Mettre la mission en pause.");
     expect(data.metadata.actionProposal.status)
       .toBe("pending_approval");
-
 
     const approvalRequest =
       mockedApprovalHandler.mock.calls[0][0];
@@ -360,9 +365,7 @@ message: "mettre en pause",
       approvalRequest.headers.get("Authorization")
     ).toBe("Bearer test-token");
 
-    const approvalBody = await approvalRequest.json();
-
-    expect(approvalBody).toEqual({
+    expect(capturedApprovalBody).toEqual({
       toolId: "mission.pause",
       payload: {
         missionId: "mission-001",
@@ -403,7 +406,7 @@ message: "mettre en pause",
           "Authorization": "Bearer test-token",
         },
         body: JSON.stringify({
-message: "mettre en pause",
+          message: "mettre en pause",
         }),
       })
     );
