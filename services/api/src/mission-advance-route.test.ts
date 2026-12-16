@@ -546,6 +546,58 @@ describe("ANGUS — Orchestration des missions", () => {
     );
   });
 
+  it("demande une approbation de reprise sans rejouer les étapes terminées", async () => {
+    const firstStep = createMission().steps[0];
+
+    const firstResult = {
+      content: "Analyse déjà terminée.",
+      provider: "groq",
+      model: "test-model",
+    };
+
+    const failedStep = {
+      ...firstStep,
+      id: "step-002",
+      title: "Préparer le planning",
+      status: "failed",
+      dependsOn: ["step-001"],
+    };
+
+    mocks.getMission.mockResolvedValue(
+      createMission({
+        status: "failed",
+        steps: [
+          {
+            ...firstStep,
+            status: "completed",
+            result: firstResult,
+          },
+          failedStep,
+        ],
+      })
+    );
+
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("retry_requires_approval");
+    expect(result.nextAction).toEqual({
+      action: "retry_requires_approval",
+      stepId: "step-002",
+    });
+
+    expect(mocks.executeMissionStepWithAI).not.toHaveBeenCalled();
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.createFallbackProvider).not.toHaveBeenCalled();
+
+    expect(mocks.getMission).toHaveBeenCalledTimes(1);
+  });
+
   it("signale une erreur du stockage ou du moteur", async () => {
     mocks.getMission.mockRejectedValue(
       new Error("D1 unavailable")
