@@ -291,7 +291,13 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(mocks.executeMissionStepWithAI).not.toHaveBeenCalled();
   });
 
-  it("transmet une étape prête au moteur IA", async () => {
+  it("transmet une étape prête au moteur IA et renvoie son résultat enregistré", async () => {
+    const stepResult = {
+      content: "Analyse terminée.",
+      provider: "groq",
+      model: "test-model",
+    };
+
     mocks.getMission
       .mockResolvedValueOnce(createMission())
       .mockResolvedValueOnce(
@@ -301,11 +307,7 @@ describe("ANGUS — Orchestration des missions", () => {
             {
               ...createMission().steps[0],
               status: "completed",
-              result: {
-                content: "Analyse terminée.",
-                provider: "groq",
-                model: "test-model",
-              },
+              result: stepResult,
             },
           ],
         })
@@ -321,6 +323,26 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(response?.status).toBe(200);
     expect(result.outcome).toBe("mission_completed");
     expect(result.processedStepIds).toEqual(["step-001"]);
+
+    expect(result.mission).toMatchObject({
+      id: "mission-001",
+      status: "completed",
+      steps: [
+        {
+          id: "step-001",
+          status: "completed",
+          result: stepResult,
+        },
+      ],
+    });
+
+    expect(result.processedSteps).toMatchObject([
+      {
+        stepId: "step-001",
+        status: "completed",
+        result: stepResult,
+      },
+    ]);
 
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledWith(
       env.DB,
