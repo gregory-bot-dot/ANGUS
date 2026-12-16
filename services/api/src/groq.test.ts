@@ -192,4 +192,53 @@ describe("ANGUS — Groq et compétences", () => {
       status: 429,
     });
   });
+
+  it("impose le format structuré des propositions sans autoriser leur exécution", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: "Réponse de test.",
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateGroqResponse(
+      "Mets ma mission en pause",
+      "test-api-key",
+      [],
+      "conversation",
+      [
+        {
+          id: "mission.pause",
+          name: "Mettre en pause",
+          description: "Met une mission en pause.",
+        },
+      ]
+    );
+
+    const body = JSON.parse(
+      fetchMock.mock.calls[0][1].body as string
+    );
+    const prompt = body.messages[0].content;
+
+    expect(prompt).toContain("ANGUS_ACTION_PROPOSAL");
+    expect(prompt).toContain('"type":"action_proposal"');
+    expect(prompt).toContain('"toolId":"mission.pause"');
+    expect(prompt).toContain(
+      "l'utilisateur doit encore approuver"
+    );
+    expect(prompt).toContain(
+      "Ne prétends jamais avoir exécuté une action."
+    );
+  });
+
 });
