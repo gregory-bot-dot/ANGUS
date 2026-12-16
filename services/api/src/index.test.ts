@@ -317,18 +317,19 @@ describe("ANGUS API", () => {
       generate,
     });
 
-    mockedApprovalHandler.mockResolvedValue(
-      Response.json(
-        {
-          status: "success",
-          approval: {
-            approval_id: "approval-001",
-            status: "pending",
-          },
+    mockedApprovalHandler.mockImplementation(
+  async () =>
+    Response.json(
+      {
+        status: "success",
+        approval: {
+          approval_id: "approval-001",
+          status: "pending",
         },
-        { status: 201 }
-      )
-    );
+      },
+      { status: 201 }
+    )
+);
 
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
