@@ -141,7 +141,43 @@ describe("ANGUS — Groq et compétences", () => {
     );
     expect(prompt).toContain("Ne génère aucun toolId");
   });
+  it("transmet uniquement les outils fournis dans le prompt", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "Action proposée." } }],
+        }),
+        { status: 200 }
+      )
+    );
 
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateGroqResponse(
+      "Mets la mission en pause",
+      "test-api-key",
+      [],
+      "conversation",
+      [
+        {
+          id: "mission.pause",
+          name: "Mettre en pause",
+          description: "Met une mission en pause.",
+        },
+      ]
+    );
+
+    const body = JSON.parse(
+      fetchMock.mock.calls[0][1].body as string
+    );
+    const prompt = body.messages[0].content;
+
+    expect(prompt).toContain("OUTILS AUTORISÉS PAR LE SERVEUR");
+    expect(prompt).toContain("mission.pause");
+    expect(prompt).toContain("Mettre en pause");
+    expect(prompt).not.toContain("mission.cancel");
+    expect(prompt).toContain("ne t'autorise pas à les exécuter");
+  });
   it("remonte une erreur structurée lorsque Groq dépasse son quota", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response("Rate limit exceeded", { status: 429 })
