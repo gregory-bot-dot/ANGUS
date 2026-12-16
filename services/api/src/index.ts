@@ -342,7 +342,7 @@ export default {
             | Record<string, unknown>
             | undefined;
 
-          let proposal = null;
+          let proposal: ReturnType<typeof parseActionProposal> = null;
 
           try {
             proposal = parseActionProposal(result.message);
