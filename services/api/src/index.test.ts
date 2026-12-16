@@ -8,6 +8,10 @@ import {
   createFallbackProvider,
 } from "./providers/factory.js";
 import { ProviderError } from "./providers/provider-error.js";
+import {
+  handleActionApprovalRequest,
+} from "./action-approval-routes.js";
+
 vi.mock("./auth.js", () => ({
   authenticateRequest: vi.fn(),
 }));
@@ -15,6 +19,7 @@ vi.mock("./auth.js", () => ({
 vi.mock("./context.js", () => ({
   buildAuthenticatedContext: vi.fn(),
 }));
+
 vi.mock("./providers/factory.js", () => ({
   createAIProvider: vi.fn(() => ({
     id: "test-provider",
@@ -24,8 +29,15 @@ vi.mock("./providers/factory.js", () => ({
   createFallbackProvider: vi.fn(() => null),
 }));
 
+vi.mock("./action-approval-routes.js", () => ({
+  handleActionApprovalRequest: vi.fn().mockResolvedValue(null),
+}));
+
 const mockedAuthenticate = vi.mocked(authenticateRequest);
 const mockedBuildContext = vi.mocked(buildAuthenticatedContext);
+const mockedApprovalHandler = vi.mocked(
+  handleActionApprovalRequest
+);
 
 const validIdentity = {
   userId: "user-001",
@@ -39,7 +51,7 @@ const validContext = {
 };
 
 describe("ANGUS API", () => {
-    beforeEach(() => {
+  beforeEach(() => {
     vi.clearAllMocks();
   });
 
@@ -278,6 +290,134 @@ describe("ANGUS API", () => {
 
     expect(response.status).toBe(404);
   });
+
+  it("transforme une proposition autorisée en demande d'approbation sans exécution", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue({
+      identity: validIdentity,
+      permissions: ["read", "modify"],
+    });
+
+    const generate = vi.fn().mockResolvedValue(
+      `ANGUS_ACTION_PROPOSAL
+{
+  "type": "action_proposal",
+  "toolId": "mission.pause",
+  "payload": {
+    "missionId": "mission-001",
+    "expectedStatus": "running"
+  },
+  "explanation": "Mettre la mission en pause."
+}`
+    );
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "test-provider",
+      model: "test-model",
+      generate,
+    });
+
+    mockedApprovalHandler.mockResolvedValue(
+      Response.json(
+        {
+          status: "success",
+          approval: {
+            approval_id: "approval-001",
+            status: "pending",
+          },
+        },
+        { status: 201 }
+      )
+    );
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer test-token",
+        },
+        body: JSON.stringify({
+          message: "Mets la mission en pause",
+        }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.message).toBe("Mettre la mission en pause.");
+    expect(data.metadata.actionProposal.status)
+      .toBe("pending_approval");
+
+    expect(mockedApprovalHandler).toHaveBeenCalledOnce();
+
+    const approvalRequest =
+      mockedApprovalHandler.mock.calls[0][0];
+
+    expect(approvalRequest.method).toBe("POST");
+    expect(
+      approvalRequest.headers.get("Authorization")
+    ).toBe("Bearer test-token");
+
+    const approvalBody = await approvalRequest.json();
+
+    expect(approvalBody).toEqual({
+      toolId: "mission.pause",
+      payload: {
+        missionId: "mission-001",
+        expectedStatus: "running",
+      },
+    });
+  });
+
+  it("refuse une proposition utilisant un outil non autorisé", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue({
+      identity: validIdentity,
+      permissions: ["read", "modify"],
+    });
+
+    const generate = vi.fn().mockResolvedValue(
+      `ANGUS_ACTION_PROPOSAL
+{
+  "type": "action_proposal",
+  "toolId": "calendar.create",
+  "payload": {
+    "title": "Événement non autorisé"
+  }
+}`
+    );
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "test-provider",
+      model: "test-model",
+      generate,
+    });
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer test-token",
+        },
+        body: JSON.stringify({
+          message: "Mets la mission en pause",
+        }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.metadata.actionProposal.status)
+      .toBe("rejected");
+    expect(data.metadata.actionProposal.reason)
+      .toBe("tool_not_authorized");
+    expect(mockedApprovalHandler).not.toHaveBeenCalled();
+  });
+
   it("bascule vers OpenRouter lorsque Groq dépasse son quota", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue(validContext);
@@ -318,6 +458,7 @@ describe("ANGUS API", () => {
     expect(groqGenerate).toHaveBeenCalledOnce();
     expect(openRouterGenerate).toHaveBeenCalledOnce();
   });
+
   it("ne bascule pas vers OpenRouter si Groq renvoie 401", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue(validContext);
@@ -354,6 +495,7 @@ describe("ANGUS API", () => {
     expect(groqGenerate).toHaveBeenCalledOnce();
     expect(openRouterGenerate).not.toHaveBeenCalled();
   });
+
   it("renvoie une erreur si OpenRouter échoue également", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue(validContext);
