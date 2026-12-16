@@ -2,6 +2,9 @@
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import {
+  getCoreToolRegistry,
+} from "../../../packages/core/src/skills.js";
+import {
   executeMissionStepWithAI,
   type MissionStepAIExecutionDatabase,
 } from "./mission-step-ai-executor.js";
@@ -41,10 +44,20 @@ export function registerMissionStepAIActionHandler(
   provider: AIProvider,
   fallbackProvider: AIProvider | null = null
 ): void {
+  const toolRegistry = getCoreToolRegistry();
+
   for (const action of ACTIONS) {
+    const tool = toolRegistry.get(action.toolId);
+
+    if (!tool) {
+      throw new Error(
+        `Outil absent du catalogue CORE : ${action.toolId}.`
+      );
+    }
+
     registry.register({
       toolId: action.toolId,
-      requiredPermissions: ["modify"],
+      requiredPermissions: tool.requiredPermissions,
 
       handler: async (payload, context): Promise<JsonValue> => {
         const missionId = readIdentifier(payload, "missionId");
