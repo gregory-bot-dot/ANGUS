@@ -9,6 +9,8 @@ import {
   type ApprovalDatabase,
   type JsonValue,
 } from "./action-approvals.js";
+import { getCoreToolRegistry } from "../../../packages/core/src/skills.js";
+import { validateToolInput } from "../../../packages/tools/src/manifest.js";
 
 interface ActionApprovalEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
@@ -353,7 +355,41 @@ export async function handleActionApprovalRequest(
         400
       );
     }
+    const tool = getCoreToolRegistry().get(input.toolId);
 
+    if (!tool) {
+      return jsonError(
+        "UNKNOWN_TOOL",
+        "Cet outil n'existe pas dans le catalogue ANGUS.",
+        400
+      );
+    }
+
+    if (
+      !tool.requiredPermissions.every(
+        (permission) =>
+          context.permissions.includes(permission)
+      )
+    ) {
+      return jsonError(
+        "TOOL_PERMISSION_DENIED",
+        "Les permissions nécessaires à cet outil ne sont pas accordées.",
+        403
+      );
+    }
+
+    const payloadValidation = validateToolInput(
+      tool,
+      input.payload
+    );
+
+    if (!payloadValidation.valid) {
+      return jsonError(
+        "INVALID_TOOL_INPUT",
+        payloadValidation.errors.join(" "),
+        400
+      );
+    }
     if (
       input.toolId === MISSION_STEP_AI_TOOL ||
       input.toolId === MISSION_STEP_RETRY_AI_TOOL
