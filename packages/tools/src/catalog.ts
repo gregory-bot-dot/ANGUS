@@ -10,30 +10,100 @@ export function createDefaultToolRegistry(): ToolRegistry {
       name: "Mettre une mission en pause",
       description: "Suspend une mission en cours.",
       requiredPermissions: ["modify"],
+      inputSchema: {
+        missionId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de la mission.",
+          maxLength: 128,
+        },
+        expectedStatus: {
+          type: "string",
+          required: true,
+          description: "État actuel attendu de la mission.",
+          maxLength: 32,
+        },
+      },
     },
     {
       id: "mission.resume",
       name: "Reprendre une mission",
       description: "Reprend une mission suspendue.",
       requiredPermissions: ["modify"],
+      inputSchema: {
+        missionId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de la mission.",
+          maxLength: 128,
+        },
+        expectedStatus: {
+          type: "string",
+          required: true,
+          description: "État actuel attendu de la mission.",
+          maxLength: 32,
+        },
+      },
     },
     {
       id: "mission.cancel",
       name: "Annuler une mission",
       description: "Annule une mission.",
       requiredPermissions: ["modify"],
+      inputSchema: {
+        missionId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de la mission.",
+          maxLength: 128,
+        },
+        expectedStatus: {
+          type: "string",
+          required: true,
+          description: "État actuel attendu de la mission.",
+          maxLength: 32,
+        },
+      },
     },
     {
       id: "mission.step.execute-ai",
       name: "Exécuter une étape IA",
       description: "Exécute une étape après approbation.",
       requiredPermissions: ["modify"],
+      inputSchema: {
+        missionId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de la mission.",
+          maxLength: 128,
+        },
+        stepId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de l'étape.",
+          maxLength: 128,
+        },
+      },
     },
     {
       id: "mission.step.retry-ai",
       name: "Reprendre une étape IA",
       description: "Relance une étape en échec après approbation.",
       requiredPermissions: ["modify"],
+      inputSchema: {
+        missionId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de la mission.",
+          maxLength: 128,
+        },
+        stepId: {
+          type: "string",
+          required: true,
+          description: "Identifiant de l'étape.",
+          maxLength: 128,
+        },
+      },
     },
   ] as const;
 
