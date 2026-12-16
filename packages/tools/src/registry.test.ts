@@ -7,6 +7,14 @@ const createTool = (overrides = {}) => ({
   name: "Lecture du calendrier",
   description: "Permet de consulter le calendrier.",
   requiredPermissions: ["read"],
+  inputSchema: {
+    calendarId: {
+      type: "string",
+      required: true,
+      description: "Identifiant du calendrier.",
+      maxLength: 128,
+    },
+  },
   ...overrides,
 });
 
@@ -161,6 +169,7 @@ describe("ANGUS — ToolRegistry", () => {
 
   it("supprime un outil enregistré", () => {
     const registry = new ToolRegistry();
+
     registry.register(createTool());
 
     expect(registry.unregister("calendar.read")).toBe(true);
