@@ -130,10 +130,7 @@ describe("ANGUS — Orchestration des missions", () => {
 
   it("refuse les méthodes autres que POST", async () => {
     const response = await handleMissionAdvanceRequest(
-      createRequest(
-        "/api/v1/missions/mission-001/advance",
-        "GET"
-      ),
+      createRequest("/api/v1/missions/mission-001/advance", "GET"),
       env
     );
 
@@ -334,6 +331,125 @@ describe("ANGUS — Orchestration des missions", () => {
     );
 
     expect(mocks.getMission).toHaveBeenCalledTimes(2);
+  });
+
+  it("enchaîne deux étapes successives en respectant leurs dépendances", async () => {
+    const firstStep = createMission().steps[0];
+
+    const secondStep = {
+      ...firstStep,
+      id: "step-002",
+      title: "Préparer le planning",
+      status: "pending",
+      dependsOn: ["step-001"],
+    };
+
+    mocks.getMission
+      .mockResolvedValueOnce(
+        createMission({
+          steps: [
+            firstStep,
+            secondStep,
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        createMission({
+          steps: [
+            {
+              ...firstStep,
+              status: "completed",
+            },
+            {
+              ...secondStep,
+              status: "ready",
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        createMission({
+          status: "completed",
+          steps: [
+            {
+              ...firstStep,
+              status: "completed",
+            },
+            {
+              ...secondStep,
+              status: "completed",
+            },
+          ],
+        })
+      );
+
+    mocks.executeMissionStepWithAI
+      .mockResolvedValueOnce({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: "step-001",
+        result: {
+          content: "Analyse terminée.",
+          provider: "groq",
+          model: "test-model",
+        },
+      })
+      .mockResolvedValueOnce({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: "step-002",
+        result: {
+          content: "Planning préparé.",
+          provider: "groq",
+          model: "test-model",
+        },
+      });
+
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("mission_completed");
+    expect(result.processedStepIds).toEqual([
+      "step-001",
+      "step-002",
+    ]);
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(2);
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      1,
+      env.DB,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-verified",
+        permissions: ["read", "prepare"],
+        preparationOnly: true,
+      },
+      expect.any(Object),
+      null
+    );
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      2,
+      env.DB,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-verified",
+        permissions: ["read", "prepare"],
+        preparationOnly: true,
+      },
+      expect.any(Object),
+      null
+    );
+
+    expect(mocks.getMission).toHaveBeenCalledTimes(3);
   });
 
   it("ne lance pas directement une étape modify ou sensitive", async () => {
