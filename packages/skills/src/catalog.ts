@@ -66,6 +66,31 @@ const DEFAULT_SKILLS: SkillManifest[] = [
   },
 ];
 
+  {
+    id: "gestion-missions",
+    name: "Gestion des missions",
+    description: "Prépare et pilote les opérations liées aux missions ANGUS.",
+    version: "1.0.0",
+    instructions:
+      "Identifie l'opération demandée. Les actions de modification nécessitent toujours une approbation explicite. Ne contourne jamais les permissions.",
+    tools: [
+      "mission.pause",
+      "mission.resume",
+      "mission.cancel",
+      "mission.step.execute-ai",
+      "mission.step.retry-ai",
+    ],
+    permissions: ["modify"],
+    tags: ["mission", "execution", "pilotage"],
+    aliases: [
+      "gerer une mission",
+      "mettre en pause",
+      "reprendre une mission",
+      "annuler une mission",
+      "relancer une etape",
+    ],
+  },
+
 export function createDefaultSkillRegistry(): SkillRegistry {
   const registry = new SkillRegistry();
 
