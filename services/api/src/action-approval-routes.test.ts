@@ -422,4 +422,195 @@ describe("ANGUS API - Routes d'approbation", () => {
 
     expect(response?.status).toBe(400);
   });
+
+  it("autorise une nouvelle approbation pour une etape en echec", async () => {
+    configureMissionDatabase(
+      createApprovalMission({
+        status: "failed",
+        steps: [
+          {
+            id: "step-001",
+            missionId: "mission-001",
+            status: "failed",
+          },
+        ],
+      })
+    );
+
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(201);
+    expect(mocks.createActionApproval).toHaveBeenCalledWith(
+      env.DB,
+      {
+        userId: "user-verified",
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }
+    );
+  });
+
+  it("refuse une reprise si la mission n'est pas en echec", async () => {
+    configureMissionDatabase(
+      createApprovalMission({
+        status: "running",
+        steps: [
+          {
+            id: "step-001",
+            missionId: "mission-001",
+            status: "failed",
+          },
+        ],
+      })
+    );
+
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(409);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
+
+  it("refuse une reprise si l'etape n'est pas en echec", async () => {
+    configureMissionDatabase(
+      createApprovalMission({
+        status: "failed",
+        steps: [
+          {
+            id: "step-001",
+            missionId: "mission-001",
+            status: "ready",
+          },
+        ],
+      })
+    );
+
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(409);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
+
+  it("refuse une reprise pour une mission appartenant a un autre utilisateur", async () => {
+    configureMissionDatabase(
+      createApprovalMission({
+        userId: "another-user",
+        status: "failed",
+        steps: [
+          {
+            id: "step-001",
+            missionId: "mission-001",
+            status: "failed",
+          },
+        ],
+      })
+    );
+
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(409);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
+
+  it("refuse une reprise si plusieurs etapes ont le meme identifiant", async () => {
+    configureMissionDatabase(
+      createApprovalMission({
+        status: "failed",
+        steps: [
+          {
+            id: "step-001",
+            missionId: "mission-001",
+            status: "failed",
+          },
+          {
+            id: "step-001",
+            missionId: "mission-001",
+            status: "failed",
+          },
+        ],
+      })
+    );
+
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(409);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
+
+  it("refuse une etape dont le missionId ne correspond pas", async () => {
+    configureMissionDatabase(
+      createApprovalMission({
+        status: "failed",
+        steps: [
+          {
+            id: "step-001",
+            missionId: "another-mission",
+            status: "failed",
+          },
+        ],
+      })
+    );
+
+    const response = await handleActionApprovalRequest(
+      createRequest("/api/v1/action-approvals", {
+        toolId: "mission.step.retry-ai",
+        payload: {
+          missionId: "mission-001",
+          stepId: "step-001",
+        },
+      }),
+      env
+    );
+
+    expect(response?.status).toBe(409);
+    expect(mocks.createActionApproval).not.toHaveBeenCalled();
+  });
+
 });
