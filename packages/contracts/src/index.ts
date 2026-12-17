@@ -57,7 +57,20 @@ export interface AuthenticatedContext {
   identity: AuthenticatedIdentity;
   permissions: PermissionLevel[];
 }
+/**
+ * Projet central appartenant à un utilisateur authentifié.
+ */
+export type ProjectStatus = "active" | "paused" | "completed" | "archived";
 
+export interface Project {
+  id: string;
+  userId: string;
+  name: string;
+  description: string;
+  status: ProjectStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 /**
  * États possibles d'une mission.
  */
