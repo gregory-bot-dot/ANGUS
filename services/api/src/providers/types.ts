@@ -15,7 +15,10 @@ export interface ToolInstruction {
 export type AIProviderMode =
   | "conversation"
   | "mission_plan";
-
+export interface ConversationHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
 export interface AIProviderRequest {
   message: string;
   skills: readonly SkillInstruction[];
