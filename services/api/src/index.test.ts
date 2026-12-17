@@ -126,14 +126,6 @@ describe("ANGUS API", () => {
     expect(response.status).toBe(204);
     expect(handleGitHubRepositoryRequest).toHaveBeenCalledOnce();
   });
-    const data = await response.json() as {
-      status: string;
-      metadata: { readOnly: boolean };
-    };
-
-    expect(data.status).toBe("success");
-    expect(data.metadata.readOnly).toBe(true);
-  });
 
   it("répond au contrôle de santé sans authentification", async () => {
     const response = await exports.default.fetch(
