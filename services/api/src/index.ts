@@ -329,7 +329,13 @@ const conversationHistory = coreRequest.conversationId
       coreRequest.conversationId
     )
   : [];
-          
+await saveConversationMessage(
+  env.DB,
+  identity.userId,
+  coreRequest.conversationId,
+  "user",
+  coreRequest.message
+);
 const providerRequest = {
   message: coreRequest.message,
   skills: selectedSkills,
