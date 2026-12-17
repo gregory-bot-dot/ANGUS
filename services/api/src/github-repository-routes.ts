@@ -178,9 +178,10 @@ export async function handleGitHubRepositoryRequest(
       const diagnostic = getGitHubDiscoveryError(error);
 
       console.error(
-        "[ANGUS] GitHub repository discovery failed:",
-        diagnostic.code
-      );
+  "[ANGUS] GitHub repository discovery failed:",
+  diagnostic.code,
+  diagnostic.message
+);
 
       return jsonError(
         diagnostic.code,
