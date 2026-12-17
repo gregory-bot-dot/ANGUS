@@ -137,3 +137,29 @@ export async function getProject(
   return row ? parseProject(row) : null;
 }
 
+/**
+ * Liste les projets de l'utilisateur connecté.
+ */
+export async function listProjects(
+  database: ProjectDatabase,
+  userId: string
+): Promise<Project[]> {
+  validateUserId(userId);
+
+  const result = await database
+    .prepare(
+      `SELECT * FROM projects
+       WHERE user_id = ?
+       ORDER BY updated_at DESC
+       LIMIT 100`
+    )
+    .bind(userId)
+    .all<ProjectRow>();
+
+  if (!Array.isArray(result.results)) {
+    throw new Error("Impossible de lire les projets.");
+  }
+
+  return result.results.map(parseProject);
+}
+
