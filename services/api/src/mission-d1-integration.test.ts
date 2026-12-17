@@ -1,4 +1,3 @@
-
 import { env } from "cloudflare:test";
 import {
   beforeAll,
@@ -8,6 +7,11 @@ import {
 } from "vitest";
 import type { Mission } from "../../../packages/contracts/src/index.js";
 import { getMission, saveMission } from "./mission-store.js";
+import {
+  listMissionEvents,
+  type MissionEventDatabase,
+} from "./mission-event-store.js";
+import { transitionMission, type MissionTransitionDatabase } from "./mission-transitions.js";
 import { listMissionStepEvents } from "./mission-step-event-store.js";
 import { transitionMissionStep } from "./mission-step-store.js";
 import { executeMissionStepWithAI } from "./mission-step-ai-executor.js";
@@ -32,6 +36,28 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
         updated_at TEXT NOT NULL,
         completed_at TEXT
       )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS mission_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        mission_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (
+          event_type IN ('paused', 'resumed', 'cancelled')
+        ),
+        from_status TEXT NOT NULL,
+        to_status TEXT NOT NULL CHECK (
+          to_status IN ('paused', 'planned', 'cancelled')
+        ),
+        created_at TEXT NOT NULL
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE INDEX IF NOT EXISTS idx_mission_events_user_mission
+      ON mission_events (user_id, mission_id, created_at DESC)
     `).run();
 
     await env.DB.prepare(`
@@ -325,4 +351,115 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
     }
   });
 
+  it("persiste pause, reprise, annulation et historique dans D1", async () => {
+    const suffix = crypto.randomUUID();
+    const userId = `d1-lifecycle-user-${suffix}`;
+    const missionId = `d1-lifecycle-mission-${suffix}`;
+
+    const database = env.DB as unknown as
+      MissionTransitionDatabase & MissionEventDatabase;
+
+    const mission: Mission = {
+      id: missionId,
+      userId,
+      title: "Cycle de vie D1",
+      objective: "Vérifier les transitions réelles.",
+      status: "planned",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      steps: [],
+    };
+
+    try {
+      await saveMission(env.DB, userId, mission);
+
+      const paused = await transitionMission(database, {
+        missionId,
+        userId,
+        transition: "pause",
+        expectedStatus: "planned",
+      });
+
+      expect(paused).toEqual({
+        status: "updated",
+        toStatus: "paused",
+      });
+
+      expect(
+        (await getMission(env.DB, userId, missionId))?.status
+      ).toBe("paused");
+
+      const resumed = await transitionMission(database, {
+        missionId,
+        userId,
+        transition: "resume",
+        expectedStatus: "paused",
+      });
+
+      expect(resumed).toEqual({
+        status: "updated",
+        toStatus: "planned",
+      });
+
+      const cancelled = await transitionMission(database, {
+        missionId,
+        userId,
+        transition: "cancel",
+        expectedStatus: "planned",
+      });
+
+      expect(cancelled).toEqual({
+        status: "updated",
+        toStatus: "cancelled",
+      });
+
+      expect(
+        (await getMission(env.DB, userId, missionId))?.status
+      ).toBe("cancelled");
+
+      const history = await listMissionEvents(
+        database,
+        userId,
+        missionId
+      );
+
+      expect(history).toHaveLength(3);
+      expect(history.map((event) => event.event_type)).toEqual([
+        "cancelled",
+        "resumed",
+        "paused",
+      ]);
+
+      expect(
+        history.every((event) => event.actor_user_id === userId)
+      ).toBe(true);
+
+      const otherUserHistory = await listMissionEvents(
+        database,
+        `other-${suffix}`,
+        missionId
+      );
+
+      expect(otherUserHistory).toEqual([]);
+
+      const conflict = await transitionMission(database, {
+        missionId,
+        userId,
+        transition: "pause",
+        expectedStatus: "planned",
+      });
+
+      expect(conflict).toEqual({
+        status: "not_found_or_conflict",
+      });
+    } finally {
+      await env.DB.prepare(
+        "DELETE FROM mission_events WHERE user_id = ? AND mission_id = ?"
+      ).bind(userId, missionId).run();
+
+      await env.DB.prepare(
+        "DELETE FROM missions WHERE id = ? AND user_id = ?"
+      ).bind(missionId, userId).run();
+    }
+  });
 });
