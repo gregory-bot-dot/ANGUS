@@ -11,6 +11,9 @@ import { ProviderError } from "./providers/provider-error.js";
 import {
   handleActionApprovalRequest,
 } from "./action-approval-routes.js";
+import {
+  handleGitHubRepositoryRequest,
+} from "./github-repository-routes.js";
 
 vi.mock("./auth.js", () => ({
   authenticateRequest: vi.fn(),
@@ -32,10 +35,16 @@ vi.mock("./providers/factory.js", () => ({
 vi.mock("./action-approval-routes.js", () => ({
   handleActionApprovalRequest: vi.fn().mockResolvedValue(null),
 }));
+
+vi.mock("./github-repository-routes.js", () => ({
+  handleGitHubRepositoryRequest: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("./conversation-store.js", () => ({
   getConversationHistory: vi.fn().mockResolvedValue([]),
   saveConversationMessage: vi.fn().mockResolvedValue(undefined),
 }));
+
 const mockedAuthenticate = vi.mocked(authenticateRequest);
 const mockedBuildContext = vi.mocked(buildAuthenticatedContext);
 const mockedApprovalHandler = vi.mocked(
@@ -75,6 +84,62 @@ describe("ANGUS API", () => {
     expect(
       response.headers.get("Access-Control-Allow-Methods")
     ).toBe("GET, POST, OPTIONS");
+  });
+
+  it("autorise GET pour la découverte GitHub en CORS", async () => {
+    const response = await exports.default.fetch(
+      new Request(
+        "https://angus.local/api/v1/github/repositories",
+        {
+          method: "OPTIONS",
+          headers: {
+            Origin: "https://gregory-bot-dot.github.io",
+          },
+        }
+      )
+    );
+
+    expect(response.status).toBe(204);
+    expect(
+      response.headers.get("Access-Control-Allow-Methods")
+    ).toBe("GET, OPTIONS");
+  });
+
+  it("transmet la route de découverte GitHub au gestionnaire", async () => {
+    vi.mocked(handleGitHubRepositoryRequest).mockResolvedValueOnce(
+      Response.json({
+        status: "success",
+        repositories: [],
+        metadata: {
+          count: 0,
+          source: "github_app_installation",
+          readOnly: true,
+        },
+      })
+    );
+
+    const response = await exports.default.fetch(
+      new Request(
+        "https://angus.local/api/v1/github/repositories",
+        {
+          method: "GET",
+          headers: {
+            Origin: "https://gregory-bot-dot.github.io",
+          },
+        }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(handleGitHubRepositoryRequest).toHaveBeenCalledOnce();
+
+    const data = await response.json() as {
+      status: string;
+      metadata: { readOnly: boolean };
+    };
+
+    expect(data.status).toBe("success");
+    expect(data.metadata.readOnly).toBe(true);
   });
 
   it("répond au contrôle de santé sans authentification", async () => {
