@@ -170,16 +170,19 @@ export async function handleGitHubRepositoryRequest(
         readOnly: true,
       },
     });
+    
     } catch (error) {
-        console.error(
-      "[ANGUS] GitHub repository discovery failed:",
-      error instanceof Error ? error.name : "UnknownError"
-    );
+      const diagnostic = getGitHubDiscoveryError(error);
 
-    return jsonError(
-      "GITHUB_DISCOVERY_UNAVAILABLE",
-      "Impossible de récupérer les dépôts accessibles via GitHub.",
-      502
-    );
-  }
+      console.error(
+        "[ANGUS] GitHub repository discovery failed:",
+        diagnostic.code
+      );
+
+      return jsonError(
+        diagnostic.code,
+        diagnostic.message,
+        502
+      );
+    }
 }
