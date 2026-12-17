@@ -157,6 +157,23 @@ footer {
   <button id="api-test" type="button" hidden>Tester la connexion ANGUS</button>
 <p id="api-status"></p>
 </section>
+<section class="foundation" id="chat-panel" hidden>
+  <h3>💬 ANGUS — Discussion</h3>
+  <p>Ton espace de conversation avec ANGUS.</p>
+
+  <div id="chat-messages" aria-live="polite">
+    <p>Bonjour ! Que souhaites-tu faire aujourd'hui ?</p>
+  </div>
+
+  <form id="chat-form">
+    <textarea id="chat-input"
+      placeholder="Écris ton message à ANGUS…"
+      maxlength="10000" required></textarea>
+    <button type="submit">Envoyer</button>
+  </form>
+
+  <p id="chat-status" aria-live="polite"></p>
+</section>
 
 <section class="foundation" id="memory-panel" hidden>
   <h3>🗂️ ANGUS MEMORY</h3>
