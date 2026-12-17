@@ -290,6 +290,12 @@ footer {
   const logoutButton = document.getElementById("logout");
   const apiTestButton = document.getElementById("api-test");
   const apiStatus = document.getElementById("api-status");
+  const chatPanel = document.getElementById("chat-panel");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const chatMessages = document.getElementById("chat-messages");
+const chatStatus = document.getElementById("chat-status");
+let conversationId = null;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     status.textContent = "Connexion en cours…";
