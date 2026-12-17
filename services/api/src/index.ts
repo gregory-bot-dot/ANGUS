@@ -330,16 +330,18 @@ const conversationHistory = coreRequest.conversationId
       coreRequest.conversationId
     )
   : [];
-          const providerRequest = {
-            message: coreRequest.message,
-            skills: selectedSkills,
-            tools: selectedTools.map((tool) => ({
-              id: tool.id,
-              name: tool.name,
-              description: tool.description,
-                history: conversationHistory,
-            })),
-          };
+          
+const providerRequest = {
+  message: coreRequest.message,
+  skills: selectedSkills,
+  tools: selectedTools.map((tool) => ({
+    id: tool.id,
+    name: tool.name,
+    description: tool.description,
+  })),
+  history: conversationHistory,
+};
+
 
           let activeProvider = provider;
 
