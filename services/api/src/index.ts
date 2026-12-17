@@ -30,6 +30,9 @@ import {
 } from "./memory-routes.js";
 import { handleProjectRequest } from "./project-routes.js";
 import {
+  handleGitHubRepositoryRequest,
+} from "./github-repository-routes.js";
+import {
   handleActionApprovalRequest,
 } from "./action-approval-routes.js";
 import {
@@ -151,6 +154,9 @@ export default {
       pathname === `${API_PREFIX}/projects` ||
       /^\/api\/v1\/projects\/[^/]+$/.test(pathname);
 
+    const isGitHubRepositoriesPath =
+      pathname === `${API_PREFIX}/github/repositories`;
+
     const isApprovalListPath =
       pathname === `${API_PREFIX}/action-approvals`;
 
@@ -177,6 +183,7 @@ export default {
         pathname === `${API_PREFIX}/requests` ||
         isMemoryPath ||
         isProjectPath ||
+        isGitHubRepositoriesPath ||
         isApprovalPath ||
         isMissionPreparationPath ||
         isMissionPlanPath ||
@@ -193,19 +200,21 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods":
-              isMemoryPath
-                ? "GET, POST, DELETE, OPTIONS"
-                : isProjectPath
-                  ? "GET, POST, PUT, OPTIONS"
-                : isMissionAdvancePath
-                  ? "POST, OPTIONS"
-                  : isMissionPreparationPath
-                    ? "POST, OPTIONS"
-                    : isMissionReadPath
-                      ? "GET, OPTIONS"
-                      : isApprovalListPath
-                        ? "GET, POST, OPTIONS"
-                        : "POST, OPTIONS",
+              isGitHubRepositoriesPath
+                ? "GET, OPTIONS"
+                : isMemoryPath
+                  ? "GET, POST, DELETE, OPTIONS"
+                  : isProjectPath
+                    ? "GET, POST, PUT, OPTIONS"
+                    : isMissionAdvancePath
+                      ? "POST, OPTIONS"
+                      : isMissionPreparationPath
+                        ? "POST, OPTIONS"
+                        : isMissionReadPath
+                          ? "GET, OPTIONS"
+                          : isApprovalListPath
+                            ? "GET, POST, OPTIONS"
+                            : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
               "Authorization, Content-Type",
             "Access-Control-Max-Age": "86400",
@@ -523,6 +532,7 @@ export default {
         origin
       );
     }
+
     const projectResponse = await handleProjectRequest(
       request,
       env
@@ -531,6 +541,14 @@ export default {
     if (projectResponse) {
       return withCors(projectResponse, origin);
     }
+
+    const githubRepositoriesResponse =
+      await handleGitHubRepositoryRequest(request, env);
+
+    if (githubRepositoriesResponse) {
+      return withCors(githubRepositoriesResponse, origin);
+    }
+
     const missionAdvanceResponse =
       await handleMissionAdvanceRequest(
         request,
