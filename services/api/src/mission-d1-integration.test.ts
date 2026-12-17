@@ -94,7 +94,7 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
           missionId,
           title: "Deuxième étape",
           description: "Dépend de la première.",
-          status: "pending",
+          status: "ready",
           skillIds: [],
           toolIds: [],
           requiredPermissions: ["prepare"],
