@@ -68,6 +68,12 @@ import { parseActionProposal } from "./action-proposal.js";
 import {
   registerGitHubRepositoryActionHandler,
 } from "./github-repository-action-handler.js";
+import {
+  getConversationHistory,
+} from "./conversation-store.js";
+import type {
+  ConversationDatabase,
+} from "./conversation-store.js";
 
 const API_PREFIX = "/api/v1";
 
@@ -81,7 +87,8 @@ interface ApiEnvironment {
     & MissionEventDatabase
     & MissionStepDatabase
     & MissionStepAIExecutionDatabase
-    & MissionStepEventDatabase;
+    & MissionStepEventDatabase
+    & ConversationDatabase;
 
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
@@ -316,7 +323,13 @@ export default {
             selectedSkills,
             context.permissions
           );
-
+const conversationHistory = coreRequest.conversationId
+  ? await getConversationHistory(
+      env.DB,
+      identity.userId,
+      coreRequest.conversationId
+    )
+  : [];
           const providerRequest = {
             message: coreRequest.message,
             skills: selectedSkills,
@@ -324,6 +337,7 @@ export default {
               id: tool.id,
               name: tool.name,
               description: tool.description,
+                history: conversationHistory,
             })),
           };
 
