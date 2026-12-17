@@ -23,6 +23,77 @@ Principe de contrôle : ANGUS propose, l'utilisateur approuve. Aucune action sen
 - AGENTS, CONNECT et AUTOMATIONS — à construire progressivement.
 - Interface mobile iPhone — interface initiale présente ; tableau de bord des missions et parcours complet d'approbation restent à développer.
 
+
+## Feuille de route produit — référence principale
+
+### Vision
+
+ANGUS doit devenir le centre de commande personnel de l'utilisateur : un assistant capable de comprendre ses projets, reprendre leur contexte, préparer et suivre des missions, coordonner les IA et outils pertinents et intervenir sur les applications autorisées.
+
+Principes :
+- ANGUS propose et prépare ; l'utilisateur approuve les actions sensibles.
+- Une intelligence centrale coordonne les projets, missions, conversations, IA et outils.
+- Ne connecter que les services qui apportent une réelle valeur à ANGUS.
+- Privilégier les services gratuits ou abordables, en vérifiant leurs API, quotas, coûts et conditions de confidentialité.
+- Priorité à une expérience réellement utilisable sur iPhone.
+- Éviter les catalogues inutiles et les infrastructures interminables.
+- Ne pas dupliquer les conversations, missions et événements dans la mémoire ou le journal.
+
+### Architecture fonctionnelle
+
+- CORE : compréhension et coordination.
+- MEMORY : connaissances durables et contexte.
+- PROJECTS : projets, applications et état d'avancement.
+- MISSIONS : travaux confiés à ANGUS, étapes et résultats.
+- ACTIONS : opérations préparées, permissions et approbations.
+- ACTIVITY : chronologie globale des événements.
+- CONVERSATIONS : historique et reprise des échanges.
+- IA ET SERVICES : fournisseurs, modèles et outils sélectionnés.
+
+### Phases produit
+
+1. **Relier réellement projets et missions — EN COURS**
+   - Stockage des projets et des missions réalisé.
+   - Relation projectId et sécurité propriétaire réalisées.
+   - Prochaine tâche : rattacher les nouvelles missions au projet lors de leur préparation.
+   - Ajouter le filtre des missions par projet lors de la construction de l'espace Projets.
+
+2. **Créer le journal global ACTIVITY**
+   - Historique des décisions, missions, approbations et actions.
+   - Suivi de ce qu'ANGUS prépare, réalise et termine.
+   - Référencer les données existantes sans les dupliquer.
+
+3. **Améliorer les conversations et la navigation**
+   - Retrouver et reprendre les conversations.
+   - Relier les conversations aux projets et missions.
+   - Interface claire et confortable sur iPhone.
+
+4. **Construire une mémoire transversale**
+   - Retrouver le contexte utile d'un projet.
+   - Conserver les décisions et informations durables.
+   - Reprendre un travail même depuis une autre conversation.
+
+5. **Connecter les IA et services utiles**
+   - Plusieurs fournisseurs et clés API.
+   - Évaluation des capacités, quotas, coûts et confidentialité.
+   - Intégrations choisies pour leur utilité réelle.
+
+6. **Développer la coordination intelligente**
+   - Sélection automatique du modèle adapté.
+   - Collaboration de plusieurs IA si nécessaire.
+   - Gestion des erreurs, quotas et solutions de secours.
+   - Vérification et unification des résultats.
+
+7. **Créer et piloter des applications**
+   - Analyser les dépôts et applications.
+   - Préparer des modifications concrètes.
+   - Demander l'approbation avant les actions sensibles.
+   - Suivre commits, tests et déploiements.
+
+### Règle de progression
+
+Avancer par capacités concrètes, sécurisées et vérifiables. Ne pas attendre que toute l'infrastructure soit terminée pour rendre ANGUS utile. Les statuts ne sont validés qu'après vérification.
+
 ## Feuille de route
 
 ### 1. Consolider le cycle de vie des missions — EN COURS
