@@ -29,6 +29,19 @@ const REPOSITORY = "ANGUS";
 const API_BASE = "https://api.github.com";
 const MAX_FILE_LENGTH = 10_000;
 
+const PROTECTED_FILES = new Set([
+  "index.ts",
+  "auth.ts",
+  "permissions.ts",
+  "security.ts",
+  "action-approvals.ts",
+  "action-execution.ts",
+  "action-handler-registry.ts",
+  "github-app-auth.ts",
+  "github-repository.ts",
+  "github-repository-action-handler.ts",
+]);
+
 function validatePath(path: string): void {
   if (
     !path ||
@@ -43,17 +56,54 @@ function validatePath(path: string): void {
   }
 
   const lower = path.toLowerCase();
+  const segments = lower.split("/");
+  const filename = segments[segments.length - 1];
 
   if (
-    lower === ".env" ||
-    lower.startsWith(".env.") ||
-    lower.endsWith(".pem") ||
-    lower.endsWith(".key") ||
+    segments.some((part) =>
+      [
+        ".github",
+        "migrations",
+        "node_modules",
+        "dist",
+        "coverage",
+        ".wrangler",
+      ].includes(part)
+    ) ||
+    lower.includes(".env") ||
     lower.includes("secret") ||
     lower.includes("credential") ||
-    lower.includes("private-key")
+    lower.includes("private-key") ||
+    lower.includes("wrangler") ||
+    lower.includes("package-lock") ||
+    lower.includes("pnpm-lock") ||
+    lower.includes("yarn.lock") ||
+    lower.includes("tsconfig") ||
+    lower.endsWith(".pem") ||
+    lower.endsWith(".key") ||
+    PROTECTED_FILES.has(filename)
   ) {
-    throw new Error("Ce fichier est protégé contre la modification.");
+    throw new Error(
+      "Ce fichier est protégé contre la modification."
+    );
+  }
+
+  const allowed =
+    lower === "readme.md" ||
+    (lower.startsWith("docs/") && lower.endsWith(".md")) ||
+    (
+      (
+        lower.startsWith("packages/skills/src/") ||
+        lower.startsWith("packages/tools/src/") ||
+        lower.startsWith("services/api/src/")
+      ) &&
+      lower.endsWith(".ts")
+    );
+
+  if (!allowed) {
+    throw new Error(
+      "Ce chemin n'est pas dans la liste des emplacements autorisés."
+    );
   }
 }
 
@@ -74,14 +124,11 @@ function getTargetBranch(
   const branch = env.GITHUB_TARGET_BRANCH?.trim();
 
   if (
-    !branch ||
-    branch.length > 128 ||
-    !/^[A-Za-z0-9._/-]+$/.test(branch) ||
-    branch.includes("..") ||
-    branch.startsWith("/") ||
-    branch.endsWith("/")
+    branch !== "feature/mission-ai-retry"
   ) {
-    throw new Error("Branche GitHub cible absente ou invalide.");
+    throw new Error(
+      "La branche GitHub cible doit être feature/mission-ai-retry."
+    );
   }
 
   return branch;
@@ -127,7 +174,9 @@ export async function updateGitHubFile(
     !input.content.trim() ||
     input.content.length > MAX_FILE_LENGTH
   ) {
-    throw new Error("Contenu vide ou supérieur à 10 000 caractères.");
+    throw new Error(
+      "Contenu vide ou supérieur à 10 000 caractères."
+    );
   }
 
   if (
@@ -162,7 +211,8 @@ export async function updateGitHubFile(
   let existingSha: string | undefined;
 
   if (currentResponse.ok) {
-    const current = await currentResponse.json() as GitHubContentResponse;
+    const current =
+      await currentResponse.json() as GitHubContentResponse;
 
     if (
       typeof current.sha !== "string" ||
@@ -201,7 +251,8 @@ export async function updateGitHubFile(
     );
   }
 
-  const result = await writeResponse.json() as GitHubWriteResponse;
+  const result =
+    await writeResponse.json() as GitHubWriteResponse;
 
   if (
     typeof result.content?.sha !== "string" ||
