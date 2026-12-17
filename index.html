@@ -375,7 +375,10 @@ chatForm.addEventListener("submit", async (event) => {
           "Authorization": `Bearer ${token}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ message, conversationId })
+body: JSON.stringify({
+  message,
+  ...(conversationId ? { conversationId } : {})
+})
       }
     );
 
