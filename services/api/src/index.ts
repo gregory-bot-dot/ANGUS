@@ -297,13 +297,15 @@ export default {
           origin
         );
       }
-const conversationId =
-  input.conversationId || crypto.randomUUID();
+
+      const conversationId =
+        input.conversationId || crypto.randomUUID();
+
       const coreRequest: CoreRequest = {
         requestId: crypto.randomUUID(),
         context,
         message: input.message.trim(),
-conversationId,
+        conversationId,
         createdAt: new Date().toISOString(),
       };
 
@@ -323,36 +325,39 @@ conversationId,
             selectedSkills,
             context.permissions
           );
-const conversationHistory = coreRequest.conversationId
-  ? await getConversationHistory(
-      env.DB,
-      identity.userId,
-      coreRequest.conversationId
-    )
-  : [];
-await saveConversationMessage(
-  env.DB,
-  identity.userId,
-  coreRequest.conversationId,
-  "user",
-  coreRequest.message
-);
-const providerRequest = {
-  message: coreRequest.message,
-  skills: selectedSkills,
-  tools: selectedTools.map((tool) => ({
-    id: tool.id,
-    name: tool.name,
-    description: tool.description,
-  })),
-  history: conversationHistory,
-};
 
+          const conversationHistory =
+            await getConversationHistory(
+              env.DB,
+              identity.userId,
+              conversationId
+            );
+
+          await saveConversationMessage(
+            env.DB,
+            identity.userId,
+            conversationId,
+            "user",
+            coreRequest.message
+          );
+
+          const providerRequest = {
+            message: coreRequest.message,
+            skills: selectedSkills,
+            tools: selectedTools.map((tool) => ({
+              id: tool.id,
+              name: tool.name,
+              description: tool.description,
+            })),
+            history: conversationHistory,
+          };
 
           let activeProvider = provider;
 
           try {
-            result.message = await provider.generate(providerRequest);
+            result.message = await provider.generate(
+              providerRequest
+            );
           } catch (error) {
             if (
               !fallbackProvider ||
@@ -362,6 +367,7 @@ const providerRequest = {
             }
 
             activeProvider = fallbackProvider;
+
             result.message = await fallbackProvider.generate(
               providerRequest
             );
@@ -473,14 +479,16 @@ const providerRequest = {
               ? { actionProposal: actionProposalMetadata }
               : {}),
           };
-await saveConversationMessage(
-  env.DB,
-  identity.userId,
-  coreRequest.conversationId,
-  "assistant",
-  result.message
-);
-                } catch (error) {
+
+          await saveConversationMessage(
+            env.DB,
+            identity.userId,
+            conversationId,
+            "assistant",
+            result.message
+          );
+
+        } catch (error) {
           console.error(
             "[ANGUS] Erreur pendant le traitement de la demande IA :",
             error
@@ -497,7 +505,13 @@ await saveConversationMessage(
         }
       }
 
-      return withCors(Response.json(result), origin);
+      return withCors(
+        Response.json({
+          ...result,
+          conversationId,
+        }),
+        origin
+      );
     }
 
     const missionAdvanceResponse =
@@ -561,7 +575,7 @@ await saveConversationMessage(
     const isActionExecutionPath =
       /^\/api\/v1\/action-approvals\/[^/]+\/execute$/.test(pathname);
 
-        if (isActionExecutionPath) {
+    if (isActionExecutionPath) {
       if (
         typeof env.GITHUB_APP_ID === "string" &&
         env.GITHUB_APP_ID.trim() &&
