@@ -1,12 +1,67 @@
 
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import {
+  beforeAll,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import type { Mission } from "../../../packages/contracts/src/index.js";
 import { getMission, saveMission } from "./mission-store.js";
 import { listMissionStepEvents } from "./mission-step-event-store.js";
 import { transitionMissionStep } from "./mission-step-store.js";
 
 describe("ANGUS — Intégration réelle des missions avec D1", () => {
+  beforeAll(async () => {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS missions (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        objective TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (
+          status IN (
+            'draft', 'planned', 'awaiting_approval',
+            'running', 'paused', 'completed',
+            'failed', 'cancelled'
+          )
+        ),
+        mission_data TEXT NOT NULL CHECK (json_valid(mission_data)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS mission_step_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        mission_id TEXT NOT NULL,
+        step_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (
+          event_type IN ('started', 'completed', 'failed', 'approved')
+        ),
+        from_status TEXT NOT NULL,
+        to_status TEXT NOT NULL CHECK (
+          to_status IN ('pending', 'ready', 'running', 'completed', 'failed')
+        ),
+        created_at TEXT NOT NULL
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE INDEX IF NOT EXISTS idx_mission_step_events_user_mission
+      ON mission_step_events (user_id, mission_id, created_at DESC)
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE INDEX IF NOT EXISTS idx_mission_step_events_step
+      ON mission_step_events (mission_id, step_id, created_at DESC)
+    `).run();
+  });
+
   it("persiste une mission, applique les dépendances et conserve son historique", async () => {
     const suffix = crypto.randomUUID();
     const userId = `d1-test-user-${suffix}`;
@@ -129,15 +184,11 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
     } finally {
       await env.DB.prepare(
         "DELETE FROM mission_step_events WHERE user_id = ? AND mission_id = ?"
-      )
-        .bind(userId, missionId)
-        .run();
+      ).bind(userId, missionId).run();
 
       await env.DB.prepare(
         "DELETE FROM missions WHERE id = ? AND user_id = ?"
-      )
-        .bind(missionId, userId)
-        .run();
+      ).bind(missionId, userId).run();
     }
   });
 });
