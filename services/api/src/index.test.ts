@@ -374,6 +374,92 @@ describe("ANGUS API", () => {
     });
   });
 
+  it("propose une modification GitHub et attend l'approbation sans écrire", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue({
+      identity: validIdentity,
+      permissions: ["read", "modify"],
+    });
+
+    const generate = vi.fn().mockImplementation(async (request) => {
+      expect(request.tools).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: "github.file.update",
+          }),
+        ])
+      );
+
+      return `ANGUS_ACTION_PROPOSAL
+{
+  "type": "action_proposal",
+  "toolId": "github.file.update",
+  "payload": {
+    "path": "docs/TEST.md",
+    "content": "# Test ANGUS",
+    "commitMessage": "Test modification proposee"
+  },
+  "explanation": "Je propose cette modification."
+}`;
+    });
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "test-provider",
+      model: "test-model",
+      generate,
+    });
+
+    let capturedApprovalBody: unknown;
+
+    mockedApprovalHandler.mockImplementation(
+      async (request) => {
+        capturedApprovalBody = await request.json();
+
+        return Response.json(
+          {
+            status: "success",
+            approval: {
+              approval_id: "approval-github-001",
+              status: "pending",
+            },
+          },
+          { status: 201 }
+        );
+      }
+    );
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer test-token",
+        },
+        body: JSON.stringify({
+          message: "Modifier un fichier dans le dépôt GitHub ANGUS",
+        }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(generate).toHaveBeenCalledOnce();
+    expect(data.metadata.actionProposal.status)
+      .toBe("pending_approval");
+
+    expect(capturedApprovalBody).toEqual({
+      toolId: "github.file.update",
+      payload: {
+        path: "docs/TEST.md",
+        content: "# Test ANGUS",
+        commitMessage: "Test modification proposee",
+      },
+    });
+
+    expect(mockedApprovalHandler).toHaveBeenCalledOnce();
+  });
+
   it("refuse une proposition utilisant un outil non autorisé", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue({
