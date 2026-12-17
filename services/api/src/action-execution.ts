@@ -1,3 +1,4 @@
+
 import type { PermissionLevel } from "../../../packages/contracts/src/index.js";
 import {
   loadAndConsumeApprovedAction,
@@ -8,11 +9,15 @@ import {
   ActionHandlerRegistry,
   type ActionExecutionContext,
 } from "./action-handler-registry.js";
+import { getCoreToolRegistry } from "../../../packages/core/src/skills.js";
+import { validateToolInput } from "../../../packages/tools/src/manifest.js";
+
 export interface ExecuteApprovedActionInput {
   approvalId: string;
   userId: string;
   permissions: readonly PermissionLevel[];
 }
+
 export type ExecuteApprovedActionResult =
   | {
       success: true;
@@ -23,9 +28,30 @@ export type ExecuteApprovedActionResult =
       success: false;
       reason: "not_available" | "expired";
     };
+
 interface MissionStepStatusRow {
   mission_data: string;
 }
+
+function validateApprovedToolInput(
+  toolId: string,
+  payload: { [key: string]: JsonValue }
+): void {
+  const tool = getCoreToolRegistry().get(toolId);
+
+  if (!tool) {
+    throw new Error("Action inconnue ou non autorisée.");
+  }
+
+  const validation = validateToolInput(tool, payload);
+
+  if (!validation.valid) {
+    throw new Error(
+      `Paramètres de l'action invalides : ${validation.errors.join(" ")}`
+    );
+  }
+}
+
 async function isMissionStepRetryable(
   database: ApprovalDatabase,
   userId: string,
@@ -33,6 +59,7 @@ async function isMissionStepRetryable(
 ): Promise<boolean> {
   const missionId = payload.missionId;
   const stepId = payload.stepId;
+
   if (
     typeof missionId !== "string" ||
     !missionId.trim() ||
@@ -41,6 +68,7 @@ async function isMissionStepRetryable(
   ) {
     return false;
   }
+
   const statement = database
     .prepare(
       `SELECT mission_data
@@ -54,12 +82,16 @@ async function isMissionStepRetryable(
     > & {
       first<T>(): Promise<T | null>;
     };
+
   const row = await statement.first<MissionStepStatusRow>();
+
   if (!row || typeof row.mission_data !== "string") {
     return false;
   }
+
   try {
     const mission: unknown = JSON.parse(row.mission_data);
+
     if (
       !mission ||
       typeof mission !== "object" ||
@@ -71,6 +103,7 @@ async function isMissionStepRetryable(
     ) {
       return false;
     }
+
     const step = mission.steps.find(
       (item: unknown) =>
         item &&
@@ -78,6 +111,7 @@ async function isMissionStepRetryable(
         "id" in item &&
         item.id === stepId
     );
+
     if (
       !step ||
       typeof step !== "object" ||
@@ -85,12 +119,11 @@ async function isMissionStepRetryable(
     ) {
       return false;
     }
-    // Une étape en échec conserve le mécanisme de reprise existant.
+
     if (step.status === "failed") {
       return true;
     }
-    // Une étape ready n'est reprenable que si la mission
-    // n'a pas encore basculé en échec.
+
     return (
       step.status === "ready" &&
       (
@@ -102,6 +135,7 @@ async function isMissionStepRetryable(
     return false;
   }
 }
+
 export async function executeApprovedAction(
   database: ApprovalDatabase,
   registry: ActionHandlerRegistry,
@@ -117,24 +151,32 @@ export async function executeApprovedAction(
   ) {
     throw new Error("Contexte d'exécution invalide.");
   }
+
   const context: ActionExecutionContext = {
     userId: input.userId,
     permissions: input.permissions,
     retry: false,
   };
+
   const approvedAction = await loadAndConsumeApprovedAction(
     database,
     {
       approvalId: input.approvalId,
       userId: input.userId,
-      beforeConsume: (toolId) => {
+
+      beforeConsume: (toolId, payload) => {
+        validateApprovedToolInput(toolId, payload);
         registry.assertCanExecute(toolId, context);
       },
+
       beforeRetry: async (toolId, payload) => {
         if (toolId !== "mission.step.execute-ai") {
           return false;
         }
+
+        validateApprovedToolInput(toolId, payload);
         registry.assertCanExecute(toolId, context);
+
         return isMissionStepRetryable(
           database,
           input.userId,
@@ -143,18 +185,22 @@ export async function executeApprovedAction(
       },
     }
   );
+
   if (!approvedAction.success) {
     return approvedAction;
   }
+
   const executionContext: ActionExecutionContext = {
     ...context,
     retry: approvedAction.retry,
   };
+
   const result = await registry.execute(
     approvedAction.toolId,
     approvedAction.payload,
     executionContext
   );
+
   return {
     success: true,
     status: "executed",
