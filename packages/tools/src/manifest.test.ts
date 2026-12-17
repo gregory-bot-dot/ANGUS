@@ -194,4 +194,64 @@ describe("ANGUS — Validation des outils", () => {
       "Description obligatoire pour calendarId."
     );
   });
+
+  it("refuse plus de 50 paramètres", () => {
+    const inputSchema = Object.fromEntries(
+      Array.from({ length: 51 }, (_, index) => [
+        `field${index}`,
+        {
+          type: "string",
+          required: false,
+          description: "Paramètre de test.",
+        },
+      ])
+    );
+
+    const result = validateToolManifest({
+      ...validTool,
+      inputSchema,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Un outil ne peut pas définir plus de 50 paramètres."
+    );
+  });
+
+  it("refuse les propriétés supplémentaires d'un paramètre", () => {
+    const result = validateToolManifest({
+      ...validTool,
+      inputSchema: {
+        calendarId: {
+          type: "string",
+          required: true,
+          description: "Identifiant du calendrier.",
+          adminOverride: true,
+        },
+      },
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Propriété non autorisée pour calendarId."
+    );
+  });
+
+  it("refuse une description de paramètre supérieure à 500 caractères", () => {
+    const result = validateToolManifest({
+      ...validTool,
+      inputSchema: {
+        calendarId: {
+          type: "string",
+          required: true,
+          description: "A".repeat(501),
+        },
+      },
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Description obligatoire pour calendarId."
+    );
+  });
 });
