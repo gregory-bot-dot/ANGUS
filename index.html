@@ -295,6 +295,7 @@ const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const chatMessages = document.getElementById("chat-messages");
 const chatStatus = document.getElementById("chat-status");
+const conversationStorageKey = (uid) => `angus_conversation_${uid}`;
 let conversationId = null;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
