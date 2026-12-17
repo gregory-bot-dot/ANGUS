@@ -17,6 +17,11 @@ export interface MissionDatabase {
 
 interface MissionRow {
   mission_data: string;
+  project_id?: string | null;
+}
+
+interface ProjectRow {
+  id: string;
 }
 
 const VALID_STATUSES: MissionStatus[] = [
@@ -36,10 +41,7 @@ function validateUserId(userId: string): void {
   }
 }
 
-function validateMission(
-  mission: Mission,
-  userId: string
-): void {
+function validateMission(mission: Mission, userId: string): void {
   if (!mission || typeof mission !== "object") {
     throw new Error("Mission invalide.");
   }
@@ -62,9 +64,44 @@ function validateMission(
   ) {
     throw new Error("Données de mission invalides.");
   }
+
+  if (
+    mission.projectId !== undefined &&
+    (typeof mission.projectId !== "string" || !mission.projectId.trim())
+  ) {
+    throw new Error("Identifiant de projet invalide.");
+  }
 }
 
-function parseMission(data: string): Mission {
+async function validateProjectOwnership(
+  database: MissionDatabase,
+  userId: string,
+  projectId?: string
+): Promise<void> {
+  if (projectId === undefined) return;
+
+  const result = await database
+    .prepare(
+      `SELECT id
+       FROM projects
+       WHERE id = ?
+       AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(projectId, userId)
+    .all<ProjectRow>();
+
+  if (!result.results?.length) {
+    throw new Error(
+      "Le projet n'existe pas ou n'appartient pas à cet utilisateur."
+    );
+  }
+}
+
+function parseMission(
+  data: string,
+  projectId?: string | null
+): Mission {
   let mission: unknown;
 
   try {
@@ -98,7 +135,17 @@ function parseMission(data: string): Mission {
     throw new Error("Contenu de mission invalide.");
   }
 
-  return mission as Mission;
+  const parsed = mission as Mission;
+
+  if (projectId !== undefined) {
+    if (projectId === null) {
+      delete parsed.projectId;
+    } else {
+      parsed.projectId = projectId;
+    }
+  }
+
+  return parsed;
 }
 
 /**
@@ -112,11 +159,14 @@ export async function saveMission(
   validateUserId(userId);
   validateMission(mission, userId);
 
+  await validateProjectOwnership(database, userId, mission.projectId);
+
   await database
     .prepare(
       `INSERT INTO missions (
         id,
         user_id,
+        project_id,
         title,
         objective,
         status,
@@ -125,11 +175,12 @@ export async function saveMission(
         updated_at,
         completed_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       mission.id,
       userId,
+      mission.projectId ?? null,
       mission.title,
       mission.objective,
       mission.status,
@@ -162,7 +213,7 @@ export async function getMission(
 
   const result = await database
     .prepare(
-      `SELECT mission_data
+      `SELECT mission_data, project_id
        FROM missions
        WHERE id = ?
        AND user_id = ?
@@ -173,35 +224,55 @@ export async function getMission(
 
   const row = result.results?.[0];
 
-  return row ? parseMission(row.mission_data) : null;
+  return row
+    ? parseMission(row.mission_data, row.project_id)
+    : null;
 }
 
 /**
- * Liste les missions de l'utilisateur connecté.
+ * Liste les missions de l'utilisateur.
+ * Un projectId permet de limiter la liste à un projet.
  */
 export async function listMissions(
   database: MissionDatabase,
-  userId: string
+  userId: string,
+  projectId?: string
 ): Promise<Mission[]> {
   validateUserId(userId);
 
-  const result = await database
-    .prepare(
-      `SELECT mission_data
+  if (
+    projectId !== undefined &&
+    (typeof projectId !== "string" || !projectId.trim())
+  ) {
+    throw new Error("Identifiant de projet invalide.");
+  }
+
+  const query = projectId === undefined
+    ? `SELECT mission_data, project_id
        FROM missions
        WHERE user_id = ?
        ORDER BY updated_at DESC
        LIMIT 100`
-    )
-    .bind(userId)
-    .all<MissionRow>();
+    : `SELECT mission_data, project_id
+       FROM missions
+       WHERE user_id = ?
+       AND project_id = ?
+       ORDER BY updated_at DESC
+       LIMIT 100`;
+
+  const statement = database.prepare(query);
+  const bound = projectId === undefined
+    ? statement.bind(userId)
+    : statement.bind(userId, projectId);
+
+  const result = await bound.all<MissionRow>();
 
   if (!Array.isArray(result.results)) {
     throw new Error("Impossible de lire les missions.");
   }
 
   return result.results.map((row) =>
-    parseMission(row.mission_data)
+    parseMission(row.mission_data, row.project_id)
   );
 }
 
@@ -216,10 +287,13 @@ export async function updateMission(
   validateUserId(userId);
   validateMission(mission, userId);
 
+  await validateProjectOwnership(database, userId, mission.projectId);
+
   const result = await database
     .prepare(
       `UPDATE missions
-       SET title = ?,
+       SET project_id = ?,
+           title = ?,
            objective = ?,
            status = ?,
            mission_data = ?,
@@ -229,6 +303,7 @@ export async function updateMission(
        AND user_id = ?`
     )
     .bind(
+      mission.projectId ?? null,
       mission.title,
       mission.objective,
       mission.status,
