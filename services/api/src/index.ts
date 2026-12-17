@@ -302,9 +302,7 @@ export default {
         requestId: crypto.randomUUID(),
         context,
         message: input.message.trim(),
-        ...(input.conversationId
-          ? { conversationId: input.conversationId }
-          : {}),
+        conversationId: input.conversationId || crypto.randomUUID(),
         createdAt: new Date().toISOString(),
       };
 
