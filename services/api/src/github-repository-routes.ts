@@ -92,11 +92,9 @@ export async function handleGitHubRepositoryRequest(
       },
     });
     } catch (error) {
-    console.error(
+        console.error(
       "[ANGUS] GitHub repository discovery failed:",
-      error instanceof Error
-        ? `${error.name}: ${error.message.slice(0, 200)}`
-        : "Unknown error"
+      error instanceof Error ? error.name : "UnknownError"
     );
 
     return jsonError(
