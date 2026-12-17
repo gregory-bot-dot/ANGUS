@@ -74,4 +74,4 @@ function parseProject(row: ProjectRow): Project {
   validateProject(project, row.user_id);
   return project;
 }
-}
+
