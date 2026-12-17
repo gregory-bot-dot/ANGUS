@@ -83,6 +83,35 @@ describe("GitHub repository writer", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("protège les catalogues, registres et mécanismes d'approbation", async () => {
+    const fetcher = vi.fn();
+
+    const protectedPaths = [
+      "packages/tools/src/catalog.ts",
+      "packages/tools/src/manifest.ts",
+      "packages/tools/src/registry.ts",
+      "packages/skills/src/skills.ts",
+      "packages/core/src/context.ts",
+      "services/api/src/action-approval-routes.ts",
+      "services/api/src/action-execution-route.ts",
+      "services/api/src/action-proposal.ts",
+      "services/api/src/mission-step-ai-action-handler.ts",
+      "services/api/src/mission-action-handlers.ts",
+    ];
+
+    for (const path of protectedPaths) {
+      await expect(
+        updateGitHubFile(
+          environment,
+          { ...validInput, path },
+          fetcher as unknown as typeof fetch
+        )
+      ).rejects.toThrow("protégé");
+    }
+
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("refuse les répertoires techniques", async () => {
     const fetcher = vi.fn();
 
