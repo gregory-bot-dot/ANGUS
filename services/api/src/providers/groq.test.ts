@@ -58,7 +58,8 @@ describe("GroqProvider", () => {
       "test-api-key",
       request.skills,
       undefined,
-      request.tools
+      request.tools,
+      []
     );
   });
 
@@ -80,6 +81,7 @@ describe("GroqProvider", () => {
       "test-api-key",
       [],
       "mission_plan",
+      [],
       []
     );
   });
