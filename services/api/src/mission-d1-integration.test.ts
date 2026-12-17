@@ -33,6 +33,7 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
       CREATE TABLE IF NOT EXISTS missions (
         id TEXT PRIMARY KEY NOT NULL,
         user_id TEXT NOT NULL,
+        project_id TEXT REFERENCES projects(id),
         title TEXT NOT NULL,
         objective TEXT NOT NULL,
         status TEXT NOT NULL CHECK (
