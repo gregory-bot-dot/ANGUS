@@ -113,6 +113,34 @@ footer {
   padding: 25px;
   border-top: 1px solid #ffffff10;
 }
+#github-repository-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.repo-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #ffffff18;
+  border-radius: 14px;
+  background: #111a2d;
+}
+.repo-card h4 { margin: 0 0 8px; overflow-wrap: anywhere; }
+.repo-card p { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.repo-card a { color: #a99cff; text-decoration: none; }
+.repo-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.repo-tag {
+  padding: 5px 8px;
+  border-radius: 20px;
+  background: #ffffff12;
+  color: var(--muted);
+  font-size: 10px;
+}
+#github-refresh {
+  min-height: 42px;
+  padding: 0 14px;
+}
 @media (max-width: 480px) {
   header { padding: 18px 15px; }
   main { padding: 27px 15px 45px; }
