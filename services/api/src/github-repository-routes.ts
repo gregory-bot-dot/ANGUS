@@ -69,18 +69,21 @@ function getGitHubDiscoveryError(error: unknown): {
   );
 
   if (tokenFailure) {
-    const status = tokenFailure[1];
+  const status = tokenFailure[1];
+  const githubMessage = detail.match(
+    /GitHub installation token request failed \(\d{3}\): (.{1,180})$/
+  )?.[1];
 
-    return {
-      code: `GITHUB_TOKEN_HTTP_${status}`,
-      message:
-        status === "404"
-          ? "Installation GitHub introuvable. Vérifie GITHUB_INSTALLATION_ID."
-          : status === "401"
-            ? "GitHub refuse l'authentification de l'application. Vérifie son ID et sa clé privée."
-            : "GitHub refuse la création du jeton. Vérifie les autorisations de l'application.",
-    };
-  }
+  return {
+    code: `GITHUB_TOKEN_HTTP_${status}`,
+    message:
+      status === "404"
+        ? "Installation GitHub introuvable. Vérifie GITHUB_INSTALLATION_ID."
+        : status === "401"
+          ? "GitHub refuse l'authentification de l'application. Vérifie son ID et sa clé privée."
+          : `GitHub refuse la création du jeton.${githubMessage ? ` Motif renvoyé : ${githubMessage}` : " Vérifie les autorisations de l'application."}`,
+  };
+}
 
   const listingFailure = detail.match(
     /GitHub repository listing failed \((\d{3})\)/
