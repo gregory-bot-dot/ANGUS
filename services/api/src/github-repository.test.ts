@@ -16,7 +16,9 @@ const validInput = {
 };
 
 async function createTestEnvironment() {
-  const { privateKey } = await generateKeyPair("RS256");
+const { privateKey } = await generateKeyPair("RS256", {
+  extractable: true,
+});
   const pem = await exportPKCS8(privateKey);
 
   return {
