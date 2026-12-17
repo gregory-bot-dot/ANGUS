@@ -65,6 +65,9 @@ import {
   handleMissionAdvanceRequest,
 } from "./mission-advance-route.js";
 import { parseActionProposal } from "./action-proposal.js";
+import {
+  registerGitHubRepositoryActionHandler,
+} from "./github-repository-action-handler.js";
 
 const API_PREFIX = "/api/v1";
 
@@ -83,6 +86,10 @@ interface ApiEnvironment {
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
+  GITHUB_APP_ID?: string;
+  GITHUB_INSTALLATION_ID?: string;
+  GITHUB_APP_PRIVATE_KEY?: string;
+  GITHUB_TARGET_BRANCH?: string;
 }
 
 function errorResponse(
@@ -525,7 +532,23 @@ export default {
     const isActionExecutionPath =
       /^\/api\/v1\/action-approvals\/[^/]+\/execute$/.test(pathname);
 
-    if (isActionExecutionPath) {
+        if (isActionExecutionPath) {
+      if (
+        typeof env.GITHUB_APP_ID === "string" &&
+        env.GITHUB_APP_ID.trim() &&
+        typeof env.GITHUB_INSTALLATION_ID === "string" &&
+        env.GITHUB_INSTALLATION_ID.trim() &&
+        typeof env.GITHUB_APP_PRIVATE_KEY === "string" &&
+        env.GITHUB_APP_PRIVATE_KEY.trim() &&
+        typeof env.GITHUB_TARGET_BRANCH === "string" &&
+        env.GITHUB_TARGET_BRANCH.trim()
+      ) {
+        registerGitHubRepositoryActionHandler(
+          actionHandlerRegistry,
+          env
+        );
+      }
+
       try {
         const provider = createAIProvider(env);
         const fallbackProvider = createFallbackProvider(env);
