@@ -10,6 +10,7 @@ import type { Mission } from "../../../packages/contracts/src/index.js";
 import { getMission, saveMission } from "./mission-store.js";
 import { listMissionStepEvents } from "./mission-step-event-store.js";
 import { transitionMissionStep } from "./mission-step-store.js";
+import { executeMissionStepWithAI } from "./mission-step-ai-executor.js";
 
 describe("ANGUS — Intégration réelle des missions avec D1", () => {
   beforeAll(async () => {
@@ -191,4 +192,137 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
       ).bind(missionId, userId).run();
     }
   });
+
+  it("exécute deux étapes successives avec le vrai stockage D1", async () => {
+    const suffix = crypto.randomUUID();
+    const userId = `d1-executor-user-${suffix}`;
+    const missionId = `d1-executor-mission-${suffix}`;
+    const firstStepId = `d1-executor-step-one-${suffix}`;
+    const secondStepId = `d1-executor-step-two-${suffix}`;
+
+    const mission: Mission = {
+      id: missionId,
+      userId,
+      title: "Test orchestration D1",
+      objective: "Exécuter deux étapes dépendantes.",
+      status: "planned",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      steps: [
+        {
+          id: firstStepId,
+          missionId,
+          title: "Analyser",
+          description: "Effectuer la première analyse.",
+          status: "ready",
+          skillIds: [],
+          toolIds: [],
+          requiredPermissions: ["prepare"],
+          dependsOn: [],
+        },
+        {
+          id: secondStepId,
+          missionId,
+          title: "Synthétiser",
+          description: "Utiliser le résultat de l'analyse.",
+          status: "pending",
+          skillIds: [],
+          toolIds: [],
+          requiredPermissions: ["prepare"],
+          dependsOn: [firstStepId],
+        },
+      ],
+    };
+
+    const requests: string[] = [];
+
+    const provider = {
+      id: "test-provider",
+      model: "test-model",
+      generate: async ({ message }: { message: string }) => {
+        requests.push(message);
+
+        return message.includes("Synthétiser")
+          ? "Synthèse finale vérifiée."
+          : "Analyse initiale vérifiée.";
+      },
+    };
+
+    try {
+      await saveMission(env.DB, userId, mission);
+
+      const firstExecution = await executeMissionStepWithAI(
+        env.DB,
+        {
+          missionId,
+          stepId: firstStepId,
+          userId,
+          permissions: ["read", "prepare"],
+          preparationOnly: true,
+        },
+        provider
+      );
+
+      expect(firstExecution.status).toBe("completed");
+
+      const afterFirst = await getMission(
+        env.DB,
+        userId,
+        missionId
+      );
+
+      expect(afterFirst?.steps[0].status).toBe("completed");
+      expect(afterFirst?.steps[1].status).toBe("ready");
+
+      const secondExecution = await executeMissionStepWithAI(
+        env.DB,
+        {
+          missionId,
+          stepId: secondStepId,
+          userId,
+          permissions: ["read", "prepare"],
+          preparationOnly: true,
+        },
+        provider
+      );
+
+      expect(secondExecution.status).toBe("completed");
+
+      const finalMission = await getMission(
+        env.DB,
+        userId,
+        missionId
+      );
+
+      expect(finalMission?.status).toBe("completed");
+      expect(finalMission?.steps.every(
+        (step) => step.status === "completed"
+      )).toBe(true);
+
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toContain(
+        "Analyse initiale vérifiée."
+      );
+
+      const events = await listMissionStepEvents(
+        env.DB,
+        userId,
+        missionId
+      );
+
+      expect(events).toHaveLength(4);
+      expect(events.every(
+        (event) => event.user_id === userId
+      )).toBe(true);
+    } finally {
+      await env.DB.prepare(
+        "DELETE FROM mission_step_events WHERE user_id = ? AND mission_id = ?"
+      ).bind(userId, missionId).run();
+
+      await env.DB.prepare(
+        "DELETE FROM missions WHERE id = ? AND user_id = ?"
+      ).bind(missionId, userId).run();
+    }
+  });
+
 });
