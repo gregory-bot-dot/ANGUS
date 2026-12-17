@@ -50,6 +50,44 @@ Principes :
 - CONVERSATIONS : historique et reprise des échanges.
 - IA ET SERVICES : fournisseurs, modèles et outils sélectionnés.
 
+### Chantier prioritaire — Espace IA & Connecteurs
+
+Objectif : améliorer l'interface d'ANGUS tout en lui donnant progressivement accès à davantage de fournisseurs d'IA et d'outils réellement utiles.
+
+1. **Auditer l'existant**
+   - Examiner les fournisseurs, modèles, clés API, mécanismes de secours et registres d'outils.
+   - Identifier ce qui fonctionne et ce qui doit être amélioré.
+
+2. **Créer l'espace IA & Connecteurs**
+   - Interface claire et adaptée à l'iPhone.
+   - Gestion centralisée des fournisseurs, modèles, connexions et outils.
+   - Affichage des connexions actives, erreurs et disponibilités.
+
+3. **Gérer plusieurs clés API**
+   - Ajouter, modifier, tester et désactiver des clés.
+   - Stocker les secrets exclusivement côté serveur.
+   - Sécuriser les accès et ne jamais exposer les clés dans le navigateur.
+
+4. **Ajouter de nouveaux fournisseurs IA**
+   - Découvrir des fournisseurs notamment avec https://www.aixploria.com/.
+   - Vérifier les API, tarifs, quotas, documentation et confidentialité.
+   - Privilégier les offres gratuites ou abordables.
+   - Ne retenir que les fournisseurs apportant une vraie valeur.
+
+5. **Intégrer des outils utiles**
+   - Recherche web et documentaire.
+   - Analyse et gestion de fichiers.
+   - GitHub et Cloudflare.
+   - Automatisations et connecteurs pertinents.
+   - Vérifier permissions, sécurité et fonctionnement de chaque outil.
+
+6. **Connecter tout cela au CORE**
+   - Sélection intelligente du fournisseur, modèle ou outil selon la tâche.
+   - Gestion des quotas et solutions de secours.
+   - Vérification et unification des résultats.
+
+Règle : aucune intégration pour faire du nombre. Chaque service doit répondre à un besoin concret d'ANGUS.
+
 ### Phases produit
 
 1. **Relier réellement projets et missions — EN COURS**
