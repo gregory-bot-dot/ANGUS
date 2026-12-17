@@ -60,6 +60,7 @@ function validateProject(project: Project, userId: string): void {
   ) {
     throw new Error("Données de projet invalides.");
   }
+}
 function parseProject(row: ProjectRow): Project {
   const project: Project = {
     id: row.id,
