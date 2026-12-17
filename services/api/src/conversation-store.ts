@@ -7,6 +7,7 @@ export interface ConversationMessage {
 interface ConversationStatement {
   bind(...values: unknown[]): ConversationStatement;
   all<T>(): Promise<{ results?: T[] }>;
+    run(): Promise<unknown>;
 }
 
 export interface ConversationDatabase {
@@ -34,4 +35,31 @@ export async function getConversationHistory(
   }
 
   return result.results.reverse();
+}
+export async function saveConversationMessage(
+  database: ConversationDatabase,
+  userId: string,
+  conversationId: string,
+  role: "user" | "assistant",
+  content: string
+): Promise<void> {
+  if (
+    !userId.trim() ||
+    !conversationId.trim() ||
+    !content.trim()
+  ) {
+    throw new Error("Message ou conversation invalide.");
+  }
+
+  await database.prepare(
+    `INSERT INTO conversation_messages
+     (id, user_id, conversation_id, role, content)
+     VALUES (?, ?, ?, ?, ?)`
+  ).bind(
+    crypto.randomUUID(),
+    userId,
+    conversationId,
+    role,
+    content.trim()
+  ).run();
 }
