@@ -472,6 +472,13 @@ const providerRequest = {
               ? { actionProposal: actionProposalMetadata }
               : {}),
           };
+await saveConversationMessage(
+  env.DB,
+  identity.userId,
+  coreRequest.conversationId,
+  "assistant",
+  result.message
+);
                 } catch (error) {
           console.error(
             "[ANGUS] Erreur pendant le traitement de la demande IA :",
