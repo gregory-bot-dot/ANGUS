@@ -27,6 +27,85 @@ function jsonError(
   );
 }
 
+function getGitHubDiscoveryError(error: unknown): {
+  code: string;
+  message: string;
+} {
+  const detail = error instanceof Error ? error.message : "";
+
+  if (detail.includes("GitHub App ID is missing or invalid")) {
+    return {
+      code: "GITHUB_APP_ID_INVALID",
+      message: "Configuration Cloudflare absente ou invalide : GITHUB_APP_ID.",
+    };
+  }
+
+  if (detail.includes("GitHub installation ID is missing or invalid")) {
+    return {
+      code: "GITHUB_INSTALLATION_ID_INVALID",
+      message: "Configuration Cloudflare absente ou invalide : GITHUB_INSTALLATION_ID.",
+    };
+  }
+
+  if (detail.includes("GitHub App private key is missing")) {
+    return {
+      code: "GITHUB_PRIVATE_KEY_MISSING",
+      message: "La clé privée GitHub App est absente dans Cloudflare.",
+    };
+  }
+
+  if (
+    detail.includes("private key format") ||
+    detail.includes("private key encoding")
+  ) {
+    return {
+      code: "GITHUB_PRIVATE_KEY_INVALID",
+      message: "Le format de la clé privée GitHub App est invalide.",
+    };
+  }
+
+  const tokenFailure = detail.match(
+    /GitHub installation token request failed \((\d{3})\)/
+  );
+
+  if (tokenFailure) {
+    const status = tokenFailure[1];
+
+    return {
+      code: `GITHUB_TOKEN_HTTP_${status}`,
+      message:
+        status === "404"
+          ? "Installation GitHub introuvable. Vérifie GITHUB_INSTALLATION_ID."
+          : status === "401"
+            ? "GitHub refuse l'authentification de l'application. Vérifie son ID et sa clé privée."
+            : "GitHub refuse la création du jeton. Vérifie les autorisations de l'application.",
+    };
+  }
+
+  const listingFailure = detail.match(
+    /GitHub repository listing failed \((\d{3})\)/
+  );
+
+  if (listingFailure) {
+    const status = listingFailure[1];
+
+    return {
+      code: `GITHUB_LIST_HTTP_${status}`,
+      message:
+        status === "403"
+          ? "L'installation GitHub n'a pas accès aux dépôts ou aux métadonnées."
+          : status === "401"
+            ? "Le jeton temporaire GitHub est refusé."
+            : "GitHub ne permet pas de récupérer la liste des dépôts.",
+    };
+  }
+
+  return {
+    code: "GITHUB_DISCOVERY_INTERNAL_ERROR",
+    message: "Erreur interne pendant la récupération des dépôts GitHub. Vérification nécessaire.",
+  };
+}
+
 export async function handleGitHubRepositoryRequest(
   request: Request,
   env: GitHubRepositoryRouteEnvironment
