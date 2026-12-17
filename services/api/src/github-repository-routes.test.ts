@@ -182,7 +182,7 @@ describe("ANGUS API — Découverte GitHub", () => {
 
     expect(response?.status).toBe(502);
     expect(result.code).toBe(
-      "GITHUB_DISCOVERY_UNAVAILABLE"
+"GITHUB_DISCOVERY_INTERNAL_ERROR"
     );
     expect(JSON.stringify(result)).not.toContain(
       "Private key"
