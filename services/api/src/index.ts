@@ -297,12 +297,13 @@ export default {
           origin
         );
       }
-
+const conversationId =
+  input.conversationId || crypto.randomUUID();
       const coreRequest: CoreRequest = {
         requestId: crypto.randomUUID(),
         context,
         message: input.message.trim(),
-        conversationId: input.conversationId || crypto.randomUUID(),
+conversationId,
         createdAt: new Date().toISOString(),
       };
 
