@@ -32,7 +32,10 @@ vi.mock("./providers/factory.js", () => ({
 vi.mock("./action-approval-routes.js", () => ({
   handleActionApprovalRequest: vi.fn().mockResolvedValue(null),
 }));
-
+vi.mock("./conversation-store.js", () => ({
+  getConversationHistory: vi.fn().mockResolvedValue([]),
+  saveConversationMessage: vi.fn().mockResolvedValue(undefined),
+}));
 const mockedAuthenticate = vi.mocked(authenticateRequest);
 const mockedBuildContext = vi.mocked(buildAuthenticatedContext);
 const mockedApprovalHandler = vi.mocked(
