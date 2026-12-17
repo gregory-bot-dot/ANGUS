@@ -40,6 +40,18 @@ const PROTECTED_FILES = new Set([
   "github-app-auth.ts",
   "github-repository.ts",
   "github-repository-action-handler.ts",
+  
+  "catalog.ts",
+  "manifest.ts",
+  "registry.ts",
+  "skills.ts",
+  "context.ts",
+  "action-approval-routes.ts",
+  "action-execution-route.ts",
+  "action-proposal.ts",
+  "mission-step-ai-action-handler.ts",
+  "mission-action-handlers.ts",
+
 ]);
 
 function validatePath(path: string): void {
