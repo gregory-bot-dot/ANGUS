@@ -18,6 +18,7 @@ import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import type { ApprovalDatabase } from "./action-approvals.js";
 import type { MissionDatabase } from "./mission-store.js";
+import type { ProjectDatabase } from "./project-store.js";
 import type {
   MissionEventDatabase,
 } from "./mission-event-store.js";
@@ -27,6 +28,7 @@ import type {
 import {
   handleMemoryRequest,
 } from "./memory-routes.js";
+import { handleProjectRequest } from "./project-routes.js";
 import {
   handleActionApprovalRequest,
 } from "./action-approval-routes.js";
@@ -89,7 +91,8 @@ interface ApiEnvironment {
     & MissionStepDatabase
     & MissionStepAIExecutionDatabase
     & MissionStepEventDatabase
-    & ConversationDatabase;
+    & ConversationDatabase
+    & ProjectDatabase;
 
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
@@ -144,6 +147,10 @@ export default {
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
 
+    const isProjectPath =
+      pathname === `${API_PREFIX}/projects` ||
+      /^\/api\/v1\/projects\/[^/]+$/.test(pathname);
+
     const isApprovalListPath =
       pathname === `${API_PREFIX}/action-approvals`;
 
@@ -169,6 +176,7 @@ export default {
       (
         pathname === `${API_PREFIX}/requests` ||
         isMemoryPath ||
+        isProjectPath ||
         isApprovalPath ||
         isMissionPreparationPath ||
         isMissionPlanPath ||
@@ -187,6 +195,8 @@ export default {
             "Access-Control-Allow-Methods":
               isMemoryPath
                 ? "GET, POST, DELETE, OPTIONS"
+                : isProjectPath
+                  ? "GET, POST, PUT, OPTIONS"
                 : isMissionAdvancePath
                   ? "POST, OPTIONS"
                   : isMissionPreparationPath
@@ -513,7 +523,14 @@ export default {
         origin
       );
     }
+    const projectResponse = await handleProjectRequest(
+      request,
+      env
+    );
 
+    if (projectResponse) {
+      return withCors(projectResponse, origin);
+    }
     const missionAdvanceResponse =
       await handleMissionAdvanceRequest(
         request,
