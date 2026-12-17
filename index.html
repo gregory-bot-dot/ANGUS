@@ -294,7 +294,15 @@ footer {
     <button type="submit">Enregistrer le souvenir</button>
   </form>
 </section>
-
+<section class="foundation" id="github-panel" hidden>
+  <div class="section-title">
+    <h3>🔗 Applications &amp; Connecteurs</h3>
+    <button id="github-refresh" type="button">Actualiser les dépôts</button>
+  </div>
+  <p>Les dépôts accessibles à ANGUS via sa connexion GitHub. Cette consultation est en lecture seule : rien n’est activé ni modifié automatiquement.</p>
+  <p id="github-status" aria-live="polite">Chargement des dépôts…</p>
+  <div id="github-repository-list"></div>
+</section>
   <div class="section-title">
     <h3>Les six piliers d'ANGUS</h3>
     <span>Architecture principale</span>
@@ -608,7 +616,104 @@ memoryForm.addEventListener("submit", async event => {
   }
 });
 
-  
+  const githubPanel = document.getElementById("github-panel");
+const githubStatus = document.getElementById("github-status");
+const githubRepositoryList = document.getElementById("github-repository-list");
+const githubRefreshButton = document.getElementById("github-refresh");
+
+const GITHUB_REPOSITORIES_API =
+  "https://angus-api.pasquet-gregory.workers.dev/api/v1/github/repositories";
+
+async function loadGitHubRepositories() {
+  if (!auth.currentUser) return;
+
+  githubStatus.textContent = "Récupération des dépôts GitHub…";
+  githubRepositoryList.replaceChildren();
+  githubRefreshButton.disabled = true;
+
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(GITHUB_REPOSITORIES_API, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Impossible de charger les dépôts GitHub.");
+    }
+
+    const repositories = Array.isArray(result.repositories)
+      ? result.repositories
+      : [];
+
+    repositories.sort((a, b) =>
+      String(a.fullName || "").localeCompare(
+        String(b.fullName || ""),
+        "fr"
+      )
+    );
+
+    githubStatus.textContent = repositories.length
+      ? `${repositories.length} dépôt(s) accessible(s) via GitHub.`
+      : "Aucun dépôt accessible. Vérifie les dépôts autorisés dans l’installation GitHub ANGUS.";
+
+    repositories.forEach(repository => {
+      const card = document.createElement("article");
+      card.className = "repo-card";
+
+      const title = document.createElement("h4");
+      const link = document.createElement("a");
+      link.textContent = repository.fullName || repository.name || "Dépôt sans nom";
+
+      try {
+        const url = new URL(repository.htmlUrl);
+        if (url.protocol === "https:" && url.hostname === "github.com") {
+          link.href = url.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+        }
+      } catch {
+        // Lien invalide : le nom reste affiché sans lien.
+      }
+
+      title.append(link);
+
+      const description = document.createElement("p");
+      description.textContent =
+        repository.description || "Aucune description renseignée.";
+
+      const metadata = document.createElement("div");
+      metadata.className = "repo-meta";
+
+      const tags = [
+        repository.private ? "Privé" : "Public",
+        repository.archived ? "Archivé" : "Actif",
+        repository.defaultBranch
+          ? `Branche : ${repository.defaultBranch}`
+          : ""
+      ].filter(Boolean);
+
+      tags.forEach(value => {
+        const tag = document.createElement("span");
+        tag.className = "repo-tag";
+        tag.textContent = value;
+        metadata.append(tag);
+      });
+
+      card.append(title, description, metadata);
+      githubRepositoryList.append(card);
+    });
+  } catch (error) {
+    githubStatus.textContent =
+      error.message || "Erreur pendant la découverte GitHub.";
+  } finally {
+    githubRefreshButton.disabled = false;
+  }
+}
+
+githubRefreshButton.addEventListener("click", loadGitHubRepositories);
 onAuthStateChanged(auth, (user) => {
   if (user) {
         conversationId = localStorage.getItem(
@@ -621,8 +726,10 @@ onAuthStateChanged(auth, (user) => {
     logoutButton.hidden = false;
     apiTestButton.hidden = false;
     memoryPanel.hidden = false;
+    githubPanel.hidden = false;
     apiStatus.textContent = "";
     loadMemories();
+    loadGitHubRepositories();
   } else {
     chatPanel.hidden = true;
 conversationId = null;
@@ -632,6 +739,9 @@ conversationId = null;
     logoutButton.hidden = true;
     apiTestButton.hidden = true;
     memoryPanel.hidden = true;
+    githubPanel.hidden = true;
+githubRepositoryList.replaceChildren();
+githubStatus.textContent = "Connectez-vous pour consulter les dépôts.";
     apiStatus.textContent = "";
     memoryList.replaceChildren();
   }
