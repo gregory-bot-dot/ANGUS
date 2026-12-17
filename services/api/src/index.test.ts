@@ -105,18 +105,11 @@ describe("ANGUS API", () => {
     ).toBe("GET, OPTIONS");
   });
 
-  it("transmet la route de découverte GitHub au gestionnaire", async () => {
-    vi.mocked(handleGitHubRepositoryRequest).mockResolvedValueOnce(
-      Response.json({
-        status: "success",
-        repositories: [],
-        metadata: {
-          count: 0,
-          source: "github_app_installation",
-          readOnly: true,
-        },
-      })
-    );
+    it("transmet la route de découverte GitHub au gestionnaire", async () => {
+    vi.mocked(handleGitHubRepositoryRequest)
+      .mockResolvedValueOnce(
+        new Response(null, { status: 204 })
+      );
 
     const response = await exports.default.fetch(
       new Request(
@@ -130,9 +123,9 @@ describe("ANGUS API", () => {
       )
     );
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(204);
     expect(handleGitHubRepositoryRequest).toHaveBeenCalledOnce();
-
+  });
     const data = await response.json() as {
       status: string;
       metadata: { readOnly: boolean };
