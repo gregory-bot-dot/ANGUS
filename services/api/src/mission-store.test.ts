@@ -38,16 +38,12 @@ describe("ANGUS MISSION STORE", () => {
     statement.bind.mockReturnValue(statement);
   });
 
-  it("enregistre une mission appartenant à l'utilisateur", async () => {
+  it("enregistre une mission sans projet", async () => {
     statement.run.mockResolvedValue({ meta: { changes: 1 } });
 
     const mission = createMission();
 
-    const result = await saveMission(
-      database,
-      "user-001",
-      mission
-    );
+    const result = await saveMission(database, "user-001", mission);
 
     expect(result).toEqual({
       id: "mission-001",
@@ -57,6 +53,7 @@ describe("ANGUS MISSION STORE", () => {
     expect(statement.bind).toHaveBeenCalledWith(
       "mission-001",
       "user-001",
+      null,
       "Mission de test",
       "Tester le stockage durable",
       "planned",
@@ -67,7 +64,7 @@ describe("ANGUS MISSION STORE", () => {
     );
   });
 
-  it("refuse d'enregistrer une mission d'un autre utilisateur", async () => {
+  it("refuse une mission appartenant à un autre utilisateur", async () => {
     await expect(
       saveMission(database, "user-001", createMission("user-002"))
     ).rejects.toThrow(
@@ -77,11 +74,63 @@ describe("ANGUS MISSION STORE", () => {
     expect(database.prepare).not.toHaveBeenCalled();
   });
 
+  it("enregistre une mission liée à un projet du même utilisateur", async () => {
+    const mission = {
+      ...createMission(),
+      projectId: "project-001",
+    };
+
+    statement.all.mockResolvedValue({
+      results: [{ id: "project-001" }],
+    });
+    statement.run.mockResolvedValue({ meta: { changes: 1 } });
+
+    const result = await saveMission(database, "user-001", mission);
+
+    expect(result.status).toBe("saved");
+    expect(statement.bind).toHaveBeenCalledWith(
+      "project-001",
+      "user-001"
+    );
+    expect(statement.bind).toHaveBeenCalledWith(
+      "mission-001",
+      "user-001",
+      "project-001",
+      "Mission de test",
+      "Tester le stockage durable",
+      "planned",
+      JSON.stringify(mission),
+      mission.createdAt,
+      mission.updatedAt,
+      null
+    );
+  });
+
+  it("refuse un projet inexistant ou appartenant à un autre utilisateur", async () => {
+    const mission = {
+      ...createMission(),
+      projectId: "project-foreign",
+    };
+
+    statement.all.mockResolvedValue({ results: [] });
+
+    await expect(
+      saveMission(database, "user-001", mission)
+    ).rejects.toThrow(
+      "Le projet n'existe pas ou n'appartient pas à cet utilisateur."
+    );
+
+    expect(statement.run).not.toHaveBeenCalled();
+  });
+
   it("retrouve une mission avec son propriétaire", async () => {
     const mission = createMission();
 
     statement.all.mockResolvedValue({
-      results: [{ mission_data: JSON.stringify(mission) }],
+      results: [{
+        mission_data: JSON.stringify(mission),
+        project_id: null,
+      }],
     });
 
     const result = await getMission(
@@ -95,6 +144,25 @@ describe("ANGUS MISSION STORE", () => {
       "mission-001",
       "user-001"
     );
+  });
+
+  it("restitue le projet associé à une mission", async () => {
+    const mission = createMission();
+
+    statement.all.mockResolvedValue({
+      results: [{
+        mission_data: JSON.stringify(mission),
+        project_id: "project-001",
+      }],
+    });
+
+    const result = await getMission(
+      database,
+      "user-001",
+      "mission-001"
+    );
+
+    expect(result?.projectId).toBe("project-001");
   });
 
   it("ne retrouve pas une mission appartenant à un autre utilisateur", async () => {
@@ -126,6 +194,7 @@ describe("ANGUS MISSION STORE", () => {
     statement.all.mockResolvedValue({
       results: missions.map((mission) => ({
         mission_data: JSON.stringify(mission),
+        project_id: null,
       })),
     });
 
@@ -135,6 +204,35 @@ describe("ANGUS MISSION STORE", () => {
     expect(statement.bind).toHaveBeenCalledWith("user-001");
     expect(database.prepare).toHaveBeenCalledWith(
       expect.stringContaining("WHERE user_id = ?")
+    );
+  });
+
+  it("filtre les missions par projet", async () => {
+    const mission = {
+      ...createMission(),
+      projectId: "project-001",
+    };
+
+    statement.all.mockResolvedValue({
+      results: [{
+        mission_data: JSON.stringify(mission),
+        project_id: "project-001",
+      }],
+    });
+
+    const result = await listMissions(
+      database,
+      "user-001",
+      "project-001"
+    );
+
+    expect(result).toEqual([mission]);
+    expect(statement.bind).toHaveBeenCalledWith(
+      "user-001",
+      "project-001"
+    );
+    expect(database.prepare).toHaveBeenCalledWith(
+      expect.stringContaining("AND project_id = ?")
     );
   });
 
@@ -156,6 +254,7 @@ describe("ANGUS MISSION STORE", () => {
 
     expect(result).toEqual({ status: "updated" });
     expect(statement.bind).toHaveBeenCalledWith(
+      null,
       mission.title,
       mission.objective,
       mission.status,
@@ -167,7 +266,24 @@ describe("ANGUS MISSION STORE", () => {
     );
   });
 
-  it("ne met pas à jour une mission qui n'appartient pas à l'utilisateur", async () => {
+  it("refuse de rattacher une mission à un projet non autorisé lors d'une mise à jour", async () => {
+    const mission = {
+      ...createMission(),
+      projectId: "project-foreign",
+    };
+
+    statement.all.mockResolvedValue({ results: [] });
+
+    await expect(
+      updateMission(database, "user-001", mission)
+    ).rejects.toThrow(
+      "Le projet n'existe pas ou n'appartient pas à cet utilisateur."
+    );
+
+    expect(statement.run).not.toHaveBeenCalled();
+  });
+
+  it("ne met pas à jour une mission inexistante", async () => {
     statement.run.mockResolvedValue({ meta: { changes: 0 } });
 
     const result = await updateMission(
@@ -178,6 +294,7 @@ describe("ANGUS MISSION STORE", () => {
 
     expect(result).toEqual({ status: "not_found" });
     expect(statement.bind).toHaveBeenCalledWith(
+      null,
       "Mission de test",
       "Tester le stockage durable",
       "planned",
@@ -197,7 +314,7 @@ describe("ANGUS MISSION STORE", () => {
 
   it("refuse les données de mission corrompues", async () => {
     statement.all.mockResolvedValue({
-      results: [{ mission_data: "{invalid-json" }],
+      results: [{ mission_data: "{invalid-json", project_id: null }],
     });
 
     await expect(
