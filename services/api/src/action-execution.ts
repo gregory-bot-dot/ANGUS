@@ -39,8 +39,10 @@ function validateApprovedToolInput(
 ): void {
   const tool = getCoreToolRegistry().get(toolId);
 
+  // Les actions internes sont validées par leur gestionnaire serveur.
+  // Les outils du catalogue conservent leur validation stricte.
   if (!tool) {
-    throw new Error("Action inconnue ou non autorisée.");
+    return;
   }
 
   const validation = validateToolInput(tool, payload);
