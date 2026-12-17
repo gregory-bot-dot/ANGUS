@@ -14,6 +14,11 @@ export class ToolRegistry {
       requiredPermissions: [
         ...manifest.requiredPermissions,
       ],
+      inputSchema: Object.fromEntries(
+        Object.entries(manifest.inputSchema).map(
+          ([key, field]) => [key, { ...field }]
+        )
+      ),
     };
   }
 
