@@ -7,9 +7,9 @@ const environment = {
 };
 
 const validInput = {
-  path: "README.md",
-  content: "# ANGUS",
-  commitMessage: "Update README",
+  path: "services/api/src/example.ts",
+  content: "export const example = true;",
+  commitMessage: "Update example",
 };
 
 describe("GitHub repository writer", () => {
@@ -37,6 +37,57 @@ describe("GitHub repository writer", () => {
         fetcher as unknown as typeof fetch
       )
     ).rejects.toThrow("protégé");
+
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("protège les fichiers de sécurité et d'exécution", async () => {
+    const fetcher = vi.fn();
+
+    await expect(
+      updateGitHubFile(
+        environment,
+        {
+          ...validInput,
+          path: "services/api/src/action-execution.ts",
+        },
+        fetcher as unknown as typeof fetch
+      )
+    ).rejects.toThrow("protégé");
+
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("refuse les répertoires techniques", async () => {
+    const fetcher = vi.fn();
+
+    await expect(
+      updateGitHubFile(
+        environment,
+        {
+          ...validInput,
+          path: ".github/workflows/ci.yml",
+        },
+        fetcher as unknown as typeof fetch
+      )
+    ).rejects.toThrow("protégé");
+
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("refuse un chemin hors liste autorisée", async () => {
+    const fetcher = vi.fn();
+
+    await expect(
+      updateGitHubFile(
+        environment,
+        {
+          ...validInput,
+          path: "package.json",
+        },
+        fetcher as unknown as typeof fetch
+      )
+    ).rejects.toThrow("liste des emplacements autorisés");
 
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -69,16 +120,16 @@ describe("GitHub repository writer", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("refuse une branche cible invalide", async () => {
+  it("refuse une branche cible différente", async () => {
     const fetcher = vi.fn();
 
     await expect(
       updateGitHubFile(
-        { GITHUB_TARGET_BRANCH: "../main" },
+        { GITHUB_TARGET_BRANCH: "main" },
         validInput,
         fetcher as unknown as typeof fetch
       )
-    ).rejects.toThrow("Branche GitHub cible");
+    ).rejects.toThrow("branche GitHub cible");
 
     expect(fetcher).not.toHaveBeenCalled();
   });
