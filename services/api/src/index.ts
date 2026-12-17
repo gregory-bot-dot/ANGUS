@@ -70,6 +70,7 @@ import {
 } from "./github-repository-action-handler.js";
 import {
   getConversationHistory,
+  saveConversationMessage,
 } from "./conversation-store.js";
 import type {
   ConversationDatabase,
