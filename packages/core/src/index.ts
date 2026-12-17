@@ -2,11 +2,14 @@
 import type {
   CoreRequest,
   CoreResponse,
+  AuthenticatedContext,
 } from "../../contracts/src/index.js";
 
 import { isAuthenticatedContext } from "../../security/src/index.js";
-import { getSkillsForMessage } from "./skills.js";
-import type { AuthenticatedContext } from "../../contracts/src/index.js";
+import {
+  getSkillsForMessage,
+  getToolsForSkills,
+} from "./skills.js";
 import {
   createMissionPlan,
   type MissionPlanInput,
@@ -15,6 +18,7 @@ import {
   getCoreSkillRegistry,
   getCoreToolRegistry,
 } from "./skills.js";
+
 export function processRequest(
   request: CoreRequest
 ): CoreResponse {
@@ -41,6 +45,11 @@ export function processRequest(
     request.context.permissions
   );
 
+  const selectedTools = getToolsForSkills(
+    selectedSkills,
+    request.context.permissions
+  );
+
   return {
     requestId,
     status: "success",
@@ -56,9 +65,16 @@ export function processRequest(
         description: skill.description,
         instructions: skill.instructions,
       })),
+      tools: selectedTools.map((tool) => ({
+        id: tool.id,
+        name: tool.name,
+        description: tool.description,
+        requiredPermissions: tool.requiredPermissions,
+      })),
     },
   };
 }
+
 export function prepareMission(
   input: MissionPlanInput,
   context: AuthenticatedContext
@@ -70,3 +86,14 @@ export function prepareMission(
     getCoreToolRegistry()
   );
 }
+
+export {
+  getReadyMissionStepIds,
+  selectNextMissionAction,
+  type MissionOrchestrationDecision,
+} from "./mission-orchestrator.js";
+
+export {
+  calculateMissionProgress,
+  type MissionProgress,
+} from "./mission-progress.js";

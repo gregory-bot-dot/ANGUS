@@ -1,10 +1,6 @@
 
 import type { MissionStatus } from "../../../packages/contracts/src/index.js";
 
-/**
- * Utilise les types D1 natifs de Cloudflare.
- * Cela garantit la compatibilité avec DB.batch().
- */
 interface MissionTransitionStatement {
   bind(...values: unknown[]): MissionTransitionStatement;
 }
@@ -21,7 +17,7 @@ const TRANSITIONS: Record<
   { from: MissionStatus[]; to: MissionStatus; event: string }
 > = {
   pause: {
-    from: ["planned"],
+    from: ["planned", "running"],
     to: "paused",
     event: "paused",
   },
@@ -31,7 +27,7 @@ const TRANSITIONS: Record<
     event: "resumed",
   },
   cancel: {
-    from: ["planned", "paused"],
+    from: ["planned", "paused", "awaiting_approval", "failed"],
     to: "cancelled",
     event: "cancelled",
   },
@@ -73,6 +69,16 @@ export async function transitionMission(
   const updatedAt = now.toISOString();
   const eventId = crypto.randomUUID();
 
+  const runningStepGuard =
+    input.transition === "pause" &&
+    input.expectedStatus === "running"
+      ? `AND NOT EXISTS (
+           SELECT 1
+           FROM json_each(mission_data, '$.steps') AS step
+           WHERE json_extract(step.value, '$.status') = 'running'
+         )`
+      : "";
+
   const update = database
     .prepare(
       `UPDATE missions
@@ -85,7 +91,8 @@ export async function transitionMission(
            updated_at = ?
        WHERE id = ?
          AND user_id = ?
-         AND status = ?`
+         AND status = ?
+         ${runningStepGuard}`
     )
     .bind(
       definition.to,

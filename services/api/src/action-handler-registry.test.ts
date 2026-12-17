@@ -1,4 +1,3 @@
-
 import { describe, expect, it, vi } from "vitest";
 import {
   ActionHandlerRegistry,
@@ -88,6 +87,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
       {
         userId: "user-001",
         permissions: ["read", "modify"],
+        retry: false,
       }
     );
 
@@ -97,6 +97,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
       {
         userId: "user-001",
         permissions: ["read", "modify"],
+        retry: false,
       }
     );
   });
@@ -111,6 +112,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
         {
           userId: "user-001",
           permissions: ["modify"],
+          retry: false,
         }
       )
     ).rejects.toThrow("Action inconnue ou non autorisée.");
@@ -133,6 +135,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
         {
           userId: "user-001",
           permissions: ["read"],
+          retry: false,
         }
       )
     ).rejects.toThrow("Permission insuffisante.");
@@ -157,6 +160,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
         {
           userId: "user-001",
           permissions: ["modify"],
+          retry: false,
         }
       )
     ).rejects.toThrow("Permission insuffisante.");
@@ -180,6 +184,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
         {
           userId: "",
           permissions: ["modify"],
+          retry: false,
         }
       )
     ).rejects.toThrow("Contexte utilisateur invalide.");
@@ -201,6 +206,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
         {
           userId: "user-001",
           permissions: ["modify"],
+          retry: false,
         }
       )
     ).rejects.toThrow("Contenu de l'action invalide.");

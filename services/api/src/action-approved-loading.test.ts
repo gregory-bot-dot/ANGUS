@@ -9,6 +9,9 @@ type StoredRow = {
   tool_id: unknown;
   action_payload: unknown;
   status: unknown;
+  retry_count: unknown;
+  payload_hash: unknown;
+  expires_at: unknown;
 } | null;
 
 type Statement = {
@@ -55,11 +58,21 @@ describe("ANGUS — Chargement des actions approuvées", () => {
     day: "2026-12-14",
   });
 
+  const payloadHash =
+    "09edb5987fee57c4dd381585882339408c28d4def1a888e5e44576dba27234ad";
+
+  const validRow = {
+    tool_id: "calendar.create",
+    action_payload: storedPayload,
+    status: "approved",
+    retry_count: 0,
+    payload_hash: payloadHash,
+    expires_at: "2026-12-13T11:00:00.000Z",
+  };
+
   it("charge le contenu depuis D1 et consomme l'approbation", async () => {
     const { database, calls } = createLoadingDatabase({
-      tool_id: "calendar.create",
-      action_payload: storedPayload,
-      status: "approved",
+      ...validRow,
     });
 
     const result = await loadAndConsumeApprovedAction(
@@ -73,15 +86,22 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       status: "consumed",
       toolId: "calendar.create",
       payload: { title: "Réunion", day: "2026-12-14" },
+      retry: false,
     });
+
     expect(calls).toHaveLength(3);
     expect(calls[0].query).toContain(
-      "SELECT tool_id, action_payload, status"
+      "SELECT"
     );
+    expect(calls[0].query).toContain("retry_count");
+    expect(calls[0].query).toContain("payload_hash");
+    expect(calls[0].query).toContain("expires_at");
+
     expect(calls[0].values).toEqual([
       "approval-001",
       "user-001",
     ]);
+
     expect(calls[2].query).toContain(
       "SET status = 'consumed'"
     );
@@ -100,6 +120,7 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       success: false,
       reason: "not_available",
     });
+
     expect(calls).toHaveLength(1);
     expect(calls[0].values).toEqual([
       "approval-001",
@@ -110,9 +131,8 @@ describe("ANGUS — Chargement des actions approuvées", () => {
   it("refuse une approbation expirée", async () => {
     const { database, calls } = createLoadingDatabase(
       {
-        tool_id: "calendar.create",
-        action_payload: storedPayload,
-        status: "approved",
+        ...validRow,
+        expires_at: "2026-12-13T09:59:00.000Z",
       },
       [1]
     );
@@ -127,16 +147,13 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       success: false,
       reason: "expired",
     });
+
     expect(calls).toHaveLength(2);
   });
 
   it("empêche une deuxième consommation", async () => {
     const { database, calls } = createLoadingDatabase(
-      {
-        tool_id: "calendar.create",
-        action_payload: storedPayload,
-        status: "approved",
-      },
+      { ...validRow },
       [0, 0]
     );
 
@@ -150,13 +167,13 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       success: false,
       reason: "not_available",
     });
+
     expect(calls).toHaveLength(3);
   });
 
   it("ignore une approbation déjà consommée", async () => {
     const { database, calls } = createLoadingDatabase({
-      tool_id: "calendar.create",
-      action_payload: storedPayload,
+      ...validRow,
       status: "consumed",
     });
 
@@ -170,14 +187,14 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       success: false,
       reason: "not_available",
     });
+
     expect(calls).toHaveLength(1);
   });
 
   it("refuse un contenu stocké qui n'est pas un objet JSON", async () => {
     const { database, calls } = createLoadingDatabase({
-      tool_id: "calendar.create",
+      ...validRow,
       action_payload: JSON.stringify(["invalide"]),
-      status: "approved",
     });
 
     const result = await loadAndConsumeApprovedAction(
@@ -190,6 +207,7 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       success: false,
       reason: "not_available",
     });
+
     expect(calls).toHaveLength(1);
   });
 });

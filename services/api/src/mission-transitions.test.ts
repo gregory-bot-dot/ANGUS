@@ -1,3 +1,4 @@
+
 import { describe, expect, it, vi } from "vitest";
 import {
   transitionMission,
@@ -41,9 +42,12 @@ function createDatabase(changes = [1, 1]) {
 describe("ANGUS — Mission transitions", () => {
   it.each([
     ["pause", "planned", "paused", "paused"],
+    ["pause", "running", "paused", "paused"],
     ["resume", "paused", "planned", "resumed"],
     ["cancel", "planned", "cancelled", "cancelled"],
     ["cancel", "paused", "cancelled", "cancelled"],
+    ["cancel", "awaiting_approval", "cancelled", "cancelled"],
+    ["cancel", "failed", "cancelled", "cancelled"],
   ] as const)(
     "applique %s de %s vers %s",
     async (transition, from, to, event) => {
@@ -85,6 +89,51 @@ describe("ANGUS — Mission transitions", () => {
     }
   );
 
+  it("autorise la pause running uniquement sans étape active", async () => {
+    const mock = createDatabase();
+
+    const result = await transitionMission(
+      mock.database,
+      {
+        missionId: "mission-001",
+        userId: "user-001",
+        transition: "pause",
+        expectedStatus: "running",
+      }
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      toStatus: "paused",
+    });
+
+    expect(mock.statements[0].query).toContain(
+      "json_each(mission_data, '$.steps')"
+    );
+
+    expect(mock.statements[0].query).toContain(
+      "json_extract(step.value, '$.status') = 'running'"
+    );
+
+    expect(mock.statements[0].values).toContain("running");
+    expect(mock.batch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuse l'annulation d'une mission en cours", async () => {
+    const mock = createDatabase();
+
+    await expect(
+      transitionMission(mock.database, {
+        missionId: "mission-001",
+        userId: "user-001",
+        transition: "cancel",
+        expectedStatus: "running",
+      })
+    ).rejects.toThrow("Transition de mission invalide.");
+
+    expect(mock.batch).not.toHaveBeenCalled();
+  });
+
   it("refuse une transition depuis un état non autorisé", async () => {
     const mock = createDatabase();
 
@@ -93,7 +142,7 @@ describe("ANGUS — Mission transitions", () => {
         missionId: "mission-001",
         userId: "user-001",
         transition: "pause",
-        expectedStatus: "running",
+        expectedStatus: "failed",
       })
     ).rejects.toThrow("Transition de mission invalide.");
 

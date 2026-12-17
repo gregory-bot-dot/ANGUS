@@ -44,6 +44,7 @@ const createRegistries = () => {
     name: "Lire",
     description: "Consulte des informations.",
     requiredPermissions: ["read"],
+    inputSchema: {},
   });
 
   return { skills, tools };
@@ -291,6 +292,7 @@ describe("ANGUS CORE — Missions", () => {
       name: "Modifier",
       description: "Modifie le calendrier.",
       requiredPermissions: ["modify"],
+      inputSchema: {},
     });
 
     const mission = createMissionPlan(

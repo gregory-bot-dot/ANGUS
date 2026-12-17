@@ -157,6 +157,23 @@ footer {
   <button id="api-test" type="button" hidden>Tester la connexion ANGUS</button>
 <p id="api-status"></p>
 </section>
+<section class="foundation" id="chat-panel" hidden>
+  <h3>💬 ANGUS — Discussion</h3>
+  <p>Ton espace de conversation avec ANGUS.</p>
+
+  <div id="chat-messages" aria-live="polite">
+    <p>Bonjour ! Que souhaites-tu faire aujourd'hui ?</p>
+  </div>
+
+  <form id="chat-form">
+    <textarea id="chat-input"
+      placeholder="Écris ton message à ANGUS…"
+      maxlength="10000" required></textarea>
+    <button type="submit">Envoyer</button>
+  </form>
+
+  <p id="chat-status" aria-live="polite"></p>
+</section>
 
 <section class="foundation" id="memory-panel" hidden>
   <h3>🗂️ ANGUS MEMORY</h3>
@@ -273,6 +290,12 @@ footer {
   const logoutButton = document.getElementById("logout");
   const apiTestButton = document.getElementById("api-test");
   const apiStatus = document.getElementById("api-status");
+  const chatPanel = document.getElementById("chat-panel");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const chatMessages = document.getElementById("chat-messages");
+const chatStatus = document.getElementById("chat-status");
+let conversationId = null;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     status.textContent = "Connexion en cours…";
@@ -333,7 +356,50 @@ apiTestButton.addEventListener("click", async () => {
     apiStatus.textContent = "Erreur de connexion : " + error.message;
   }
 });
+chatForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = chatInput.value.trim();
+  if (!message || !auth.currentUser) return;
 
+  chatStatus.textContent = "ANGUS réfléchit…";
+  const button = chatForm.querySelector("button");
+  button.disabled = true;
+
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(
+      "https://angus-api.pasquet-gregory.workers.dev/api/v1/requests",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+body: JSON.stringify({
+  message,
+  ...(conversationId ? { conversationId } : {})
+})
+      }
+    );
+
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Erreur ANGUS.");
+
+    conversationId = result.conversationId;
+    [ ["Vous", message], ["ANGUS", result.message] ].forEach(([role, content]) => {
+      const item = document.createElement("p");
+      item.textContent = role + " : " + content;
+      chatMessages.append(item);
+    });
+
+    chatInput.value = "";
+    chatStatus.textContent = "Réponse reçue.";
+  } catch (error) {
+    chatStatus.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 const memoryPanel = document.getElementById("memory-panel");
 const memoryStatus = document.getElementById("memory-status");
 const memoryList = document.getElementById("memory-list");
@@ -454,6 +520,7 @@ memoryForm.addEventListener("submit", async event => {
   
 onAuthStateChanged(auth, (user) => {
   if (user) {
+    chatPanel.hidden = false;
     status.textContent = "Connecté : " + user.email;
     form.hidden = true;
     googleButton.hidden = true;
@@ -463,6 +530,8 @@ onAuthStateChanged(auth, (user) => {
     apiStatus.textContent = "";
     loadMemories();
   } else {
+    chatPanel.hidden = true;
+conversationId = null;
     status.textContent = "Connectez-vous pour accéder à ANGUS.";
     form.hidden = false;
     googleButton.hidden = false;

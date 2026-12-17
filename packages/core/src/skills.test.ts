@@ -6,6 +6,7 @@ import {
   filterSkillsByToolAccess,
   getAvailableSkills,
   getSkillsForMessage,
+  getToolsForSkills,
 } from "./skills.js";
 
 const createSkill = (
@@ -29,6 +30,7 @@ const createToolRegistry = (): ToolRegistry => {
     name: "Lecture de test",
     description: "Outil de lecture pour les tests.",
     requiredPermissions: ["read"],
+    inputSchema: {},
   });
 
   return registry;
@@ -109,5 +111,56 @@ describe("ANGUS CORE — intégration des compétences", () => {
     );
 
     expect(skills).toEqual([]);
+  });
+
+  it("sélectionne Gestion des missions avec la permission modify", () => {
+    const skills = getSkillsForMessage(
+      "reprendre une mission",
+      ["modify"]
+    );
+
+    expect(skills.map((skill) => skill.id)).toEqual([
+      "gestion-missions",
+    ]);
+  });
+
+  it("ne sélectionne pas Gestion des missions sans modify", () => {
+    const skills = getSkillsForMessage(
+      "reprendre une mission",
+      ["read", "prepare"]
+    );
+
+    expect(skills).toEqual([]);
+  });
+
+  it("retourne les cinq outils autorisés de Gestion des missions", () => {
+    const skills = getSkillsForMessage(
+      "reprendre une mission",
+      ["modify"]
+    );
+
+    const tools = getToolsForSkills(skills, ["modify"]);
+
+    expect(tools.map((tool) => tool.id)).toEqual([
+      "mission.pause",
+      "mission.resume",
+      "mission.cancel",
+      "mission.step.execute-ai",
+      "mission.step.retry-ai",
+    ]);
+  });
+
+  it("ne retourne aucun outil de mission sans modify", () => {
+    const skills = getSkillsForMessage(
+      "reprendre une mission",
+      ["read", "prepare"]
+    );
+
+    const tools = getToolsForSkills(
+      skills,
+      ["read", "prepare"]
+    );
+
+    expect(tools).toEqual([]);
   });
 });

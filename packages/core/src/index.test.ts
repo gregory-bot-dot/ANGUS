@@ -255,4 +255,48 @@ describe("ANGUS CORE", () => {
       )
     ).toThrow("Permission insuffisante : prepare.");
   });
+
+  it("transmet les cinq outils de Gestion des missions avec modify", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        permissions: ["modify"],
+      },
+      message: "reprendre une mission",
+    });
+
+    expect(
+      (result.metadata?.skills as Array<{ id: string }>).map(
+        (skill) => skill.id
+      )
+    ).toEqual(["gestion-missions"]);
+
+    expect(
+      (result.metadata?.tools as Array<{ id: string }>).map(
+        (tool) => tool.id
+      )
+    ).toEqual([
+      "mission.pause",
+      "mission.resume",
+      "mission.cancel",
+      "mission.step.execute-ai",
+      "mission.step.retry-ai",
+    ]);
+  });
+
+  it("ne transmet aucun outil de mission sans modify", () => {
+    const result = processRequest({
+      ...validRequest,
+      context: {
+        ...validRequest.context,
+        permissions: ["read", "prepare"],
+      },
+      message: "reprendre une mission",
+    });
+
+    expect(result.metadata?.skills).toEqual([]);
+    expect(result.metadata?.tools).toEqual([]);
+  });
+
 });

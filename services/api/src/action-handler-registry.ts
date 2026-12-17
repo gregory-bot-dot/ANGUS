@@ -5,6 +5,7 @@ import type { JsonValue } from "./action-approvals.js";
 export interface ActionExecutionContext {
   userId: string;
   permissions: readonly PermissionLevel[];
+  retry?: boolean;
 }
 
 export type ActionHandler = (
@@ -108,6 +109,13 @@ export class ActionHandlerRegistry {
     ) {
       throw new Error("Permission insuffisante.");
     }
+
+    if (
+      context.retry !== undefined &&
+      typeof context.retry !== "boolean"
+    ) {
+      throw new Error("Indicateur de reprise invalide.");
+    }
   }
 
   async execute(
@@ -130,6 +138,7 @@ export class ActionHandlerRegistry {
     return registered.handler(payload, {
       userId: context.userId,
       permissions: [...context.permissions],
+      retry: context.retry === true,
     });
   }
 

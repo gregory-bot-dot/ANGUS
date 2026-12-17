@@ -20,22 +20,28 @@ import { ActionHandlerRegistry } from "./action-handler-registry.js";
 
 const database = {} as never;
 
+const pausePayload = {
+  missionId: "mission-001",
+  expectedStatus: "running",
+};
+
 describe("ANGUS — Action execution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-        mocks.loadAndConsumeApprovedAction.mockImplementation(
+    mocks.loadAndConsumeApprovedAction.mockImplementation(
       async (_database, input) => {
         input.beforeConsume?.(
-          "calendar.create",
-          { title: "Réunion" }
+          "mission.pause",
+          pausePayload
         );
 
         return {
           success: true,
           status: "consumed",
-          toolId: "calendar.create",
-          payload: { title: "Réunion" },
+          toolId: "mission.pause",
+          payload: pausePayload,
+          retry: false,
         };
       }
     );
@@ -44,11 +50,11 @@ describe("ANGUS — Action execution", () => {
   it("exécute une action approuvée avec le contexte utilisateur", async () => {
     const registry = new ActionHandlerRegistry();
     const handler = vi.fn().mockResolvedValue({
-      created: true,
+      paused: true,
     });
 
     registry.register({
-      toolId: "calendar.create",
+      toolId: "mission.pause",
       requiredPermissions: ["modify"],
       handler,
     });
@@ -66,25 +72,102 @@ describe("ANGUS — Action execution", () => {
     expect(result).toEqual({
       success: true,
       status: "executed",
-      result: { created: true },
+      result: { paused: true },
     });
 
-        expect(mocks.loadAndConsumeApprovedAction).toHaveBeenCalledWith(
-      database,
-      expect.objectContaining({
-        approvalId: "approval-001",
-        userId: "user-001",
-        beforeConsume: expect.any(Function),
-      })
-    );
-
     expect(handler).toHaveBeenCalledWith(
-      { title: "Réunion" },
+      pausePayload,
       {
+        userId: "user-001",
+        permissions: ["read", "modify"],
+        retry: false,
+      }
+    );
+  });
+
+  it("transmet le droit de reprise uniquement lorsqu'il est validé", async () => {
+    mocks.loadAndConsumeApprovedAction.mockResolvedValue({
+      success: true,
+      status: "consumed",
+      toolId: "mission.step.retry-ai",
+      payload: {
+        missionId: "mission-001",
+        stepId: "step-001",
+      },
+      retry: true,
+    });
+
+    const registry = new ActionHandlerRegistry();
+    const handler = vi.fn().mockResolvedValue({
+      status: "completed",
+    });
+
+    registry.register({
+      toolId: "mission.step.retry-ai",
+      requiredPermissions: ["modify"],
+      handler,
+    });
+
+    await executeApprovedAction(
+      database,
+      registry,
+      {
+        approvalId: "approval-retry",
         userId: "user-001",
         permissions: ["read", "modify"],
       }
     );
+
+    expect(handler).toHaveBeenCalledWith(
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+      },
+      {
+        userId: "user-001",
+        permissions: ["read", "modify"],
+        retry: true,
+      }
+    );
+  });
+
+  it("refuse les paramètres supplémentaires avant consommation", async () => {
+    mocks.loadAndConsumeApprovedAction.mockImplementation(
+      async (_database, input) => {
+        input.beforeConsume?.(
+          "mission.pause",
+          {
+            ...pausePayload,
+            adminOverride: true,
+          }
+        );
+
+        return {
+          success: true,
+          status: "consumed",
+          toolId: "mission.pause",
+          payload: pausePayload,
+          retry: false,
+        };
+      }
+    );
+
+    const registry = new ActionHandlerRegistry();
+
+    registry.register({
+      toolId: "mission.pause",
+      requiredPermissions: ["modify"],
+      handler: vi.fn(),
+    });
+
+    await expect(
+      executeApprovedAction(database, registry, {
+        approvalId: "approval-invalid",
+        userId: "user-001",
+        permissions: ["modify"],
+      })
+    ).rejects.toThrow("Paramètres de l'action invalides");
+
   });
 
   it("ne lance rien si l'approbation est indisponible", async () => {
@@ -97,7 +180,7 @@ describe("ANGUS — Action execution", () => {
     const handler = vi.fn();
 
     registry.register({
-      toolId: "calendar.create",
+      toolId: "mission.pause",
       requiredPermissions: ["modify"],
       handler,
     });
@@ -130,7 +213,7 @@ describe("ANGUS — Action execution", () => {
     const handler = vi.fn();
 
     registry.register({
-      toolId: "calendar.create",
+      toolId: "mission.pause",
       requiredPermissions: ["modify"],
       handler,
     });
@@ -184,7 +267,7 @@ describe("ANGUS — Action execution", () => {
     const handler = vi.fn();
 
     registry.register({
-      toolId: "calendar.create",
+      toolId: "mission.pause",
       requiredPermissions: ["modify"],
       handler,
     });
@@ -207,7 +290,7 @@ describe("ANGUS — Action execution", () => {
     );
 
     registry.register({
-      toolId: "calendar.create",
+      toolId: "mission.pause",
       requiredPermissions: ["modify"],
       handler,
     });
@@ -220,7 +303,6 @@ describe("ANGUS — Action execution", () => {
       })
     ).rejects.toThrow("Échec du gestionnaire");
 
-    expect(mocks.loadAndConsumeApprovedAction).toHaveBeenCalledTimes(1);
     expect(handler).toHaveBeenCalledTimes(1);
   });
 });

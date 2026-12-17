@@ -1,3 +1,4 @@
+
 import type {
   AIProvider,
   AIProviderRequest,
@@ -16,10 +17,12 @@ export class GroqProvider implements AIProvider {
 
   generate(request: AIProviderRequest): Promise<string> {
     return generateGroqResponse(
-  request.message,
-  this.apiKey,
-  request.skills,
-  request.mode
-);
+      request.message,
+      this.apiKey,
+      request.skills,
+      request.mode,
+      request.tools ?? [],
+      request.history ?? []
+    );
   }
 }

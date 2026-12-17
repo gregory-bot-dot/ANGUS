@@ -1,4 +1,3 @@
-
 import { describe, expect, it, vi } from "vitest";
 import type { Mission } from "../../../packages/contracts/src/index.js";
 import {
@@ -107,7 +106,9 @@ function createDatabase(initialMission = createMission()) {
 
       const [
         newMissionData,
-        ,
+        newStatus,
+        updatedAt,
+        completedAt,
         missionId,
         userId,
         expectedData,
@@ -435,4 +436,384 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).not.toHaveBeenCalled();
     expect(mock.events).toHaveLength(0);
   });
+
+  it("reprend une étape en échec et enregistre le nouvel essai", async () => {
+    const mock = createDatabase(
+      createMission({
+        stepStatus: "failed",
+      })
+    );
+
+    const provider = createProvider(
+      "groq",
+      "retry-model",
+      vi.fn().mockResolvedValue(
+        "Résultat obtenu après reprise."
+      )
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        retry: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: {
+        content: "Résultat obtenu après reprise.",
+        provider: "groq",
+        model: "retry-model",
+      },
+    });
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+
+    expect(mock.events).toHaveLength(2);
+    expect(mock.events[0].event_type).toBe("started");
+    expect(mock.events[0].from_status).toBe("failed");
+    expect(mock.events[1].event_type).toBe("completed");
+  });
+
+  it("relance une étape ready après consommation de l'approbation", async () => {
+    const mock = createDatabase(
+      createMission({
+        stepStatus: "ready",
+      })
+    );
+
+    const provider = createProvider(
+      "groq",
+      "retry-ready-model",
+      vi.fn().mockResolvedValue(
+        "Résultat obtenu après relance autorisée."
+      )
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        retry: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: {
+        content: "Résultat obtenu après relance autorisée.",
+        provider: "groq",
+        model: "retry-ready-model",
+      },
+    });
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+    expect(mock.events).toHaveLength(2);
+    expect(mock.events[0].from_status).toBe("ready");
+    expect(mock.events[0].event_type).toBe("started");
+  });
+
+  it("refuse de reprendre une étape en échec sans autorisation de reprise", async () => {
+    const mock = createDatabase(
+      createMission({
+        stepStatus: "failed",
+      })
+    );
+
+    const provider = createProvider(
+      "groq",
+      "test-model",
+      vi.fn().mockResolvedValue("Résultat")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      input,
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "not_ready",
+    });
+
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+    expect(mock.getMission().steps[0].status).toBe("failed");
+  });
+  it("autorise la préparation directe d'une étape read/prepare", async () => {
+    const mock = createDatabase();
+
+    const provider = createProvider(
+      "groq",
+      "preparation-model",
+      vi.fn().mockResolvedValue("Analyse préparée.")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        preparationOnly: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: {
+        content: "Analyse préparée.",
+        provider: "groq",
+      },
+    });
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
+  it.each(["modify", "sensitive"] as const)(
+    "bloque la préparation directe d'une étape %s",
+    async (permission) => {
+      const mock = createDatabase(
+        createMission({
+          permissions: [permission],
+        })
+      );
+
+      const provider = createProvider(
+        "groq",
+        "test-model",
+        vi.fn().mockResolvedValue("Résultat")
+      );
+
+      const result = await executeMissionStepWithAI(
+        mock.database,
+        {
+          ...input,
+          permissions: [
+            "read",
+            "prepare",
+            "modify",
+            "sensitive",
+          ],
+          preparationOnly: true,
+        },
+        provider
+      );
+
+      expect(result.status).toBe("not_ready");
+      expect(provider.generate).not.toHaveBeenCalled();
+      expect(mock.events).toHaveLength(0);
+    }
+  );
+
+  it("refuse la préparation directe sans permission prepare", async () => {
+    const mock = createDatabase();
+
+    const provider = createProvider(
+      "groq",
+      "test-model",
+      vi.fn().mockResolvedValue("Résultat")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        permissions: ["read"],
+        preparationOnly: true,
+      },
+      provider
+    );
+
+    expect(result.status).toBe("not_ready");
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("refuse la reprise directe en mode préparation", async () => {
+    const mock = createDatabase();
+
+    const provider = createProvider(
+      "groq",
+      "test-model",
+      vi.fn().mockResolvedValue("Résultat")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        preparationOnly: true,
+        retry: true,
+      },
+      provider
+    );
+
+    expect(result.status).toBe("not_ready");
+    expect(provider.generate).not.toHaveBeenCalled();
+  });
+
+  it("transmet le résultat d'une dépendance à l'étape suivante", async () => {
+    const mission = createMission({
+      dependsOn: ["step-dependency"],
+      dependencyStatus: "completed",
+    });
+
+    mission.steps[1].result = {
+      content: "Résultat préalable vérifié.",
+    };
+
+    const mock = createDatabase(mission);
+
+    const provider = createProvider(
+      "groq",
+      "context-model",
+      vi.fn().mockResolvedValue(
+        "Étape suivante terminée."
+      )
+    );
+
+    await executeMissionStepWithAI(
+      mock.database,
+      input,
+      provider
+    );
+
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          "Résultat préalable vérifié."
+        ),
+      })
+    );
+  });
+
+  it("transmet tous les résultats de ses dépendances sans inclure les autres étapes", async () => {
+    const mission = createMission({
+      dependsOn: ["step-dependency"],
+      dependencyStatus: "completed",
+    });
+
+    mission.steps[0].dependsOn = [
+      "step-dependency",
+      "step-dependency-2",
+    ];
+
+    mission.steps[1].result = {
+      content: "Premier résultat préalable.",
+    };
+
+    mission.steps.push({
+      id: "step-dependency-2",
+      missionId: mission.id,
+      title: "Deuxième étape préalable",
+      description: "Deuxième dépendance.",
+      status: "completed",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+      result: {
+        content: "Deuxième résultat préalable.",
+      },
+    });
+
+    mission.steps.push({
+      id: "step-unrelated",
+      missionId: mission.id,
+      title: "Étape indépendante",
+      description: "Sans lien avec cette étape.",
+      status: "completed",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+      result: {
+        content: "Résultat qui ne doit pas être transmis.",
+      },
+    });
+
+    const mock = createDatabase(mission);
+
+    const provider = createProvider(
+      "groq",
+      "context-model",
+      vi.fn().mockResolvedValue("Étape terminée.")
+    );
+
+    await executeMissionStepWithAI(
+      mock.database,
+      input,
+      provider
+    );
+
+    const request = vi.mocked(provider.generate).mock.calls[0][0];
+
+    expect(request.message).toContain(
+      "Premier résultat préalable."
+    );
+
+    expect(request.message).toContain(
+      "Deuxième résultat préalable."
+    );
+
+    expect(request.message).not.toContain(
+      "Résultat qui ne doit pas être transmis."
+    );
+  });
+
+  it("empêche deux exécutions simultanées de démarrer la même étape", async () => {
+    const mock = createDatabase();
+
+    const provider = createProvider(
+      "groq",
+      "concurrency-model",
+      vi.fn().mockResolvedValue(
+        "Résultat obtenu une seule fois."
+      )
+    );
+
+    const results = await Promise.all([
+      executeMissionStepWithAI(
+        mock.database,
+        input,
+        provider
+      ),
+      executeMissionStepWithAI(
+        mock.database,
+        input,
+        provider
+      ),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === "completed")
+    ).toHaveLength(1);
+
+    expect(
+      results.filter((result) => result.status === "not_ready")
+    ).toHaveLength(1);
+
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+
+    expect(mock.getMission().steps[0].status).toBe(
+      "completed"
+    );
+
+    expect(mock.events).toHaveLength(2);
+    expect(
+      mock.events.filter((event) => event.event_type === "started")
+    ).toHaveLength(1);
+
+    expect(
+      mock.events.filter((event) => event.event_type === "completed")
+    ).toHaveLength(1);
+  });
+
 });

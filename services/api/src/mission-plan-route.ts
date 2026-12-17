@@ -1,6 +1,8 @@
 
 import { prepareMission } from "../../../packages/core/src/index.js";
 import { getAvailableSkills } from "../../../packages/core/src/skills.js";
+import { selectNextMissionAction } from "../../../packages/core/src/mission-orchestrator.js";
+import { calculateMissionProgress } from "../../../packages/core/src/mission-progress.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -238,6 +240,8 @@ export async function handleMissionPlanRequest(
     {
       status: "success",
       mission,
+      nextAction: selectNextMissionAction(mission),
+      progress: calculateMissionProgress(mission),
       metadata: {
         stage: "mission-planned",
         provider: activeProvider.id,

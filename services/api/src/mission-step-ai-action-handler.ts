@@ -2,12 +2,24 @@
 import type { JsonValue } from "./action-approvals.js";
 import type { ActionHandlerRegistry } from "./action-handler-registry.js";
 import {
+  getCoreToolRegistry,
+} from "../../../packages/core/src/skills.js";
+import {
   executeMissionStepWithAI,
   type MissionStepAIExecutionDatabase,
 } from "./mission-step-ai-executor.js";
 import type { AIProvider } from "./providers/types.js";
 
-const TOOL_ID = "mission.step.execute-ai";
+const ACTIONS = [
+  {
+    toolId: "mission.step.execute-ai",
+    retry: false,
+  },
+  {
+    toolId: "mission.step.retry-ai",
+    retry: true,
+  },
+] as const;
 
 function readIdentifier(
   payload: { [key: string]: JsonValue },
@@ -26,71 +38,77 @@ function readIdentifier(
   return value;
 }
 
-/**
- * Enregistre l'exécution IA d'une étape comme action approuvable.
- *
- * L'approbation modify est obligatoire.
- * Les permissions propres à l'étape et à ses compétences
- * restent vérifiées par le moteur d'exécution.
- */
 export function registerMissionStepAIActionHandler(
   registry: ActionHandlerRegistry,
   database: MissionStepAIExecutionDatabase,
   provider: AIProvider,
   fallbackProvider: AIProvider | null = null
 ): void {
-  registry.register({
-    toolId: TOOL_ID,
-    requiredPermissions: ["modify"],
+  const toolRegistry = getCoreToolRegistry();
 
-    handler: async (payload, context): Promise<JsonValue> => {
-      const missionId = readIdentifier(payload, "missionId");
-      const stepId = readIdentifier(payload, "stepId");
+  for (const action of ACTIONS) {
+    const tool = toolRegistry.get(action.toolId);
 
-      const result = await executeMissionStepWithAI(
-        database,
-        {
-          missionId,
-          stepId,
-          userId: context.userId,
-          permissions: context.permissions,
-        },
-        provider,
-        fallbackProvider
+    if (!tool) {
+      throw new Error(
+        `Outil absent du catalogue CORE : ${action.toolId}.`
       );
+    }
 
-      if (result.status === "completed") {
-        return {
-          status: result.status,
-          missionId: result.missionId,
-          stepId: result.stepId,
-          result: {
-            content: result.result.content,
-            provider: result.result.provider,
-            model: result.result.model,
+    registry.register({
+      toolId: action.toolId,
+      requiredPermissions: tool.requiredPermissions,
+
+      handler: async (payload, context): Promise<JsonValue> => {
+        const missionId = readIdentifier(payload, "missionId");
+        const stepId = readIdentifier(payload, "stepId");
+
+        const result = await executeMissionStepWithAI(
+          database,
+          {
+            missionId,
+            stepId,
+            userId: context.userId,
+            permissions: context.permissions,
+            retry: action.retry || context.retry === true,
           },
-        };
-      }
+          provider,
+          fallbackProvider
+        );
 
-      if (result.status === "failed") {
+        if (result.status === "completed") {
+          return {
+            status: result.status,
+            missionId: result.missionId,
+            stepId: result.stepId,
+            result: {
+              content: result.result.content,
+              provider: result.result.provider,
+              model: result.result.model,
+            },
+          };
+        }
+
+        if (result.status === "failed") {
+          return {
+            status: result.status,
+            missionId: result.missionId,
+            stepId: result.stepId,
+            error: result.error,
+          };
+        }
+
+        if (result.status === "not_ready") {
+          return {
+            status: result.status,
+            reason: result.reason,
+          };
+        }
+
         return {
-          status: result.status,
-          missionId: result.missionId,
-          stepId: result.stepId,
-          error: result.error,
+          status: "not_found",
         };
-      }
-
-      if (result.status === "not_ready") {
-        return {
-          status: result.status,
-          reason: result.reason,
-        };
-      }
-
-      return {
-        status: "not_found",
-      };
-    },
-  });
+      },
+    });
+  }
 }

@@ -24,6 +24,7 @@ interface ApprovalRow {
   expires_at: string;
   approved_at: string | null;
   consumed_at: string | null;
+  retry_count: number;
 }
 
 interface MissionRow {
@@ -97,6 +98,7 @@ class FakeD1Database {
         expires_at: String(values[6]),
         approved_at: null,
         consumed_at: null,
+        retry_count: 0,
       };
 
       this.approvals.set(row.approval_id, row);
@@ -133,6 +135,27 @@ class FakeD1Database {
         matchesHash
       ) {
         approval.status = "expired";
+        return { meta: { changes: 1 } };
+      }
+
+      return { meta: { changes: 0 } };
+    }
+
+    if (
+      query.includes("UPDATE action_approvals") &&
+      query.includes("SET status = 'approved'")
+    ) {
+      const approval = this.approvals.get(String(values[1]));
+
+      if (
+        approval &&
+        approval.user_id === String(values[2]) &&
+        approval.status === "pending" &&
+        approval.expires_at > String(values[3])
+      ) {
+        approval.status = "approved";
+        approval.approved_at = String(values[0]);
+
         return { meta: { changes: 1 } };
       }
 
@@ -205,6 +228,9 @@ class FakeD1Database {
         tool_id: approval.tool_id,
         action_payload: approval.action_payload,
         status: approval.status,
+        retry_count: approval.retry_count,
+        payload_hash: approval.payload_hash,
+        expires_at: approval.expires_at,
       } as T;
     }
 
@@ -244,15 +270,28 @@ class FakeD1Database {
       const { query, values } = statement;
 
       if (query.includes("UPDATE missions")) {
-        const mission = this.missions.get(String(values[2]));
+                const [
+          newMissionData,
+          newStatus,
+          updatedAt,
+          completedAt,
+          missionId,
+          userId,
+          expectedData,
+        ] = values;
+
+        const mission = this.missions.get(String(missionId));
 
         if (
           mission &&
-          mission.user_id === String(values[3]) &&
-          mission.mission_data === String(values[4])
+          mission.user_id === String(userId) &&
+          mission.mission_data === String(expectedData)
         ) {
-          mission.mission_data = String(values[0]);
-          mission.updated_at = String(values[1]);
+          mission.mission_data = String(newMissionData);
+          mission.updated_at = String(updatedAt);
+          mission.status = String(newStatus);
+mission.completed_at =
+  completedAt == null ? null : String(completedAt);
           this.lastChanges = 1;
         } else {
           this.lastChanges = 0;

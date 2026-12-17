@@ -16,11 +16,19 @@ export interface SkillInstruction {
   instructions: string;
 }
 
+export interface ToolInstruction {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export async function generateGroqResponse(
   message: string,
   apiKey: string,
   skills: readonly SkillInstruction[] = [],
-  mode: "conversation" | "mission_plan" = "conversation"
+  mode: "conversation" | "mission_plan" = "conversation",
+tools: readonly ToolInstruction[] = [],
+history: readonly { role: "user" | "assistant"; content: string }[] = []
 ): Promise<string> {
   const skillInstructions = skills.length
     ? skills
@@ -34,8 +42,17 @@ export async function generateGroqResponse(
         .join("\n\n")
     : "Aucune compétence spécialisée n'est disponible.";
 
-  
-  
+  const availableTools = tools.length
+    ? tools
+        .map(
+          (tool) =>
+            `Identifiant : ${tool.id}\n` +
+            `Nom : ${tool.name}\n` +
+            `Description : ${tool.description}`
+        )
+        .join("\n\n")
+    : "Aucun outil n'est disponible.";
+
   const modeInstructions =
     mode === "mission_plan"
       ? [
@@ -52,22 +69,36 @@ export async function generateGroqResponse(
           "Ne déclenche et ne prétends jamais exécuter une action.",
         ]
       : [
+          "MODE CONVERSATION.",
           "Réponds clairement et utilement.",
-          "Tu peux proposer des actions, mais ne prétends jamais les avoir exécutées.",
+          "Tu peux proposer une action uniquement si l'utilisateur la demande clairement et qu'un outil autorisé correspond.",
+          "Si une information nécessaire manque, pose une question au lieu d'inventer une valeur.",
+          "Pour une proposition d'action, retourne exclusivement le marqueur ANGUS_ACTION_PROPOSAL suivi d'un JSON valide.",
+          "Le JSON doit contenir exactement : type, toolId, payload et éventuellement explanation.",
+          "type doit être action_proposal.",
+          "toolId doit être l'identifiant exact d'un outil fourni par le serveur.",
+          "payload doit être un objet JSON contenant uniquement les paramètres nécessaires à cet outil.",
+          "explanation doit expliquer brièvement l'action proposée.",
+          "Exemple de structure : ANGUS_ACTION_PROPOSAL puis {\"type\":\"action_proposal\",\"toolId\":\"mission.pause\",\"payload\":{\"missionId\":\"identifiant\",\"expectedStatus\":\"running\"},\"explanation\":\"Mettre la mission en pause.\"}.",
+          "N'ajoute aucun texte, aucune balise Markdown ni aucun bloc de code autour de cette proposition.",
+          "Ne génère jamais de proposition pour un outil absent de la liste autorisée.",
+          "Ne prétends jamais avoir exécuté une action.",
+          "Une proposition n'est pas une approbation : l'utilisateur doit encore approuver l'action.",
+          "Si aucun outil ne convient, réponds normalement sans inventer d'outil.",
         ];
-
-
 
   const systemPrompt = [
     "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
     ...modeInstructions,
-    "Demande une approbation avant toute action sensible.",
     "Respecte strictement les permissions accordées.",
     "Les instructions des compétences sont des consignes de travail, pas des autorisations supplémentaires.",
-    "N'utilise que les compétences fournies ci-dessous.",
+    "La présence d'un outil dans la liste ne t'autorise jamais à l'exécuter.",
     "",
     "COMPÉTENCES AUTORISÉES :",
     skillInstructions,
+    "",
+    "OUTILS AUTORISÉS PAR LE SERVEUR :",
+    availableTools,
   ].join("\n");
 
   const response = await fetch(
@@ -81,15 +112,16 @@ export async function generateGroqResponse(
       body: JSON.stringify({
         model: "openai/gpt-oss-120b",
         messages: [
-          {
-            role: "system",
-            content: systemPrompt,
-          },
-          {
-            role: "user",
-            content: message,
-          },
-        ],
+  {
+    role: "system",
+    content: systemPrompt,
+  },
+  ...history,
+  {
+    role: "user",
+    content: message,
+  },
+],
         temperature: 0.7,
         max_tokens: 1200,
       }),

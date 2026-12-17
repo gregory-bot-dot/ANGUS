@@ -20,7 +20,9 @@ export interface MissionStepDatabase {
 }
 
 export type MissionStepTransition =
+  | "approve"
   | "start"
+  | "retry"
   | "complete"
   | "fail";
 
@@ -29,11 +31,21 @@ const TRANSITIONS: Record<
   {
     from: MissionStepStatus;
     to: MissionStepStatus;
-    event: "started" | "completed" | "failed";
+    event: "started" | "completed" | "failed" | "approved";
   }
 > = {
+  approve: {
+    from: "awaiting_approval",
+    to: "ready",
+    event: "approved",
+  },
   start: {
     from: "ready",
+    to: "running",
+    event: "started",
+  },
+  retry: {
+    from: "failed",
     to: "running",
     event: "started",
   },
@@ -84,9 +96,7 @@ function parseMission(data: string): Mission {
   return parsed as Mission;
 }
 
-function validateStep(
-  step: MissionStep
-): void {
+function validateStep(step: MissionStep): void {
   if (
     !step ||
     typeof step !== "object" ||
@@ -98,6 +108,69 @@ function validateStep(
     !Array.isArray(step.dependsOn)
   ) {
     throw new Error("Données d'étape invalides.");
+  }
+}
+
+function synchronizeMissionStatus(
+  mission: Mission,
+  transition: MissionStepTransition,
+  updatedAt: string
+): void {
+  if (transition === "start" || transition === "retry") {
+    mission.status = "running";
+    delete mission.completedAt;
+    delete mission.error;
+    return;
+  }
+
+  if (transition === "fail") {
+    mission.status = "failed";
+    delete mission.completedAt;
+    return;
+  }
+
+  if (transition === "approve") {
+    if (
+      mission.steps.some(
+        (step) => step.status === "awaiting_approval"
+      )
+    ) {
+      mission.status = "awaiting_approval";
+    } else if (
+      mission.steps.some((step) => step.status === "running")
+    ) {
+      mission.status = "running";
+    } else {
+      mission.status = "planned";
+    }
+
+    return;
+  }
+
+  if (transition === "complete") {
+    if (
+      mission.steps.every(
+        (step) =>
+          step.status === "completed" ||
+          step.status === "skipped"
+      )
+    ) {
+      mission.status = "completed";
+      mission.completedAt = updatedAt;
+      delete mission.error;
+      return;
+    }
+
+    if (
+      mission.steps.some(
+        (step) => step.status === "awaiting_approval"
+      )
+    ) {
+      mission.status = "awaiting_approval";
+      return;
+    }
+
+    mission.status = "running";
   }
 }
 
@@ -143,7 +216,10 @@ export async function transitionMissionStep(
 
   let serializedResult: string | undefined;
 
-  if (input.transition === "complete" && input.result !== undefined) {
+  if (
+    input.transition === "complete" &&
+    input.result !== undefined
+  ) {
     try {
       serializedResult = JSON.stringify(input.result);
 
@@ -178,6 +254,16 @@ export async function transitionMissionStep(
     return { status: "not_found_or_conflict" };
   }
 
+  if (
+    (input.transition === "start" ||
+      input.transition === "retry") &&
+    mission.status !== "planned" &&
+    mission.status !== "running" &&
+    !(input.transition === "retry" && mission.status === "failed")
+  ) {
+    return { status: "not_found_or_conflict" };
+  }
+
   const matchingSteps = mission.steps.filter(
     (step) => step.id === input.stepId
   );
@@ -196,7 +282,10 @@ export async function transitionMissionStep(
     return { status: "not_found_or_conflict" };
   }
 
-  if (input.transition === "start") {
+  if (
+    input.transition === "start" ||
+    input.transition === "retry"
+  ) {
     const dependenciesCompleted = step.dependsOn.every(
       (dependencyId) =>
         mission.steps.some(
@@ -211,11 +300,26 @@ export async function transitionMissionStep(
     }
   }
 
-    const updatedAt = now.toISOString();
+  const nextStepStatus: MissionStepStatus =
+    input.transition === "approve" &&
+    !step.dependsOn.every((dependencyId) =>
+      mission.steps.some(
+        (dependency) =>
+          dependency.id === dependencyId &&
+          dependency.status === "completed"
+      )
+    )
+      ? "pending"
+      : definition.to;
+
+  const updatedAt = now.toISOString();
 
   const completedStepIds = new Set(
     mission.steps
-      .filter((currentStep) => currentStep.status === "completed")
+      .filter(
+        (currentStep) =>
+          currentStep.status === "completed"
+      )
       .map((currentStep) => currentStep.id)
   );
 
@@ -227,7 +331,7 @@ export async function transitionMissionStep(
     ...mission,
     updatedAt,
     steps: mission.steps.map((currentStep) => {
-            if (currentStep.id !== input.stepId) {
+      if (currentStep.id !== input.stepId) {
         if (
           input.transition === "complete" &&
           currentStep.status === "pending" &&
@@ -247,10 +351,13 @@ export async function transitionMissionStep(
 
       const updatedStep: MissionStep = {
         ...currentStep,
-        status: definition.to,
+        status: nextStepStatus,
       };
 
-      if (input.transition === "start") {
+      if (
+        input.transition === "start" ||
+        input.transition === "retry"
+      ) {
         delete updatedStep.result;
         delete updatedStep.error;
       }
@@ -274,20 +381,30 @@ export async function transitionMissionStep(
     }),
   };
 
+  synchronizeMissionStatus(
+    updatedMission,
+    input.transition,
+    updatedAt
+  );
+
   const eventId = crypto.randomUUID();
 
   const updateMission = database
     .prepare(
       `UPDATE missions
        SET mission_data = ?,
-           updated_at = ?
+           status = ?,
+           updated_at = ?,
+           completed_at = ?
        WHERE id = ?
          AND user_id = ?
          AND mission_data = ?`
     )
     .bind(
       JSON.stringify(updatedMission),
+      updatedMission.status,
       updatedAt,
+      updatedMission.completedAt ?? null,
       input.missionId,
       input.userId,
       row.mission_data
@@ -317,7 +434,7 @@ export async function transitionMissionStep(
       input.userId,
       definition.event,
       definition.from,
-      definition.to,
+      nextStepStatus,
       updatedAt
     );
 
@@ -338,6 +455,6 @@ export async function transitionMissionStep(
 
   return {
     status: "updated",
-    stepStatus: definition.to,
+    stepStatus: nextStepStatus,
   };
 }

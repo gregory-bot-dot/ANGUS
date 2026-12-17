@@ -1,0 +1,187 @@
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateRequest: vi.fn(),
+  buildAuthenticatedContext: vi.fn(),
+  getMission: vi.fn(),
+  executeMissionStepWithAI: vi.fn(),
+  createAIProvider: vi.fn(),
+  createFallbackProvider: vi.fn(),
+}));
+
+vi.mock("./auth.js", () => ({
+  authenticateRequest: mocks.authenticateRequest,
+}));
+
+vi.mock("./context.js", () => ({
+  buildAuthenticatedContext: mocks.buildAuthenticatedContext,
+}));
+
+vi.mock("./mission-store.js", () => ({
+  getMission: mocks.getMission,
+}));
+
+vi.mock("./mission-step-ai-executor.js", () => ({
+  executeMissionStepWithAI: mocks.executeMissionStepWithAI,
+}));
+
+vi.mock("./providers/factory.js", () => ({
+  createAIProvider: mocks.createAIProvider,
+  createFallbackProvider: mocks.createFallbackProvider,
+}));
+
+import { handleMissionAdvanceRequest } from "./mission-advance-route.js";
+
+const missionId = "mission-failure-stop-001";
+
+const identity = {
+  userId: "user-verified",
+  issuer: "firebase",
+  authenticatedAt: "2026-12-16T07:00:00.000Z",
+};
+
+const context = {
+  identity,
+  permissions: ["read", "prepare"],
+};
+
+const firstStep = {
+  id: "step-001",
+  missionId,
+  title: "Première étape",
+  description: "Étape qui va échouer.",
+  status: "ready",
+  skillIds: [],
+  toolIds: [],
+  requiredPermissions: ["prepare"],
+  dependsOn: [],
+};
+
+const secondStep = {
+  id: "step-002",
+  missionId,
+  title: "Deuxième étape",
+  description: "Étape indépendante qui ne doit pas démarrer.",
+  status: "ready",
+  skillIds: [],
+  toolIds: [],
+  requiredPermissions: ["prepare"],
+  dependsOn: [],
+};
+
+const initialMission = {
+  id: missionId,
+  userId: identity.userId,
+  title: "Mission avec erreur",
+  objective: "Vérifier l'arrêt après un échec.",
+  status: "planned",
+  createdAt: "2026-12-16T07:00:00.000Z",
+  updatedAt: "2026-12-16T07:00:00.000Z",
+  steps: [firstStep, secondStep],
+};
+
+const failedMission = {
+  ...initialMission,
+  status: "failed",
+  steps: [
+    {
+      ...firstStep,
+      status: "failed",
+    },
+    secondStep,
+  ],
+};
+
+const env = {
+  ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
+  GROQ_API_KEY: "test-key",
+  DB: {} as never,
+} as Parameters<typeof handleMissionAdvanceRequest>[1];
+
+function createRequest() {
+  return new Request(
+    `https://angus.test/api/v1/missions/${missionId}/advance`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-token",
+      },
+    }
+  );
+}
+
+describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mocks.authenticateRequest.mockResolvedValue(identity);
+    mocks.buildAuthenticatedContext.mockResolvedValue(context);
+
+    mocks.getMission
+      .mockResolvedValueOnce(initialMission)
+      .mockResolvedValueOnce(failedMission);
+
+    mocks.createAIProvider.mockReturnValue({
+      id: "groq",
+      model: "test-model",
+      generate: vi.fn(),
+    });
+
+    mocks.createFallbackProvider.mockReturnValue(null);
+
+    mocks.executeMissionStepWithAI.mockResolvedValue({
+      status: "failed",
+      missionId,
+      stepId: "step-001",
+      error: "Échec simulé du fournisseur IA.",
+    });
+  });
+
+  it("arrête la mission après un échec sans exécuter les étapes suivantes", async () => {
+    const response = await handleMissionAdvanceRequest(
+      createRequest(),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("success");
+    expect(result.outcome).toBe("step_failed");
+
+    expect(result.processedStepIds).toEqual([
+      "step-001",
+    ]);
+
+    expect(result.processedStepIds).not.toContain(
+      "step-002"
+    );
+
+    expect(result.processedSteps).toHaveLength(1);
+    expect(result.processedSteps[0].status).toBe("failed");
+    expect(result.processedSteps[0].error).toBe(
+      "Échec simulé du fournisseur IA."
+    );
+
+    expect(result.mission.status).toBe("failed");
+    expect(result.mission.steps[1].status).toBe("ready");
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledWith(
+      env.DB,
+      {
+        missionId,
+        stepId: "step-001",
+        userId: identity.userId,
+        permissions: ["read", "prepare"],
+        preparationOnly: true,
+      },
+      expect.any(Object),
+      null
+    );
+
+    expect(mocks.getMission).toHaveBeenCalledTimes(2);
+  });
+});

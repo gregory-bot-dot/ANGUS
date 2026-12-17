@@ -64,6 +64,53 @@ const DEFAULT_SKILLS: SkillManifest[] = [
       "reformuler",
     ],
   },
+  {
+    id: "gestion-missions",
+    name: "Gestion des missions",
+    description: "Prépare et pilote les opérations liées aux missions ANGUS.",
+    version: "1.0.0",
+    instructions:
+      "Identifie l'opération demandée. Les actions de modification nécessitent toujours une approbation explicite. Ne contourne jamais les permissions.",
+    tools: [
+      "mission.pause",
+      "mission.resume",
+      "mission.cancel",
+      "mission.step.execute-ai",
+      "mission.step.retry-ai",
+    ],
+    permissions: ["modify"],
+    tags: ["mission", "execution", "pilotage"],
+    aliases: [
+      "gerer une mission",
+      "mettre en pause",
+      "reprendre une mission",
+      "annuler une mission",
+      "relancer une etape",
+    ],
+  },
+  {
+    id: "gestion-github",
+    name: "Gestion du dépôt GitHub",
+    description:
+      "Prépare et propose des modifications contrôlées dans le dépôt ANGUS.",
+    version: "1.0.0",
+    instructions:
+      "Analyse la demande concernant le dépôt ANGUS. Prépare une modification précise et limitée. Utilise uniquement l'outil GitHub autorisé par le serveur. Toute écriture doit être proposée pour approbation explicite. Ne prétends jamais qu'un fichier a été modifié avant confirmation de l'exécution.",
+    tools: ["github.file.update"],
+    permissions: ["modify"],
+    tags: ["github", "depot", "repository", "code"],
+    aliases: [
+      "github",
+      "git hub",
+      "depot angus",
+      "repository",
+      "modifier un fichier",
+      "modifier le code",
+      "mettre a jour un fichier",
+      "commit",
+      "ecriture github",
+    ],
+  },
 ];
 
 export function createDefaultSkillRegistry(): SkillRegistry {

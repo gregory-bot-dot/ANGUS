@@ -141,7 +141,45 @@ describe("ANGUS — Groq et compétences", () => {
     );
     expect(prompt).toContain("Ne génère aucun toolId");
   });
+  it("transmet uniquement les outils fournis dans le prompt", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "Action proposée." } }],
+        }),
+        { status: 200 }
+      )
+    );
 
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateGroqResponse(
+      "Mets la mission en pause",
+      "test-api-key",
+      [],
+      "conversation",
+      [
+        {
+          id: "mission.pause",
+          name: "Mettre en pause",
+          description: "Met une mission en pause.",
+        },
+      ]
+    );
+
+    const body = JSON.parse(
+      fetchMock.mock.calls[0][1].body as string
+    );
+    const prompt = body.messages[0].content;
+
+    expect(prompt).toContain("OUTILS AUTORISÉS PAR LE SERVEUR");
+    expect(prompt).toContain("mission.pause");
+    expect(prompt).toContain("Mettre en pause");
+    expect(prompt).not.toContain("mission.cancel");
+expect(prompt).toContain(
+  "La présence d'un outil dans la liste ne t'autorise jamais à l'exécuter."
+);
+  });
   it("remonte une erreur structurée lorsque Groq dépasse son quota", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response("Rate limit exceeded", { status: 429 })
@@ -156,4 +194,53 @@ describe("ANGUS — Groq et compétences", () => {
       status: 429,
     });
   });
+
+  it("impose le format structuré des propositions sans autoriser leur exécution", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: "Réponse de test.",
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateGroqResponse(
+      "Mets ma mission en pause",
+      "test-api-key",
+      [],
+      "conversation",
+      [
+        {
+          id: "mission.pause",
+          name: "Mettre en pause",
+          description: "Met une mission en pause.",
+        },
+      ]
+    );
+
+    const body = JSON.parse(
+      fetchMock.mock.calls[0][1].body as string
+    );
+    const prompt = body.messages[0].content;
+
+    expect(prompt).toContain("ANGUS_ACTION_PROPOSAL");
+    expect(prompt).toContain('"type":"action_proposal"');
+    expect(prompt).toContain('"toolId":"mission.pause"');
+    expect(prompt).toContain(
+      "l'utilisateur doit encore approuver"
+    );
+    expect(prompt).toContain(
+      "Ne prétends jamais avoir exécuté une action."
+    );
+  });
+
 });

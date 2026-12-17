@@ -18,7 +18,7 @@ import { ActionHandlerRegistry } from "./action-handler-registry.js";
 describe("ANGUS — Cycle réel des approbations D1", () => {
   const database = env.DB as unknown as ApprovalDatabase;
 
-    beforeAll(async () => {
+  beforeAll(async () => {
     await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS action_approvals (
         approval_id TEXT PRIMARY KEY,
@@ -30,7 +30,9 @@ describe("ANGUS — Cycle réel des approbations D1", () => {
         created_at TEXT NOT NULL,
         expires_at TEXT NOT NULL,
         approved_at TEXT,
-        consumed_at TEXT
+        consumed_at TEXT,
+        retry_count INTEGER NOT NULL DEFAULT 0
+          CHECK (retry_count BETWEEN 0 AND 1)
       )
     `).run();
 

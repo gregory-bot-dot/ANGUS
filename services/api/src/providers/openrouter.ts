@@ -104,16 +104,19 @@ export class OpenRouterProvider implements AIProvider {
         },
         body: JSON.stringify({
           model: this.model,
-          messages: [
-            {
-              role: "system",
-              content: systemPrompt,
-            },
-            {
-              role: "user",
-              content: request.message,
-            },
-          ],
+          
+messages: [
+  {
+    role: "system",
+    content: systemPrompt,
+  },
+  ...(request.history ?? []),
+  {
+    role: "user",
+    content: request.message,
+  },
+],
+
           temperature: 0.7,
           max_tokens: 1200,
         }),

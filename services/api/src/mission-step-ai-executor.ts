@@ -61,6 +61,8 @@ export interface MissionStepAIExecutionInput {
   stepId: string;
   userId: string;
   permissions: readonly PermissionLevel[];
+  retry?: boolean;
+  preparationOnly?: boolean;
 }
 
 function findStep(
@@ -79,17 +81,56 @@ function findStep(
 function validateExecution(
   mission: Mission,
   step: MissionStep,
-  permissions: readonly PermissionLevel[]
+  permissions: readonly PermissionLevel[],
+  retry: boolean,
+  preparationOnly: boolean
 ): string | null {
-  if (
-    mission.status !== "planned" &&
-    mission.status !== "running"
-  ) {
-    return "La mission n'est pas dans un état exécutable.";
-  }
+  if (preparationOnly) {
+    if (
+      !permissions.includes("read") ||
+      !permissions.includes("prepare")
+    ) {
+      return "Les permissions read et prepare sont nécessaires.";
+    }
 
-  if (step.status !== "ready") {
-    return "L'étape n'est pas prête à être exécutée.";
+    if (
+      mission.status !== "planned" &&
+      mission.status !== "running"
+    ) {
+      return "La mission n'est pas dans un état autorisé pour une préparation.";
+    }
+
+    if (step.status !== "ready") {
+      return "Seule une étape prête peut être préparée directement.";
+    }
+
+    if (
+      step.requiredPermissions.some(
+        (permission) =>
+          permission === "modify" ||
+          permission === "sensitive"
+      )
+    ) {
+      return "Cette étape nécessite une approbation et ne peut pas utiliser la préparation directe.";
+    }
+  } else {
+    if (
+      mission.status !== "planned" &&
+      mission.status !== "running" &&
+      !(retry && mission.status === "failed")
+    ) {
+      return "La mission n'est pas dans un état exécutable.";
+    }
+
+    if (
+      retry
+        ? step.status !== "failed" && step.status !== "ready"
+        : step.status !== "ready"
+    ) {
+      return retry
+        ? "L'étape n'est pas dans un état autorisé pour une reprise."
+        : "L'étape n'est pas prête à être exécutée.";
+    }
   }
 
   if (
@@ -107,6 +148,17 @@ function validateExecution(
 
     if (!skill) {
       return `Compétence inconnue : ${skillId}.`;
+    }
+
+    if (
+      preparationOnly &&
+      skill.permissions.some(
+        (permission) =>
+          permission === "modify" ||
+          permission === "sensitive"
+      )
+    ) {
+      return `La compétence ${skillId} nécessite une approbation.`;
     }
 
     if (
@@ -161,6 +213,30 @@ function buildExecutionMessage(
   mission: Mission,
   step: MissionStep
 ): string {
+  const dependencyResults = step.dependsOn.flatMap(
+    (dependencyId) => {
+      const dependency = mission.steps.find(
+        (candidate) => candidate.id === dependencyId
+      );
+
+      if (
+        !dependency ||
+        dependency.status !== "completed" ||
+        dependency.result === undefined
+      ) {
+        return [];
+      }
+
+      return [
+        `Dépendance : ${dependency.title}`,
+        `Résultat : ${
+          JSON.stringify(dependency.result) ??
+          String(dependency.result)
+        }`,
+      ];
+    }
+  );
+
   return [
     "Tu exécutes une étape d'une mission ANGUS.",
     "",
@@ -169,9 +245,17 @@ function buildExecutionMessage(
     "",
     `Étape : ${step.title}`,
     `Description : ${step.description}`,
+    ...(dependencyResults.length > 0
+      ? [
+          "",
+          "Résultats des étapes préalables terminées :",
+          ...dependencyResults,
+        ]
+      : []),
     "",
     "Consignes :",
     "- Travaille uniquement sur cette étape.",
+    "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
     "- N'invente pas de résultat ni d'action externe.",
     "- Si une information manque, indique-le clairement.",
@@ -182,9 +266,10 @@ function buildExecutionMessage(
 /**
  * Exécute une étape intellectuelle avec le fournisseur IA.
  *
- * Cette fonction ne lance aucun outil externe.
- * L'appelant doit avoir obtenu l'approbation requise
- * avant de déclencher cette exécution.
+ * Le mode preparationOnly est réservé aux étapes read/prepare.
+ * Il interdit les actions modify/sensitive et les outils externes.
+ *
+ * Le mode normal conserve le circuit existant d'exécution approuvée.
  */
 export async function executeMissionStepWithAI(
   database: MissionStepAIExecutionDatabase,
@@ -197,9 +282,27 @@ export async function executeMissionStepWithAI(
     !input.missionId?.trim() ||
     !input.stepId?.trim() ||
     !input.userId?.trim() ||
-    !Array.isArray(input.permissions)
+    !Array.isArray(input.permissions) ||
+    (
+      input.retry !== undefined &&
+      typeof input.retry !== "boolean"
+    ) ||
+    (
+      input.preparationOnly !== undefined &&
+      typeof input.preparationOnly !== "boolean"
+    )
   ) {
     throw new Error("Contexte d'exécution invalide.");
+  }
+
+  const retry = input.retry === true;
+  const preparationOnly = input.preparationOnly === true;
+
+  if (preparationOnly && retry) {
+    return {
+      status: "not_ready",
+      reason: "La reprise directe n'est pas autorisée pour ce mode de préparation.",
+    };
   }
 
   const mission = await getMission(
@@ -221,7 +324,9 @@ export async function executeMissionStepWithAI(
   const validationError = validateExecution(
     mission,
     step,
-    input.permissions
+    input.permissions,
+    retry,
+    preparationOnly
   );
 
   if (validationError) {
@@ -237,7 +342,10 @@ export async function executeMissionStepWithAI(
       missionId: input.missionId,
       stepId: input.stepId,
       userId: input.userId,
-      transition: "start",
+      transition:
+        retry && step.status === "failed"
+          ? "retry"
+          : "start",
     }
   );
 
@@ -276,7 +384,9 @@ export async function executeMissionStepWithAI(
     }
 
     if (!content.trim()) {
-      throw new Error("Le fournisseur IA a retourné un résultat vide.");
+      throw new Error(
+        "Le fournisseur IA a retourné un résultat vide."
+      );
     }
   } catch {
     const errorMessage =

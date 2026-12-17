@@ -25,7 +25,7 @@ describe("GroqProvider", () => {
     );
   });
 
-  it("transmet la demande et les compétences au moteur Groq", async () => {
+  it("transmet les compétences et les outils au moteur Groq", async () => {
     vi.mocked(generateGroqResponse).mockResolvedValue(
       "Réponse de test"
     );
@@ -41,6 +41,13 @@ describe("GroqProvider", () => {
           instructions: "Classe les priorités.",
         },
       ],
+      tools: [
+        {
+          id: "mission.pause",
+          name: "Mettre en pause",
+          description: "Met une mission en pause.",
+        },
+      ],
     };
 
     const result = await provider.generate(request);
@@ -50,11 +57,13 @@ describe("GroqProvider", () => {
       request.message,
       "test-api-key",
       request.skills,
-      undefined
+      undefined,
+      request.tools,
+      []
     );
   });
 
-  it("transmet le mode de planification au moteur Groq", async () => {
+  it("transmet le mode de planification et une liste vide d'outils", async () => {
     vi.mocked(generateGroqResponse).mockResolvedValue(
       '{"title":"Planning","steps":[]}'
     );
@@ -71,7 +80,9 @@ describe("GroqProvider", () => {
       "Organise mon projet",
       "test-api-key",
       [],
-      "mission_plan"
+      "mission_plan",
+      [],
+      []
     );
   });
 });

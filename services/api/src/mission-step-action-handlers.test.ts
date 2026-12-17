@@ -33,13 +33,14 @@ describe("ANGUS — Gestionnaires des étapes de mission", () => {
     vi.clearAllMocks();
   });
 
-  it("enregistre les trois actions", () => {
+  it("enregistre les quatre actions", () => {
     const registry = createRegistry();
 
     expect(registry.has("mission.step.start")).toBe(true);
+    expect(registry.has("mission.step.retry")).toBe(true);
     expect(registry.has("mission.step.complete")).toBe(true);
     expect(registry.has("mission.step.fail")).toBe(true);
-    expect(registry.size).toBe(3);
+    expect(registry.size).toBe(4);
   });
 
   it("démarre une étape avec l'identité authentifiée", async () => {
@@ -66,6 +67,41 @@ describe("ANGUS — Gestionnaires des étapes de mission", () => {
         stepId: "step-001",
         userId: "user-verified",
         transition: "start",
+      }
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      missionId: "mission-001",
+      stepId: "step-001",
+      stepStatus: "running",
+    });
+  });
+
+  it("reprend une étape échouée après approbation", async () => {
+    const registry = createRegistry();
+
+    mockedTransition.mockResolvedValue({
+      status: "updated",
+      stepStatus: "running",
+    });
+
+    const result = await registry.execute(
+      "mission.step.retry",
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+      },
+      context
+    );
+
+    expect(mockedTransition).toHaveBeenCalledWith(
+      database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-verified",
+        transition: "retry",
       }
     );
 
@@ -177,7 +213,7 @@ describe("ANGUS — Gestionnaires des étapes de mission", () => {
 
     await expect(
       registry.execute(
-        "mission.step.start",
+        "mission.step.retry",
         {
           missionId: "mission-001",
           stepId: "step-001",

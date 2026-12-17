@@ -65,7 +65,7 @@ function createDatabase(
           return statement;
         },
 
-                async all<T>() {
+        async all<T>() {
           if (query.includes("SELECT mission_data")) {
             return {
               results: [
@@ -82,13 +82,15 @@ function createDatabase(
       return statement;
     }),
 
-        batch: vi.fn(async (batchStatements: any[]) => {
+    batch: vi.fn(async (batchStatements: any[]) => {
       const update = batchStatements[0];
       const event = batchStatements[1];
 
       const [
         newMissionData,
-        ,
+        newStatus,
+        updatedAt,
+        completedAt,
         missionId,
         userId,
         expectedData,
@@ -110,6 +112,16 @@ function createDatabase(
       }
 
       storedMission = newMissionData as string;
+
+      const updatedMission = JSON.parse(
+        storedMission
+      ) as Mission;
+
+      expect(updatedMission.status).toBe(newStatus);
+      expect(updatedMission.updatedAt).toBe(updatedAt);
+      expect(updatedMission.completedAt ?? null).toBe(
+        completedAt ?? null
+      );
 
       events.push({
         id: event.values[0],
@@ -169,7 +181,7 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.events[0].to_status).toBe("running");
   });
 
-    it("bloque le démarrage si une dépendance n'est pas terminée", async () => {
+  it("bloque le démarrage si une dépendance n'est pas terminée", async () => {
     const mission = createMission();
     mission.steps[1].status = "ready";
 
@@ -218,6 +230,65 @@ describe("ANGUS — Mission step store", () => {
     });
 
     expect(mock.getMission().steps[1].status).toBe("running");
+  });
+
+  it("approuve une étape indépendante sans la démarrer", async () => {
+    const mission = createMission();
+    mission.status = "awaiting_approval";
+    mission.steps[0].status = "awaiting_approval";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "approve",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "ready",
+    });
+
+    expect(mock.getMission().steps[0].status).toBe("ready");
+    expect(mock.getMission().status).toBe("planned");
+    expect(mock.events[0].event_type).toBe("approved");
+    expect(mock.events[0].from_status).toBe("awaiting_approval");
+    expect(mock.events[0].to_status).toBe("ready");
+  });
+
+  it("garde une étape approuvée en attente si ses dépendances ne sont pas terminées", async () => {
+    const mission = createMission();
+    mission.status = "awaiting_approval";
+    mission.steps[1].status = "awaiting_approval";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "approve",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "pending",
+    });
+
+    expect(mock.getMission().steps[1].status).toBe("pending");
+    expect(mock.getMission().status).toBe("planned");
+    expect(mock.events[0].event_type).toBe("approved");
+    expect(mock.events[0].to_status).toBe("pending");
   });
 
   it("termine une étape et conserve son résultat", async () => {
@@ -489,5 +560,131 @@ describe("ANGUS — Mission step store", () => {
     ).rejects.toThrow("Identifiant invalide.");
 
     expect(mock.batch).not.toHaveBeenCalled();
+  });
+
+  it("bloque le démarrage d'une étape si la mission est en pause", async () => {
+    const mission = createMission();
+    mission.status = "paused";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "not_found_or_conflict",
+    });
+
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("bloque le démarrage d'une étape si la mission est annulée", async () => {
+    const mission = createMission();
+    mission.status = "cancelled";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "not_found_or_conflict",
+    });
+
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("exécute les étapes successivement et termine la mission", async () => {
+    const mock = createDatabase();
+
+    const firstStart = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(firstStart.status).toBe("updated");
+    expect(mock.getMission().steps[0].status).toBe("running");
+
+    const firstComplete = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+        result: { content: "Première étape terminée" },
+      },
+      fixedDate
+    );
+
+    expect(firstComplete.status).toBe("updated");
+    expect(mock.getMission().steps[0].status).toBe("completed");
+    expect(mock.getMission().steps[1].status).toBe("ready");
+
+    const secondStart = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "start",
+      },
+      fixedDate
+    );
+
+    expect(secondStart.status).toBe("updated");
+    expect(mock.getMission().steps[1].status).toBe("running");
+
+    const secondComplete = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "complete",
+        result: { content: "Deuxième étape terminée" },
+      },
+      fixedDate
+    );
+
+    const finalMission = mock.getMission();
+
+    expect(secondComplete.status).toBe("updated");
+    expect(finalMission.status).toBe("completed");
+    expect(finalMission.steps.every(
+      (step) => step.status === "completed"
+    )).toBe(true);
+    expect(finalMission.completedAt).toBe(fixedDate.toISOString());
+
+    expect(mock.events.map((event) => event.event_type)).toEqual([
+      "started",
+      "completed",
+      "started",
+      "completed",
+    ]);
   });
 });
