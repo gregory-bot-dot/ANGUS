@@ -34,3 +34,30 @@ const VALID_STATUSES: ProjectStatus[] = [
   "completed",
   "archived",
 ];
+function validateUserId(userId: string): void {
+  if (typeof userId !== "string" || !userId.trim()) {
+    throw new Error("Identifiant utilisateur invalide.");
+  }
+}
+
+function validateProject(project: Project, userId: string): void {
+  if (!project || typeof project !== "object") {
+    throw new Error("Projet invalide.");
+  }
+
+  if (project.userId !== userId) {
+    throw new Error("Le projet n'appartient pas à cet utilisateur.");
+  }
+
+  if (
+    typeof project.id !== "string" ||
+    !project.id.trim() ||
+    typeof project.name !== "string" ||
+    !project.name.trim() ||
+    !VALID_STATUSES.includes(project.status) ||
+    !Number.isFinite(Date.parse(project.createdAt)) ||
+    !Number.isFinite(Date.parse(project.updatedAt))
+  ) {
+    throw new Error("Données de projet invalides.");
+  }
+}
