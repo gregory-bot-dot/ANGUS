@@ -393,6 +393,7 @@ body: JSON.stringify({
 );
     [ ["Vous", message], ["ANGUS", result.message] ].forEach(([role, content]) => {
       const item = document.createElement("p");
+      item.className = role === "Vous" ? "chat-user" : "chat-assistant";
       item.textContent = role + " : " + content;
       chatMessages.append(item);
     });
