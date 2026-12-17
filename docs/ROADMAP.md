@@ -87,7 +87,95 @@ Objectif : améliorer l'interface d'ANGUS tout en lui donnant progressivement ac
    - Vérification et unification des résultats.
 
 Règle : aucune intégration pour faire du nombre. Chaque service doit répondre à un besoin concret d'ANGUS.
+Extension — Connecteurs d’applications et services
 
+Objectif : permettre à ANGUS de se connecter aux applications créées par l’utilisateur et aux services externes, au-delà des seuls fournisseurs d’intelligence artificielle.
+
+1. Applications prioritaires
+
+* Family Hub.
+* AI HUB.
+* O P’tites Mouettes.
+* ANGUS lui-même et ses futures API.
+* GitHub et Cloudflare.
+* Autres applications et services sélectionnés selon leur utilité réelle.
+
+2. Gestion centralisée des connexions
+
+* Enregistrer plusieurs connexions API dans un espace central.
+* Distinguer les fournisseurs IA des applications et services connectés.
+* Gérer les différents modes d’authentification : clé API, OAuth ou jeton dédié selon le service.
+* Chiffrer les secrets exclusivement côté serveur.
+* Ajouter, modifier, tester, activer, désactiver et révoquer les connexions.
+* Afficher leur état, leurs permissions et leurs éventuelles erreurs.
+
+3. Connecteurs intelligents
+
+* Créer un adaptateur spécifique pour chaque application ou service.
+* Définir les opérations disponibles et leurs paramètres.
+* Permettre à ANGUS de consulter les informations autorisées.
+* Permettre à ANGUS de préparer et déclencher des actions autorisées.
+* Normaliser les réponses pour que le CORE puisse exploiter les résultats.
+* Gérer les erreurs, quotas, indisponibilités et solutions de secours.
+
+4. Pilotage des applications personnelles
+
+ANGUS doit progressivement pouvoir :
+
+* Consulter les données autorisées de Family Hub.
+* Interagir avec les fonctions disponibles dans AI HUB.
+* Consulter et piloter les fonctions autorisées de O P’tites Mouettes.
+* Suivre l’état des applications et de leurs services.
+* Préparer des modifications et opérations.
+* Coordonner des actions entre plusieurs applications.
+
+5. Coordination inter-applications
+
+* Transmettre des informations entre applications lorsque cela est autorisé.
+* Utiliser plusieurs connecteurs dans une même mission.
+* Faire circuler les résultats d’une étape vers la suivante.
+* Vérifier les résultats de chaque opération.
+* Éviter les doublons et les répétitions d’actions.
+* Tracer les opérations dans ACTIVITY.
+
+6. Sécurité et approbations
+
+* Chaque connexion possède son propre périmètre de permissions.
+* Vérification des droits côté serveur.
+* Isolation stricte des données par utilisateur.
+* Aucun accès global automatique à une application.
+* Lecture seule par défaut lors des premières intégrations.
+* Approbation explicite avant les modifications et actions sensibles.
+* Journalisation des appels, décisions et résultats.
+* Possibilité de désactiver ou révoquer immédiatement une connexion.
+
+7. Architecture technique
+
+Construire progressivement :
+
+* Un registre central des connexions.
+* Un système générique de connecteurs.
+* Des adaptateurs spécifiques par application.
+* Un registre des outils exposés par chaque connecteur.
+* Un contrôle centralisé des permissions.
+* Une intégration au CORE, aux MISSIONS et à ACTIVITY.
+
+Le gestionnaire des fournisseurs IA reste une catégorie spécialisée et distincte de ces connecteurs.
+
+8. Ordre de réalisation
+
+1. Définir les contrats génériques de connexion et de connecteur.
+2. Finaliser le gestionnaire sécurisé des fournisseurs IA.
+3. Auditer les API de Family Hub, AI HUB et O P’tites Mouettes.
+4. Commencer par une connexion en lecture seule et un test de santé.
+5. Ajouter progressivement les opérations préparées.
+6. Ajouter les actions avec approbation.
+7. Relier les connecteurs au CORE et à l’orchestration des missions.
+8. Tester les échanges entre applications.
+
+Règle fondamentale : ne connecter que des services utiles. Chaque connecteur doit apporter une capacité concrète à ANGUS, avec des permissions limitées et des résultats vérifiables.
+
+Statut : accepté dans la vision produit ; conception et implémentation à réaliser.
 ### Phases produit
 
 1. **Relier réellement projets et missions — EN COURS**
