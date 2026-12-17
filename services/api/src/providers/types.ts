@@ -21,6 +21,7 @@ export interface ConversationHistoryMessage {
 }
 export interface AIProviderRequest {
   message: string;
+  history?: readonly ConversationHistoryMessage[];
   skills: readonly SkillInstruction[];
   tools?: readonly ToolInstruction[];
   mode?: AIProviderMode;
