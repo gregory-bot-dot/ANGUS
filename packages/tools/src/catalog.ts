@@ -105,6 +105,33 @@ export function createDefaultToolRegistry(): ToolRegistry {
         },
       },
     },
+    {
+      id: "github.file.update",
+      name: "Modifier un fichier GitHub",
+      description:
+        "Propose la création ou la modification d'un fichier dans le dépôt ANGUS. Exécution uniquement après approbation explicite.",
+      requiredPermissions: ["modify"],
+      inputSchema: {
+        path: {
+          type: "string",
+          required: true,
+          description: "Chemin du fichier dans le dépôt ANGUS.",
+          maxLength: 240,
+        },
+        content: {
+          type: "string",
+          required: true,
+          description: "Contenu complet proposé pour le fichier.",
+          maxLength: 10000,
+        },
+        commitMessage: {
+          type: "string",
+          required: true,
+          description: "Message du commit GitHub.",
+          maxLength: 200,
+        },
+      },
+    },
   ] as const;
 
   for (const tool of tools) {
