@@ -163,3 +163,34 @@ export async function listProjects(
   return result.results.map(parseProject);
 }
 
+/**
+ * Met à jour un projet appartenant à l'utilisateur connecté.
+ */
+export async function updateProject(
+  database: ProjectDatabase,
+  userId: string,
+  project: Project
+): Promise<{ id: string; status: "updated" | "not_found" }> {
+  validateUserId(userId);
+  validateProject(project, userId);
+  const result = await database
+    .prepare(
+      `UPDATE projects
+       SET name = ?, description = ?, status = ?, updated_at = ?
+       WHERE id = ? AND user_id = ?`
+    )
+    .bind(
+      project.name,
+      project.description,
+      project.status,
+      project.updatedAt,
+      project.id,
+      userId
+    )
+    .run();
+  return {
+    id: project.id,
+    status: result.meta?.changes ? "updated" : "not_found",
+  };
+}
+
