@@ -42,6 +42,13 @@ const ALLOWED_INPUT_TYPES: ToolInputType[] = [
   "boolean",
 ];
 
+const ALLOWED_FIELD_KEYS = [
+  "type",
+  "required",
+  "description",
+  "maxLength",
+];
+
 export function validateToolManifest(
   value: unknown
 ): ToolValidationResult {
@@ -108,6 +115,12 @@ export function validateToolManifest(
       unknown
     >;
 
+    if (Object.keys(schema).length > 50) {
+      errors.push(
+        "Un outil ne peut pas définir plus de 50 paramètres."
+      );
+    }
+
     for (const [fieldName, rawField] of Object.entries(schema)) {
       if (
         !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(fieldName) ||
@@ -120,6 +133,16 @@ export function validateToolManifest(
       }
 
       const field = rawField as Record<string, unknown>;
+
+      if (
+        Object.keys(field).some(
+          (key) => !ALLOWED_FIELD_KEYS.includes(key)
+        )
+      ) {
+        errors.push(
+          `Propriété non autorisée pour ${fieldName}.`
+        );
+      }
 
       if (
         !ALLOWED_INPUT_TYPES.includes(
@@ -137,7 +160,8 @@ export function validateToolManifest(
 
       if (
         typeof field.description !== "string" ||
-        !field.description.trim()
+        !field.description.trim() ||
+        field.description.length > 500
       ) {
         errors.push(
           `Description obligatoire pour ${fieldName}.`
@@ -179,7 +203,9 @@ export function validateToolInput(
   ) {
     return {
       valid: false,
-      errors: ["Les paramètres de l'outil doivent être un objet."],
+      errors: [
+        "Les paramètres de l'outil doivent être un objet.",
+      ],
     };
   }
 
@@ -187,8 +213,15 @@ export function validateToolInput(
   const schema = tool.inputSchema;
 
   for (const fieldName of Object.keys(input)) {
-    if (!Object.prototype.hasOwnProperty.call(schema, fieldName)) {
-      errors.push(`Paramètre non autorisé : ${fieldName}.`);
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        schema,
+        fieldName
+      )
+    ) {
+      errors.push(
+        `Paramètre non autorisé : ${fieldName}.`
+      );
     }
   }
 
@@ -197,7 +230,9 @@ export function validateToolInput(
 
     if (value === undefined) {
       if (field.required) {
-        errors.push(`Paramètre obligatoire absent : ${fieldName}.`);
+        errors.push(
+          `Paramètre obligatoire absent : ${fieldName}.`
+        );
       }
 
       continue;
@@ -212,7 +247,9 @@ export function validateToolInput(
           value.length > field.maxLength
         )
       ) {
-        errors.push(`Paramètre texte invalide : ${fieldName}.`);
+        errors.push(
+          `Paramètre texte invalide : ${fieldName}.`
+        );
       }
 
       continue;
@@ -223,14 +260,21 @@ export function validateToolInput(
         typeof value !== "number" ||
         !Number.isFinite(value)
       ) {
-        errors.push(`Paramètre numérique invalide : ${fieldName}.`);
+        errors.push(
+          `Paramètre numérique invalide : ${fieldName}.`
+        );
       }
 
       continue;
     }
 
-    if (field.type === "boolean" && typeof value !== "boolean") {
-      errors.push(`Paramètre booléen invalide : ${fieldName}.`);
+    if (
+      field.type === "boolean" &&
+      typeof value !== "boolean"
+    ) {
+      errors.push(
+        `Paramètre booléen invalide : ${fieldName}.`
+      );
     }
   }
 
