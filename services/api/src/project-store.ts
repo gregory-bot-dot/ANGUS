@@ -76,3 +76,37 @@ function parseProject(row: ProjectRow): Project {
   return project;
 }
 
+/**
+ * Enregistre un nouveau projet.
+ */
+export async function saveProject(
+  database: ProjectDatabase,
+  userId: string,
+  project: Project
+): Promise<{ id: string; status: "saved" }> {
+  validateUserId(userId);
+  validateProject(project, userId);
+
+  await database
+    .prepare(
+      `INSERT INTO projects (
+        id, user_id, name, description, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      project.id,
+      userId,
+      project.name,
+      project.description,
+      project.status,
+      project.createdAt,
+      project.updatedAt
+    )
+    .run();
+
+  return {
+    id: project.id,
+    status: "saved",
+  };
+}
+
