@@ -110,3 +110,30 @@ export async function saveProject(
   };
 }
 
+/**
+ * Retrouve un projet appartenant à l'utilisateur connecté.
+ */
+export async function getProject(
+  database: ProjectDatabase,
+  userId: string,
+  projectId: string
+): Promise<Project | null> {
+  validateUserId(userId);
+
+  if (typeof projectId !== "string" || !projectId.trim()) {
+    throw new Error("Identifiant de projet invalide.");
+  }
+
+  const result = await database
+    .prepare(
+      `SELECT * FROM projects
+       WHERE id = ? AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(projectId, userId)
+    .all<ProjectRow>();
+
+  const row = result.results?.[0];
+  return row ? parseProject(row) : null;
+}
+
