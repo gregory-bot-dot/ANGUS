@@ -387,6 +387,10 @@ body: JSON.stringify({
     if (!response.ok) throw new Error(result.message || "Erreur ANGUS.");
 
     conversationId = result.conversationId;
+    localStorage.setItem(
+  conversationStorageKey(auth.currentUser.uid),
+  conversationId
+);
     [ ["Vous", message], ["ANGUS", result.message] ].forEach(([role, content]) => {
       const item = document.createElement("p");
       item.textContent = role + " : " + content;
