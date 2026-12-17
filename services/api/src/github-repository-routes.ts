@@ -91,7 +91,14 @@ export async function handleGitHubRepositoryRequest(
         readOnly: true,
       },
     });
-  } catch {
+    } catch (error) {
+    console.error(
+      "[ANGUS] GitHub repository discovery failed:",
+      error instanceof Error
+        ? `${error.name}: ${error.message.slice(0, 200)}`
+        : "Unknown error"
+    );
+
     return jsonError(
       "GITHUB_DISCOVERY_UNAVAILABLE",
       "Impossible de récupérer les dépôts accessibles via GitHub.",
