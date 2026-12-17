@@ -521,6 +521,9 @@ memoryForm.addEventListener("submit", async event => {
   
 onAuthStateChanged(auth, (user) => {
   if (user) {
+        conversationId = localStorage.getItem(
+      conversationStorageKey(user.uid)
+    );
     chatPanel.hidden = false;
     status.textContent = "Connecté : " + user.email;
     form.hidden = true;
