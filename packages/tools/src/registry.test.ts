@@ -167,6 +167,35 @@ describe("ANGUS — ToolRegistry", () => {
     ).toEqual(["read"]);
   });
 
+  it("protège le schéma contre les modifications externes", () => {
+    const registry = new ToolRegistry();
+    const tool = createTool();
+
+    registry.register(tool);
+
+    tool.inputSchema.calendarId.description =
+      "Schéma modifié de l'extérieur.";
+
+    expect(
+      registry.get("calendar.read")?.inputSchema.calendarId.description
+    ).toBe("Identifiant du calendrier.");
+  });
+
+  it("protège le schéma retourné par get et list", () => {
+    const registry = new ToolRegistry();
+    registry.register(createTool());
+
+    registry.get("calendar.read")!.inputSchema.calendarId.description =
+      "Modification via get.";
+
+    registry.list()[0].inputSchema.calendarId.description =
+      "Modification via list.";
+
+    expect(
+      registry.get("calendar.read")?.inputSchema.calendarId.description
+    ).toBe("Identifiant du calendrier.");
+  });
+
   it("supprime un outil enregistré", () => {
     const registry = new ToolRegistry();
 
