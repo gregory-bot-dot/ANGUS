@@ -120,6 +120,7 @@ export interface MissionStep {
 export interface Mission {
   id: string;
   userId: string;
+  projectId?: string;
   title: string;
   objective: string;
   status: MissionStatus;
