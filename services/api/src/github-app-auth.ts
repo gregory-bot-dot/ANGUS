@@ -166,24 +166,21 @@ export async function createGitHubInstallationToken(
   );
 
   if (!response.ok) {
-    throw new Error(
-      `GitHub installation token request failed (${response.status})`
-    );
+  let detail = "";
+
+  try {
+    const errorBody = await response.json() as { message?: unknown };
+
+    if (typeof errorBody.message === "string") {
+      detail = errorBody.message
+        .replace(/[\r\n\t]+/g, " ")
+        .slice(0, 180);
+    }
+  } catch {
+    // GitHub may return an empty or non-JSON error body.
   }
 
-  const data = await response.json() as GitHubInstallationTokenResponse;
-
-  if (
-    typeof data.token !== "string" ||
-    !data.token.trim() ||
-    typeof data.expires_at !== "string" ||
-    !data.expires_at.trim()
-  ) {
-    throw new Error("GitHub returned an invalid installation token response");
-  }
-
-  return {
-    token: data.token,
-    expiresAt: data.expires_at,
-  };
+  throw new Error(
+    `GitHub installation token request failed (${response.status})${detail ? `: ${detail}` : ""}`
+  );
 }
