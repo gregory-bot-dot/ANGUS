@@ -230,7 +230,7 @@ export default {
               (isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
                 ? "GET, OPTIONS"
                 : isProviderConnectionPath
-                  ? "GET, POST, DELETE, OPTIONS"
+                  ? "GET, POST, PATCH, DELETE, OPTIONS"
                   : isMemoryPath
                     ? "GET, POST, DELETE, OPTIONS"
                     : isProjectPath
