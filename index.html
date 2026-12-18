@@ -651,6 +651,182 @@ const chatStatus = document.getElementById("chat-status");
 const conversationStorageKey = (uid) => `angus_conversation_${uid}`;
 let conversationId = null;
 
+// ANGUS — Gestion des fournisseurs IA
+const providerPanel = document.getElementById("provider-panel");
+const providerForm = document.getElementById("provider-form");
+const providerStatus = document.getElementById("provider-status");
+const providerList = document.getElementById("provider-list");
+const providerRefresh = document.getElementById("provider-refresh");
+const providerSave = document.getElementById("provider-save");
+
+const PROVIDER_API =
+  "https://angus-api.pasquet-gregory.workers.dev/api/v1/provider-connections";
+
+async function providerRequest(path = "", options = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Connexion requise.");
+
+  const token = await user.getIdToken();
+
+  const response = await fetch(PROVIDER_API + path, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || result.code || "Erreur fournisseur."
+    );
+  }
+
+  return result;
+}
+
+function renderProviderConnections(connections) {
+  providerList.replaceChildren();
+
+  if (!Array.isArray(connections) || connections.length === 0) {
+    providerList.textContent = "Aucun fournisseur enregistré.";
+    return;
+  }
+
+  connections.forEach(connection => {
+    const card = document.createElement("article");
+    card.className = "module";
+
+    const title = document.createElement("h4");
+    title.textContent =
+      connection.displayName || connection.providerId;
+
+    const details = document.createElement("p");
+    details.textContent =
+      "Fournisseur : " + connection.providerId +
+      "\nModèle : " + (connection.model || "Non renseigné") +
+      "\nClé : " + (connection.keyLast4
+        ? "•••• " + connection.keyLast4
+        : "Enregistrée") +
+      "\nStatut : " + (connection.status || "disabled") +
+      "\nTest : " + (connection.lastTestStatus || "untested") +
+      "\nPriorité : " + connection.priority;
+
+    const testButton = document.createElement("button");
+    testButton.type = "button";
+    testButton.textContent = "Tester la connexion";
+
+    testButton.addEventListener("click", async () => {
+      testButton.disabled = true;
+      providerStatus.textContent = "Test en cours…";
+
+      try {
+        const result = await providerRequest(
+          "/" + encodeURIComponent(connection.id) + "/test",
+          { method: "POST" }
+        );
+
+        providerStatus.textContent = result.test.message;
+        await loadProviderConnections();
+      } catch (error) {
+        providerStatus.textContent = error.message;
+      } finally {
+        testButton.disabled = false;
+      }
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "Supprimer";
+
+    deleteButton.addEventListener("click", async () => {
+      if (!confirm("Supprimer cette connexion fournisseur ?")) return;
+
+      deleteButton.disabled = true;
+
+      try {
+        await providerRequest(
+          "/" + encodeURIComponent(connection.id),
+          { method: "DELETE" }
+        );
+
+        providerStatus.textContent = "Connexion supprimée.";
+        await loadProviderConnections();
+      } catch (error) {
+        providerStatus.textContent = error.message;
+        deleteButton.disabled = false;
+      }
+    });
+
+    card.append(title, details, testButton, deleteButton);
+    providerList.append(card);
+  });
+}
+
+async function loadProviderConnections() {
+  providerStatus.textContent = "Chargement des fournisseurs…";
+  providerRefresh.disabled = true;
+
+  try {
+    const result = await providerRequest();
+
+    renderProviderConnections(result.connections);
+    providerStatus.textContent =
+      result.metadata?.count + " fournisseur(s) enregistré(s).";
+  } catch (error) {
+    providerStatus.textContent = error.message;
+  } finally {
+    providerRefresh.disabled = false;
+  }
+}
+
+providerForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const apiKey = document.getElementById("provider-key").value.trim();
+
+  if (!apiKey) {
+    providerStatus.textContent = "La clé API est obligatoire.";
+    return;
+  }
+
+  providerSave.disabled = true;
+  providerStatus.textContent = "Enregistrement sécurisé…";
+
+  try {
+    await providerRequest("", {
+      method: "POST",
+      body: JSON.stringify({
+        providerId: document.getElementById("provider-id").value,
+        displayName: document.getElementById("provider-name").value.trim(),
+        model: document.getElementById("provider-model").value.trim() || null,
+        apiKey,
+        priority: Number(
+          document.getElementById("provider-priority").value
+        )
+      })
+    });
+
+    providerForm.reset();
+    providerStatus.textContent =
+      "Fournisseur enregistré. La clé n'est plus conservée dans le formulaire.";
+
+    await loadProviderConnections();
+  } catch (error) {
+    providerStatus.textContent = error.message;
+  } finally {
+    providerSave.disabled = false;
+  }
+});
+
+providerRefresh.addEventListener(
+  "click",
+  loadProviderConnections
+);
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   status.textContent = "Connexion en cours…";
@@ -1553,6 +1729,8 @@ onAuthStateChanged(auth, (user) => {
     apiTestButton.hidden = false;
     memoryPanel.hidden = false;
     githubPanel.hidden = false;
+    providerPanel.hidden = false;
+    loadProviderConnections();
     apiStatus.textContent = "";
     loadMemories();
     loadGitHubRepositories();
@@ -1566,6 +1744,9 @@ onAuthStateChanged(auth, (user) => {
     apiTestButton.hidden = true;
     memoryPanel.hidden = true;
     githubPanel.hidden = true;
+    providerPanel.hidden = true;
+providerList.replaceChildren();
+providerStatus.textContent = "";
     githubRepositoryList.replaceChildren();
     githubStatus.textContent = "Connectez-vous pour consulter les dépôts.";
     apiStatus.textContent = "";
