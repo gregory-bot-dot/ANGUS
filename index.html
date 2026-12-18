@@ -497,6 +497,72 @@ button.repo-tree-item:active {
   <div id="github-repository-list"></div>
 </section>
 
+<section class="foundation" id="provider-panel" hidden>
+  <div class="section-title">
+    <h3>🤖 Fournisseurs IA</h3>
+    <button id="provider-refresh" type="button">
+      Actualiser
+    </button>
+  </div>
+
+  <p>
+    Gérez vos connexions IA. Les clés API sont chiffrées
+    sur le serveur et ne sont jamais affichées.
+  </p>
+
+  <form id="provider-form">
+    <label for="provider-id">Fournisseur</label>
+    <select id="provider-id" required>
+      <option value="groq">Groq</option>
+      <option value="openrouter">OpenRouter</option>
+    </select>
+
+    <label for="provider-name">Nom d'affichage</label>
+    <input
+      id="provider-name"
+      type="text"
+      maxlength="80"
+      placeholder="Ex : Groq principal"
+      required
+    >
+
+    <label for="provider-model">Modèle</label>
+    <input
+      id="provider-model"
+      type="text"
+      maxlength="150"
+      placeholder="Ex : openai/gpt-oss-120b"
+    >
+
+    <label for="provider-key">Clé API</label>
+    <input
+      id="provider-key"
+      type="password"
+      maxlength="4096"
+      placeholder="Collez votre clé API"
+      autocomplete="off"
+      required
+    >
+
+    <label for="provider-priority">Priorité</label>
+    <input
+      id="provider-priority"
+      type="number"
+      min="0"
+      max="1000"
+      value="100"
+      required
+    >
+
+    <button type="submit" id="provider-save">
+      Enregistrer le fournisseur
+    </button>
+  </form>
+
+  <p id="provider-status" aria-live="polite"></p>
+  <div id="provider-list"></div>
+</section>
+
   <div class="section-title">
     <h3>Les six piliers d'ANGUS</h3>
     <span>Architecture principale</span>
