@@ -170,6 +170,7 @@ footer {
   min-height: 42px;
   padding: 0 14px;
 }
+
 /* Explorateur GitHub en lecture seule */
 .repo-explorer-button {
   margin-top: 9px;
@@ -206,6 +207,7 @@ footer {
   color: var(--muted);
   line-height: 1.5;
 }
+
 @media (max-width: 480px) {
   header { padding: 18px 15px; }
   main { padding: 27px 15px 45px; }
@@ -754,6 +756,7 @@ async function loadGitHubRepositories() {
         tag.textContent = value;
         metadata.append(tag);
       });
+
       const explorerButton = document.createElement("button");
       explorerButton.type = "button";
       explorerButton.className = "repo-explorer-button";
@@ -820,29 +823,128 @@ async function loadGitHubRepositories() {
             throw new Error("Réponse de l'explorateur invalide.");
           }
 
-          treeContainer.replaceChildren();
+          let currentFolder = "";
 
-          if (result.entries.length === 0) {
-            treeContainer.textContent = "Aucun fichier affichable.";
-          } else {
+          function renderFolder(folderPath) {
+            currentFolder = folderPath;
+            treeContainer.replaceChildren();
+
+            const toolbar = document.createElement("div");
+            toolbar.className = "repo-tree-status";
+
+            const breadcrumb = document.createElement("div");
+            breadcrumb.className = "repo-tree-item";
+
+            const rootButton = document.createElement("button");
+            rootButton.type = "button";
+            rootButton.textContent = "Racine";
+            rootButton.addEventListener("click", () => renderFolder(""));
+            breadcrumb.append(rootButton);
+
+            let accumulatedPath = "";
+
+            folderPath.split("/").filter(Boolean).forEach(part => {
+              accumulatedPath = accumulatedPath
+                ? accumulatedPath + "/" + part
+                : part;
+
+              const separator = document.createTextNode(" / ");
+              const button = document.createElement("button");
+              const targetPath = accumulatedPath;
+
+              button.type = "button";
+              button.textContent = part;
+              button.addEventListener("click", () =>
+                renderFolder(targetPath)
+              );
+
+              breadcrumb.append(separator, button);
+            });
+
+            toolbar.append(breadcrumb);
+
+            if (folderPath) {
+              const backButton = document.createElement("button");
+              backButton.type = "button";
+              backButton.textContent = "← Retour";
+
+              backButton.addEventListener("click", () => {
+                const folderParts = folderPath.split("/");
+                folderParts.pop();
+                renderFolder(folderParts.join("/"));
+              });
+
+              toolbar.append(backButton);
+            }
+
+            treeContainer.append(toolbar);
+
+            const prefix = folderPath ? folderPath + "/" : "";
+            const folders = new Set();
+            const files = [];
+
             result.entries.forEach(entry => {
+              if (!entry.path.startsWith(prefix)) return;
+
+              const relativePath = entry.path.slice(prefix.length);
+              if (!relativePath) return;
+
+              const parts = relativePath.split("/");
+
+              if (parts.length > 1) {
+                folders.add(parts[0]);
+              } else if (entry.type === "directory") {
+                folders.add(parts[0]);
+              } else {
+                files.push(entry);
+              }
+            });
+
+            const sortedFolders = [...folders].sort((a, b) =>
+              a.localeCompare(b)
+            );
+
+            sortedFolders.forEach(name => {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = "repo-tree-item";
+              button.textContent = "📁 " + name;
+
+              button.addEventListener("click", () => {
+                renderFolder(
+                  folderPath ? folderPath + "/" + name : name
+                );
+              });
+
+              treeContainer.append(button);
+            });
+
+            files.sort((a, b) => a.path.localeCompare(b.path));
+
+            files.forEach(entry => {
               const item = document.createElement("div");
               item.className = "repo-tree-item";
-              item.textContent =
-                (entry.type === "directory" ? "📁 " : "📄 ") +
-                entry.path;
+              item.textContent = "📄 " + entry.path.split("/").pop();
               treeContainer.append(item);
             });
+
+            if (sortedFolders.length === 0 && files.length === 0) {
+              const empty = document.createElement("p");
+              empty.className = "repo-tree-status";
+              empty.textContent = "Ce dossier est vide.";
+              treeContainer.append(empty);
+            }
+
+            if (result.truncated) {
+              const notice = document.createElement("p");
+              notice.className = "repo-tree-status";
+              notice.textContent =
+                "Arborescence partielle : limite de consultation atteinte.";
+              treeContainer.append(notice);
+            }
           }
 
-          if (result.truncated) {
-            const notice = document.createElement("p");
-            notice.className = "repo-tree-status";
-            notice.textContent =
-              "Arborescence partielle : limite de consultation atteinte.";
-            treeContainer.append(notice);
-          }
-
+          renderFolder("");
           treeLoaded = true;
         } catch (error) {
           treeContainer.textContent =
