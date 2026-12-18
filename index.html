@@ -273,8 +273,33 @@ button.repo-tree-item:active {
   tab-size: 2;
 }
 .repo-file-code code {
+  display: block;
   font: inherit;
+  counter-reset: repo-code-line;
 }
+.repo-code-line {
+  display: block;
+  position: relative;
+  min-height: 1.6em;
+  padding-left: 3.8em;
+  counter-increment: repo-code-line;
+}
+.repo-code-line::before {
+  content: counter(repo-code-line);
+  position: absolute;
+  left: 0;
+  width: 2.8em;
+  padding-right: 0.8em;
+  color: #64748b;
+  text-align: right;
+  border-right: 1px solid #ffffff18;
+  user-select: none;
+}
+.repo-token-keyword { color: #c4a7ff; }
+.repo-token-string { color: #a7e3a1; }
+.repo-token-comment { color: #8493a8; font-style: italic; }
+.repo-token-number { color: #f5c27a; }
+.repo-token-punctuation { color: #80c9e8; }
 .repo-file-button {
   color: #a99cff;
 }
