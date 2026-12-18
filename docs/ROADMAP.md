@@ -1,124 +1,772 @@
+ANGUS — FEUILLE DE ROUTE OFFICIELLE
 
-# ANGUS — Feuille de route
+Projet : ANGUS
+Vision : assistant personnel intelligent, complet et polyvalent.
+Stratégie fournisseurs : gratuit en priorité absolue.
+Infrastructure : Cloudflare Workers, D1, Firebase, GitHub et fournisseurs IA.
+Document : référence principale de pilotage du projet.
 
-Document de pilotage du projet. Les statuts décrivent ce qui est réellement présent dans le dépôt ou vérifié dans l'environnement, pas ce qui est seulement envisagé.
+Les statuts décrivent ce qui est réellement présent dans le dépôt ou vérifié dans l’environnement. Une fonctionnalité envisagée n’est jamais considérée comme terminée.
 
-## Vision
+⸻
 
-ANGUS doit devenir un assistant personnel capable de comprendre un objectif complexe, d'analyser le contexte, de préparer une mission, de mobiliser des compétences et des outils, puis d'exécuter les étapes autorisées, de vérifier les résultats et d'en rendre compte.
+1. VISION DU PROJET
 
-Principe de contrôle : ANGUS propose, l'utilisateur approuve. Aucune action sensible ou modification ne doit être exécutée sans les permissions et validations requises.
+ANGUS doit devenir un assistant personnel capable de comprendre un objectif complexe, d’analyser le contexte, de préparer une mission, de mobiliser des compétences et des outils, puis d’exécuter les étapes autorisées, de vérifier les résultats et d’en rendre compte.
 
-## État général
+ANGUS doit progressivement pouvoir :
 
-- Socle technique et sécurité — fondations en place : API Cloudflare, authentification Firebase vérifiée côté serveur, permissions D1 et séparation des responsabilités.
-- Fournisseurs IA — intégration initiale en place : Groq principal et OpenRouter en secours, avec modes conversation et planification de mission.
-- SKILLS — fondations en place : manifestes, registre, validation et sélection des compétences. Le catalogue et les capacités restent limités.
-- MEMORY — fondations serveur en place : stockage et consultation de souvenirs. La recherche de contexte durable et son exploitation par CORE restent à approfondir.
-- MISSIONS — planification et consultation en place : génération IA d'un plan, validation côté serveur, stockage D1, liste, détail et historique.
-- Cycle de vie des missions — socle serveur en place : pause, reprise, annulation, approbation d'étape, transitions, dépendances et événements persistés. Les scénarios intégrés de bout en bout restent à renforcer.
-- Exécution des étapes — première capacité en place : exécution IA d'une étape avec compétences sélectionnées, gestion d'erreur et reprise encadrée. L'API expose désormais les identifiants des étapes prêtes, sans déclencher leur exécution. L'orchestration complète d'une mission n'est pas encore disponible.
-- Approbations — socle en place : validation liée à l'utilisateur et au contenu de l'action, expiration, consommation unique et reprise limitée après certains échecs IA. Les actions métier concrètes restent à développer.
-- TOOLS — manifestes et registre présents ; les handlers métier opérationnels et leurs intégrations restent à construire.
-- AGENTS, CONNECT et AUTOMATIONS — à construire progressivement.
-- Interface mobile iPhone — interface initiale présente ; tableau de bord des missions et parcours complet d'approbation restent à développer.
+* Comprendre les demandes et les objectifs.
+* Retrouver les informations utiles dans sa mémoire.
+* Comprendre les projets et leur historique.
+* Rechercher et analyser des informations sur Internet.
+* Utiliser plusieurs fournisseurs d’intelligence artificielle.
+* Sélectionner automatiquement les outils adaptés.
+* Organiser et exécuter des missions.
+* Coordonner des agents spécialisés.
+* Analyser des fichiers, documents et dépôts GitHub.
+* Se connecter aux applications autorisées.
+* Préparer des actions et demander leur approbation.
+* Vérifier les résultats et conserver une trace des opérations.
 
+Principes fondamentaux
 
-## Feuille de route produit — référence principale
+1. ANGUS propose et prépare ; l’utilisateur approuve les actions sensibles.
+2. Privilégier les solutions réellement gratuites.
+3. Ne jamais activer automatiquement une API payante.
+4. Construire une architecture indépendante des fournisseurs IA.
+5. Conserver les protections et permissions existantes.
+6. Éviter les fonctionnalités redondantes.
+7. Utiliser les services externes uniquement lorsqu’ils apportent une vraie valeur.
+8. Privilégier une expérience simple et réellement utilisable sur iPhone.
+9. Vérifier les résultats avant de déclarer une opération terminée.
+10. Construire progressivement un système modulaire et évolutif.
 
-### Vision
+2. ÉTAT GÉNÉRAL DU PROJET
 
-ANGUS doit devenir le centre de commande personnel de l'utilisateur : un assistant capable de comprendre ses projets, reprendre leur contexte, préparer et suivre des missions, coordonner les IA et outils pertinents et intervenir sur les applications autorisées.
+Socle technique et sécurité
 
-Principes :
-- ANGUS propose et prépare ; l'utilisateur approuve les actions sensibles.
-- Une intelligence centrale coordonne les projets, missions, conversations, IA et outils.
-- Ne connecter que les services qui apportent une réelle valeur à ANGUS.
-- Privilégier les services gratuits ou abordables, en vérifiant leurs API, quotas, coûts et conditions de confidentialité.
-- Priorité à une expérience réellement utilisable sur iPhone.
-- Éviter les catalogues inutiles et les infrastructures interminables.
-- Ne pas dupliquer les conversations, missions et événements dans la mémoire ou le journal.
+Fondations en place :
 
-### Architecture fonctionnelle
+* API Cloudflare.
+* Authentification Firebase vérifiée côté serveur.
+* Permissions D1.
+* Séparation des responsabilités.
+* Gestion des actions protégées.
 
-- CORE : compréhension et coordination.
-- MEMORY : connaissances durables et contexte.
-- PROJECTS : projets, applications et état d'avancement.
-- MISSIONS : travaux confiés à ANGUS, étapes et résultats.
-- ACTIONS : opérations préparées, permissions et approbations.
-- ACTIVITY : chronologie globale des événements.
-- CONVERSATIONS : historique et reprise des échanges.
-- IA ET SERVICES : fournisseurs, modèles et outils sélectionnés.
+Fournisseurs IA
 
-### Chantier prioritaire — Espace IA & Connecteurs
+Intégration initiale en place :
 
-Objectif : améliorer l'interface d'ANGUS tout en lui donnant progressivement accès à davantage de fournisseurs d'IA et d'outils réellement utiles.
+* Groq comme fournisseur principal.
+* OpenRouter comme fournisseur de secours.
+* Modes conversation et planification de mission.
+* Gestion initiale des erreurs et des solutions de secours.
 
-1. **Auditer l'existant**
-   - Examiner les fournisseurs, modèles, clés API, mécanismes de secours et registres d'outils.
-   - Identifier ce qui fonctionne et ce qui doit être amélioré.
+À approfondir :
 
-2. **Créer l'espace IA & Connecteurs**
-   - Interface claire et adaptée à l'iPhone.
-   - Gestion centralisée des fournisseurs, modèles, connexions et outils.
-   - Affichage des connexions actives, erreurs et disponibilités.
+* Gestion centralisée des fournisseurs.
+* Ajout de modèles et de clés.
+* Suivi des quotas.
+* Routage intelligent.
+* Contrôle des coûts et des restrictions.
 
-3. **Gérer plusieurs clés API**
-   - Ajouter, modifier, tester et désactiver des clés.
-   - Stocker les secrets exclusivement côté serveur.
-   - Sécuriser les accès et ne jamais exposer les clés dans le navigateur.
+SKILLS
 
-4. **Ajouter de nouveaux fournisseurs IA**
-   - Découvrir des fournisseurs notamment avec https://www.aixploria.com/.
-   - Vérifier les API, tarifs, quotas, documentation et confidentialité.
-   - Privilégier les offres gratuites ou abordables.
-   - Ne retenir que les fournisseurs apportant une vraie valeur.
+Fondations en place :
 
-5. **Intégrer des outils utiles**
-   - Recherche web et documentaire.
-   - Analyse et gestion de fichiers.
-   - GitHub et Cloudflare.
-   - Automatisations et connecteurs pertinents.
-   - Vérifier permissions, sécurité et fonctionnement de chaque outil.
+* Manifestes.
+* Registre.
+* Validation.
+* Sélection des compétences.
 
-6. **Connecter tout cela au CORE**
-   - Sélection intelligente du fournisseur, modèle ou outil selon la tâche.
-   - Gestion des quotas et solutions de secours.
-   - Vérification et unification des résultats.
+À développer :
 
-Règle : aucune intégration pour faire du nombre. Chaque service doit répondre à un besoin concret d'ANGUS.
-Extension — Connecteurs d’applications et services
+* Catalogue plus complet.
+* Compétences spécialisées.
+* Connexion aux outils métier.
+* Tests et validation des compétences.
 
-Objectif : permettre à ANGUS de se connecter aux applications créées par l’utilisateur et aux services externes, au-delà des seuls fournisseurs d’intelligence artificielle.
+MEMORY
 
-1. Applications prioritaires
+Fondations serveur en place :
 
-* Family Hub.
-* AI HUB.
-* O P’tites Mouettes.
-* ANGUS lui-même et ses futures API.
-* GitHub et Cloudflare.
-* Autres applications et services sélectionnés selon leur utilité réelle.
+* Stockage des souvenirs.
+* Consultation des souvenirs.
 
-2. Gestion centralisée des connexions
+À approfondir :
 
-* Enregistrer plusieurs connexions API dans un espace central.
-* Distinguer les fournisseurs IA des applications et services connectés.
-* Gérer les différents modes d’authentification : clé API, OAuth ou jeton dédié selon le service.
-* Chiffrer les secrets exclusivement côté serveur.
-* Ajouter, modifier, tester, activer, désactiver et révoquer les connexions.
-* Afficher leur état, leurs permissions et leurs éventuelles erreurs.
+* Recherche de contexte durable.
+* Recherche sémantique.
+* Récupération automatique des informations pertinentes.
+* Exploitation de la mémoire par CORE.
+* Gestion des contradictions et des doublons.
 
-3. Connecteurs intelligents
+MISSIONS
 
-* Créer un adaptateur spécifique pour chaque application ou service.
-* Définir les opérations disponibles et leurs paramètres.
-* Permettre à ANGUS de consulter les informations autorisées.
-* Permettre à ANGUS de préparer et déclencher des actions autorisées.
-* Normaliser les réponses pour que le CORE puisse exploiter les résultats.
-* Gérer les erreurs, quotas, indisponibilités et solutions de secours.
+Planification et consultation en place :
 
-4. Pilotage des applications personnelles
+* Génération IA d’un plan.
+* Validation côté serveur.
+* Stockage D1.
+* Liste et détail des missions.
+* Historique.
+
+Cycle de vie :
+
+* Pause.
+* Reprise.
+* Annulation.
+* Approbation d’étape.
+* Dépendances.
+* Transitions.
+* Événements persistés.
+
+Exécution :
+
+* Première capacité d’exécution IA d’une étape.
+* Gestion d’erreur.
+* Reprise encadrée.
+* Identification des étapes prêtes.
+
+L’orchestration complète d’une mission n’est pas encore disponible.
+
+APPROBATIONS
+
+Socle en place :
+
+* Validation liée à l’utilisateur et au contenu de l’action.
+* Expiration.
+* Consommation unique.
+* Reprise limitée après certains échecs IA.
+
+Les actions métier concrètes restent à développer.
+
+TOOLS
+
+* Manifestes et registre présents.
+* Handlers métier opérationnels et intégrations à développer.
+
+AGENTS, CONNECT et AUTOMATIONS
+
+À construire progressivement.
+
+Interface mobile
+
+* Interface initiale présente.
+* Tableau de bord des missions à développer.
+* Parcours complet d’approbation à développer.
+* Optimisation continue pour iPhone et Safari.
+
+⸻
+
+3. ARCHITECTURE FONCTIONNELLE CIBLE
+
+ANGUS sera organisé autour de composants indépendants.
+
+Composant	Responsabilité
+CORE	Compréhension et coordination
+MEMORY	Connaissances durables et contexte
+PROJECTS	Projets, applications et état d’avancement
+MISSIONS	Travaux confiés à ANGUS et résultats
+ACTIONS	Opérations préparées et approbations
+ACTIVITY	Chronologie globale des événements
+CONVERSATIONS	Historique et reprise des échanges
+AI ROUTER	Sélection des fournisseurs et modèles
+API MANAGER	Gestion des clés, quotas et disponibilités
+AGENT MANAGER	Agents spécialisés
+TOOLS MANAGER	Outils et intégrations
+WEB RESEARCH	Recherche et analyse Internet
+DOCUMENT ENGINE	Analyse et traitement des documents
+VOICE INTELLIGENCE	Fonctions vocales avancées
+DEVELOPER INTELLIGENCE	Assistance au développement
+
+Le CORE doit rester indépendant des fournisseurs et des services externes.
+
+Les composants communiquent au moyen de contrats définis, de permissions contrôlées et de résultats vérifiables.
+
+⸻
+
+4. PRIORITÉ TECHNIQUE ACTUELLE — ORCHESTRATION DES MISSIONS
+
+Statut : prochaine priorité technique.
+
+État existant
+
+Déjà présent dans le dépôt :
+
+* Transitions serveur de pause, reprise et annulation.
+* Contrôle du propriétaire et des permissions.
+* Journalisation des événements de mission.
+* Transitions d’étapes : approbation, démarrage, réussite et échec.
+* Contrôle des dépendances et déverrouillage des étapes.
+* Blocage du démarrage et de la reprise si la mission n’est pas exécutable.
+* Approbation d’une étape sans déclenchement automatique de son exécution.
+* Reprise limitée et contrôlée après un échec d’exécution IA.
+* Tests automatisés couvrant les principaux cas et la concurrence de reprise.
+
+Travaux à réaliser
+
+* [ ]	Parcourir automatiquement les étapes dans l’ordre prévu.
+* [ ]	Déterminer les étapes prêtes selon leurs dépendances.
+* [ ]	Coordonner les approbations sans les confondre avec l’exécution.
+* [ ]	Suspendre proprement le traitement lorsque nécessaire.
+* [ ]	Reprendre après un échec sans répéter aveuglément une action.
+* [ ]	Calculer l’état global de la mission.
+* [ ]	Vérifier les résultats avant de déclarer une mission terminée.
+* [ ]	Renforcer les tests intégrés de bout en bout.
+* [ ]	Vérifier les transitions concurrentes.
+* [ ]	Vérifier les migrations D1 dans l’environnement cible.
+
+Critère de fin : une mission simple peut être exécutée de bout en bout, avec historique, contrôles, permissions et tests.
+
+⸻
+
+5. CHANTIER PRIORITAIRE — FOURNISSEURS IA
+
+Objectif : construire un gestionnaire centralisé et indépendant des fournisseurs.
+
+5.1 Fournisseurs existants
+
+Groq
+
+Statut : déjà intégré.
+
+Utilisations envisagées :
+
+* Génération de texte.
+* Exécution des missions IA.
+* Modèles rapides.
+* Transcription audio lorsque disponible.
+
+Travaux :
+
+* [ ]	Conserver l’intégration existante.
+* [ ]	Vérifier les modèles disponibles.
+* [ ]	Suivre les quotas.
+* [ ]	Gérer les erreurs 429.
+* [ ]	Optimiser le mécanisme de secours.
+
+Documentation : https://console.groq.com/docs
+
+OpenRouter
+
+Statut : déjà intégré.
+
+Utilisations envisagées :
+
+* Accès à plusieurs modèles.
+* Modèles gratuits disponibles.
+* Fournisseur de secours.
+* Comparaison des capacités des modèles.
+
+Travaux :
+
+* [ ]	Conserver l’intégration existante.
+* [ ]	Identifier les modèles gratuits disponibles.
+* [ ]	Gérer les modèles indisponibles.
+* [ ]	Surveiller les limites de requêtes.
+* [ ]	Empêcher l’utilisation automatique de modèles payants.
+
+Documentation : https://openrouter.ai/docs
+
+5.2 Nouveaux fournisseurs à étudier
+
+Google Gemini API
+
+Utilisations envisagées :
+
+* Assistant généraliste.
+* Analyse de texte.
+* Analyse de documents.
+* Capacités multimodales.
+* Analyse d’images lorsque le modèle le permet.
+
+Travaux :
+
+* [ ]	Vérifier les modèles gratuits.
+* [ ]	Vérifier les quotas par modèle.
+* [ ]	Vérifier les conditions de confidentialité.
+* [ ]	Vérifier les restrictions d’utilisation.
+* [ ]	Tester la compatibilité avec ANGUS.
+* [ ]	Étudier le mécanisme de secours.
+
+Documentation : https://ai.google.dev/gemini-api/docs
+
+Cloudflare Workers AI
+
+Utilisations envisagées :
+
+* Génération de texte.
+* Modèles exécutés dans l’environnement Cloudflare.
+* Embeddings selon les modèles disponibles.
+* Traitements IA complémentaires.
+
+Travaux :
+
+* [ ]	Étudier les modèles accessibles.
+* [ ]	Vérifier les quotas gratuits.
+* [ ]	Vérifier les conditions du compte Cloudflare.
+* [ ]	Évaluer les performances.
+* [ ]	Comparer les coûts éventuels.
+* [ ]	Étudier l’intégration directe au Worker ANGUS.
+
+Documentation : https://developers.cloudflare.com/workers-ai/
+
+Cohere
+
+Utilisations envisagées :
+
+* Embeddings.
+* Recherche sémantique.
+* Classement de résultats.
+* Recherche documentaire.
+
+Travaux :
+
+* [ ]	Vérifier les conditions de l’offre d’essai.
+* [ ]	Vérifier les quotas par endpoint.
+* [ ]	Tester les embeddings.
+* [ ]	Tester le reranking.
+* [ ]	Vérifier les conditions de confidentialité.
+* [ ]	Comparer avec les alternatives gratuites.
+
+Documentation : https://docs.cohere.com/
+
+5.3 Autres fournisseurs à découvrir
+
+* [ ]	Identifier de nouveaux fournisseurs IA.
+* [ ]	Étudier les APIs compatibles OpenAI.
+* [ ]	Rechercher les modèles gratuits réellement accessibles.
+* [ ]	Vérifier les conditions d’utilisation.
+* [ ]	Évaluer les capacités et les limites.
+* [ ]	Éviter les services qui nécessitent un paiement obligatoire.
+
+Source de découverte : https://www.aixploria.com/
+
+AIxploria sert à découvrir des outils et services. La présence d’un outil dans l’annuaire ne garantit ni l’existence d’une API ni sa gratuité.
+
+5.4 Gestionnaire intelligent des fournisseurs — AI ROUTER
+
+Fonctionnalités attendues :
+
+* [ ]	Ajouter et supprimer des fournisseurs.
+* [ ]	Ajouter et modifier des clés API.
+* [ ]	Stocker les secrets exclusivement côté serveur.
+* [ ]	Tester les connexions.
+* [ ]	Afficher les fournisseurs disponibles.
+* [ ]	Gérer les modèles.
+* [ ]	Définir un fournisseur principal.
+* [ ]	Définir plusieurs fournisseurs de secours.
+* [ ]	Choisir le modèle adapté à la tâche.
+* [ ]	Gérer les quotas.
+* [ ]	Gérer les erreurs et indisponibilités.
+* [ ]	Éviter les appels inutiles.
+* [ ]	Empêcher toute bascule automatique vers une offre payante.
+* [ ]	Enregistrer les erreurs et les consommations.
+* [ ]	Permettre l’activation et la désactivation des fournisseurs.
+
+Critère de fin : ANGUS peut utiliser plusieurs fournisseurs au moyen d’une interface commune sans modifier le fonctionnement du CORE.
+
+⸻
+
+6. API MANAGER — SUPERVISION DES SERVICES
+
+Priorité : élevée.
+
+Créer un tableau de bord centralisé pour superviser les fournisseurs IA et les autres APIs.
+
+Fonctionnalités :
+
+* [ ]	Liste des fournisseurs et services connectés.
+* [ ]	État des connexions.
+* [ ]	Date du dernier test.
+* [ ]	Modèles disponibles.
+* [ ]	Quotas connus.
+* [ ]	Consommation.
+* [ ]	Historique des erreurs.
+* [ ]	Détection des limitations.
+* [ ]	Alertes de disponibilité.
+* [ ]	Estimation des coûts éventuels.
+* [ ]	Gestion des clés API.
+* [ ]	Activation et désactivation des connexions.
+* [ ]	Affichage des permissions associées.
+
+Règles :
+
+* Ne jamais afficher une clé API complète.
+* Ne jamais enregistrer un secret dans le navigateur.
+* Ne pas présenter un quota inconnu comme une valeur vérifiée.
+* Distinguer les limites documentées des estimations.
+* Ne jamais activer automatiquement un service payant.
+
+Critère de fin : l’utilisateur peut comprendre quels services fonctionnent, lesquels sont limités et quelles ressources sont consommées.
+
+⸻
+
+7. WEB RESEARCH — RECHERCHE INTERNET
+
+Priorité : élevée.
+
+Donner à ANGUS la capacité de rechercher, consulter, comparer et synthétiser des informations provenant d’Internet.
+
+APIs à étudier
+
+Tavily
+
+Utilisation :
+
+* Recherche Web pour les agents IA.
+* Recherche ciblée.
+* Extraction de résultats.
+* Recherche approfondie.
+
+Documentation : https://docs.tavily.com/
+
+Exa
+
+Utilisation :
+
+* Recherche sémantique.
+* Découverte de pages pertinentes.
+* Recherche documentaire.
+* Recherche approfondie.
+
+Documentation : https://docs.exa.ai/
+
+Brave Search API
+
+Utilisation :
+
+* Recherche Web.
+* Actualités.
+* Résultats structurés.
+
+Documentation : https://api.search.brave.com/app/documentation
+
+Fonctionnalités attendues
+
+* [ ]	Recherche Internet à la demande.
+* [ ]	Recherche automatique lorsque nécessaire.
+* [ ]	Consultation de plusieurs sources.
+* [ ]	Extraction du contenu des pages.
+* [ ]	Comparaison des informations.
+* [ ]	Détection des informations contradictoires.
+* [ ]	Affichage des sources.
+* [ ]	Date de publication lorsque disponible.
+* [ ]	Résumé des résultats.
+* [ ]	Recherche approfondie.
+* [ ]	Conservation des recherches utiles en mémoire.
+
+Critères de sélection
+
+* API officielle documentée.
+* Niveau gratuit vérifiable.
+* Absence de paiement obligatoire pour le niveau gratuit retenu.
+* Compatibilité Cloudflare Workers.
+* Conditions de confidentialité acceptables.
+* Qualité des résultats.
+
+Critère de fin : ANGUS peut effectuer une recherche, comparer les sources et produire une réponse documentée en distinguant les faits vérifiés des incertitudes.
+
+⸻
+
+8. MEMORY ENGINE — MÉMOIRE INTELLIGENTE
+
+Priorité : critique.
+
+Transformer la mémoire actuelle en système de connaissance exploitable.
+
+Fonctionnalités attendues
+
+* [ ]	Conservation des souvenirs importants.
+* [ ]	Classement automatique par catégories.
+* [ ]	Recherche par mots-clés.
+* [ ]	Recherche sémantique.
+* [ ]	Récupération automatique des souvenirs pertinents.
+* [ ]	Gestion des informations contradictoires.
+* [ ]	Détection des doublons.
+* [ ]	Gestion des dates et de l’ancienneté.
+* [ ]	Modification et suppression d’un souvenir.
+* [ ]	Historique des modifications.
+* [ ]	Gestion des préférences.
+* [ ]	Mémoire contextuelle pour les agents.
+* [ ]	Recherche dans les documents autorisés.
+* [ ]	Récupération du contexte des projets.
+* [ ]	Reprise d’un travail depuis une autre conversation.
+
+Technologies à étudier
+
+* Cohere Embeddings.
+* Embeddings disponibles chez les fournisseurs IA.
+* Solutions d’embeddings libres.
+* Stockage D1.
+* Indexation vectorielle.
+* Recherche hybride.
+* Architecture RAG.
+
+Organisation de la mémoire
+
+Distinguer notamment :
+
+* Faits.
+* Préférences.
+* Décisions.
+* Projets.
+* Missions.
+* Informations temporaires.
+* Hypothèses.
+* Documents de référence.
+
+Les conversations, missions et événements ne doivent pas être recopiés inutilement dans la mémoire.
+
+Critère de fin : ANGUS retrouve une information pertinente même lorsque la question utilise des mots différents de ceux du souvenir initial.
+
+⸻
+
+9. AGENT MANAGER — AGENTS SPÉCIALISÉS
+
+Priorité : élevée.
+
+Créer un système d’agents spécialisés capables de travailler ensemble sous la coordination du CORE et des MISSIONS.
+
+Agents à développer
+
+* [ ]	Agent généraliste.
+* [ ]	Agent développeur.
+* [ ]	Agent recherche Internet.
+* [ ]	Agent organisation et productivité.
+* [ ]	Agent analyse de documents.
+* [ ]	Agent rédaction.
+* [ ]	Agent mémoire.
+* [ ]	Agent technique et maintenance.
+* [ ]	Agent vérification et contrôle qualité.
+
+Fonctionnalités attendues
+
+* [ ]	Création d’agents spécialisés.
+* [ ]	Configuration de leurs instructions.
+* [ ]	Sélection de leurs fournisseurs IA.
+* [ ]	Attribution des outils autorisés.
+* [ ]	Gestion des permissions.
+* [ ]	Transmission de tâches entre agents.
+* [ ]	Suivi de l’avancement.
+* [ ]	Vérification des résultats.
+* [ ]	Historique des missions.
+* [ ]	Validation humaine avant les actions sensibles.
+* [ ]	Possibilité de désactiver un agent.
+
+Chaque agent doit posséder un rôle défini et un périmètre d’accès limité.
+
+Critère de fin : plusieurs agents peuvent contribuer à une même mission sans contourner les règles de sécurité.
+
+⸻
+
+10. VOICE INTELLIGENCE — INTELLIGENCE VOCALE
+
+Priorité : moyenne à élevée.
+
+Améliorer le système vocal existant sans reconstruire le moteur de reconnaissance déjà opérationnel.
+
+Fonctionnalités à étudier
+
+* [ ]	Amélioration de la compréhension vocale.
+* [ ]	Lecture naturelle des réponses.
+* [ ]	Choix de plusieurs voix.
+* [ ]	Gestion des interruptions.
+* [ ]	Transcription de fichiers audio.
+* [ ]	Résumé de conversations vocales.
+* [ ]	Commandes vocales avancées.
+* [ ]	Gestion des réponses longues.
+* [ ]	Optimisation de l’expérience iPhone.
+
+Services à étudier
+
+Groq Whisper
+
+* Transcription audio.
+* Conversion audio vers texte.
+* Traitement de fichiers audio.
+
+Documentation : https://console.groq.com/docs/speech-to-text
+
+ElevenLabs
+
+* Synthèse vocale.
+* Voix naturelles.
+* Transcription selon les services disponibles.
+
+Documentation : https://elevenlabs.io/docs
+
+Synthèse vocale native du navigateur
+
+* Lecture des réponses.
+* Utilisation des voix disponibles sur l’appareil.
+* Pas de clé API externe.
+
+Whisper local
+
+* Transcription sans service externe.
+* Solution libre.
+* Nécessite une machine adaptée.
+
+Critère de fin : ANGUS propose une expérience vocale améliorée sans dégrader la reconnaissance déjà fonctionnelle.
+
+⸻
+
+11. DOCUMENT INTELLIGENCE — DOCUMENTS ET FICHIERS
+
+Priorité : moyenne à élevée.
+
+Permettre à ANGUS de comprendre et exploiter les documents autorisés.
+
+Fonctionnalités attendues
+
+* [ ]	Importation de PDF.
+* [ ]	Lecture de fichiers texte.
+* [ ]	Lecture de documents bureautiques.
+* [ ]	Extraction de texte depuis des images.
+* [ ]	OCR.
+* [ ]	Résumé automatique.
+* [ ]	Recherche dans les documents.
+* [ ]	Classement automatique.
+* [ ]	Extraction d’informations importantes.
+* [ ]	Questions et réponses sur les fichiers.
+* [ ]	Connexion avec la mémoire intelligente.
+* [ ]	Gestion des droits d’accès aux documents.
+
+Technologies à étudier
+
+* OCR.space.
+* Solutions OCR libres.
+* Extraction PDF.
+* Extraction de documents bureautiques.
+* RAG documentaire.
+* Stockage Cloudflare.
+
+Documentation :
+
+* https://ocr.space/ocrapi
+* https://developers.cloudflare.com/r2/
+
+Critère de fin : ANGUS peut analyser un document, retrouver une information précise et justifier sa réponse avec le document source.
+
+⸻
+
+12. DEVELOPER INTELLIGENCE — EXPERT DÉVELOPPEUR
+
+Priorité : élevée.
+
+Développer les capacités d’assistance au développement déjà amorcées avec l’explorateur GitHub.
+
+Fonctionnalités attendues
+
+* [ ]	Analyse des dépôts GitHub.
+* [ ]	Analyse de l’architecture des projets.
+* [ ]	Compréhension des fichiers.
+* [ ]	Détection de bugs potentiels.
+* [ ]	Identification des dépendances.
+* [ ]	Analyse des erreurs.
+* [ ]	Préparation de corrections.
+* [ ]	Comparaison avant/après.
+* [ ]	Préparation de modifications groupées.
+* [ ]	Exécution des tests disponibles.
+* [ ]	Suivi des commits.
+* [ ]	Historique des modifications.
+* [ ]	Gestion des propositions de modifications importantes.
+* [ ]	Vérification des résultats après déploiement.
+
+Règles de sécurité
+
+* Aucun contournement des permissions GitHub.
+* Toute écriture passe par le circuit d’approbation existant.
+* Aucun changement sensible sans validation.
+* Conservation d’une trace des opérations.
+* Possibilité d’annuler ou de restaurer lorsque cela est techniquement possible.
+* Vérification des modifications avant validation.
+
+Critère de fin : ANGUS peut analyser un projet, proposer des corrections, les tester et suivre les résultats en respectant les autorisations.
+
+⸻
+
+13. TOOLS MANAGER ET MCP
+
+Priorité : moyenne.
+
+Créer un système d’extensions pour ajouter progressivement de nouveaux outils à ANGUS.
+
+Fonctionnalités attendues
+
+* [ ]	Catalogue des outils disponibles.
+* [ ]	Activation et désactivation des outils.
+* [ ]	Documentation intégrée.
+* [ ]	Définition des permissions.
+* [ ]	Vérification des connexions.
+* [ ]	Gestion des erreurs.
+* [ ]	Système d’extensions.
+* [ ]	Compatibilité MCP.
+* [ ]	Gestion des serveurs MCP autorisés.
+* [ ]	Possibilité de créer des outils internes.
+* [ ]	Contrôle des paramètres et des résultats.
+
+Services à étudier
+
+* Model Context Protocol (MCP).
+* GitHub.
+* Cloudflare.
+* Google Calendar.
+* Gmail.
+* Google Drive.
+* Google Sheets.
+* Google Tasks.
+* n8n Community.
+
+MCP est un protocole d’intégration, pas une garantie de gratuité ni de sécurité. Chaque serveur doit être examiné avant d’être connecté.
+
+Critère de fin : ANGUS peut découvrir et utiliser des outils autorisés avec des permissions limitées et des résultats vérifiables.
+
+⸻
+
+14. CONNECTEURS D’APPLICATIONS ET SERVICES
+
+Priorité : moyenne à élevée.
+
+Permettre à ANGUS de se connecter aux applications créées par l’utilisateur et aux services externes.
+
+14.1 Applications prioritaires
+
+* [ ]	Family Hub.
+* [ ]	AI HUB.
+* [ ]	O P’tites Mouettes.
+* [ ]	ANGUS lui-même et ses futures API.
+* [ ]	GitHub.
+* [ ]	Cloudflare.
+* [ ]	Autres applications sélectionnées selon leur utilité.
+
+14.2 Gestion centralisée des connexions
+
+* [ ]	Enregistrer plusieurs connexions API.
+* [ ]	Distinguer les fournisseurs IA des applications connectées.
+* [ ]	Gérer les clés API, OAuth et jetons dédiés.
+* [ ]	Chiffrer les secrets exclusivement côté serveur.
+* [ ]	Ajouter et modifier des connexions.
+* [ ]	Tester les connexions.
+* [ ]	Activer et désactiver les services.
+* [ ]	Révoquer les accès.
+* [ ]	Afficher l’état et les permissions.
+
+14.3 Connecteurs intelligents
+
+* [ ]	Créer un adaptateur spécifique par application.
+* [ ]	Définir les opérations disponibles.
+* [ ]	Définir les paramètres attendus.
+* [ ]	Consulter les informations autorisées.
+* [ ]	Préparer des actions.
+* [ ]	Déclencher les actions approuvées.
+* [ ]	Normaliser les réponses.
+* [ ]	Gérer les erreurs, quotas et indisponibilités.
+
+14.4 Pilotage des applications personnelles
 
 ANGUS doit progressivement pouvoir :
 
@@ -129,187 +777,387 @@ ANGUS doit progressivement pouvoir :
 * Préparer des modifications et opérations.
 * Coordonner des actions entre plusieurs applications.
 
-5. Coordination inter-applications
+14.5 Coordination inter-applications
 
-* Transmettre des informations entre applications lorsque cela est autorisé.
-* Utiliser plusieurs connecteurs dans une même mission.
-* Faire circuler les résultats d’une étape vers la suivante.
-* Vérifier les résultats de chaque opération.
-* Éviter les doublons et les répétitions d’actions.
-* Tracer les opérations dans ACTIVITY.
+* [ ]	Transmettre des informations lorsque cela est autorisé.
+* [ ]	Utiliser plusieurs connecteurs dans une même mission.
+* [ ]	Transmettre les résultats d’une étape à la suivante.
+* [ ]	Vérifier chaque opération.
+* [ ]	Éviter les doublons et répétitions.
+* [ ]	Tracer les opérations dans ACTIVITY.
 
-6. Sécurité et approbations
+14.6 Ordre de réalisation
 
-* Chaque connexion possède son propre périmètre de permissions.
-* Vérification des droits côté serveur.
-* Isolation stricte des données par utilisateur.
-* Aucun accès global automatique à une application.
-* Lecture seule par défaut lors des premières intégrations.
-* Approbation explicite avant les modifications et actions sensibles.
-* Journalisation des appels, décisions et résultats.
-* Possibilité de désactiver ou révoquer immédiatement une connexion.
-
-7. Architecture technique
-
-Construire progressivement :
-
-* Un registre central des connexions.
-* Un système générique de connecteurs.
-* Des adaptateurs spécifiques par application.
-* Un registre des outils exposés par chaque connecteur.
-* Un contrôle centralisé des permissions.
-* Une intégration au CORE, aux MISSIONS et à ACTIVITY.
-
-Le gestionnaire des fournisseurs IA reste une catégorie spécialisée et distincte de ces connecteurs.
-
-8. Ordre de réalisation
-
-1. Définir les contrats génériques de connexion et de connecteur.
+1. Définir les contrats génériques de connexion.
 2. Finaliser le gestionnaire sécurisé des fournisseurs IA.
-3. Auditer les API de Family Hub, AI HUB et O P’tites Mouettes.
-4. Commencer par une connexion en lecture seule et un test de santé.
-5. Ajouter progressivement les opérations préparées.
+3. Auditer les API des applications personnelles.
+4. Commencer par une connexion en lecture seule.
+5. Ajouter les opérations préparées.
 6. Ajouter les actions avec approbation.
-7. Relier les connecteurs au CORE et à l’orchestration des missions.
+7. Relier les connecteurs au CORE et aux MISSIONS.
 8. Tester les échanges entre applications.
 
-Règle fondamentale : ne connecter que des services utiles. Chaque connecteur doit apporter une capacité concrète à ANGUS, avec des permissions limitées et des résultats vérifiables.
+Critère de fin : ANGUS peut coordonner plusieurs applications dans une mission sans accès global automatique et sans action non approuvée.
 
-Statut : accepté dans la vision produit ; conception et implémentation à réaliser.
-### Phases produit
+⸻
 
-1. **Relier réellement projets et missions — EN COURS**
-   - Stockage des projets et des missions réalisé.
-   - Relation projectId et sécurité propriétaire réalisées.
-   - Prochaine tâche : rattacher les nouvelles missions au projet lors de leur préparation.
-   - Ajouter le filtre des missions par projet lors de la construction de l'espace Projets.
+15. RECHERCHE ET VEILLE DES NOUVEAUX OUTILS
 
-2. **Créer le journal global ACTIVITY**
-   - Historique des décisions, missions, approbations et actions.
-   - Suivi de ce qu'ANGUS prépare, réalise et termine.
-   - Référencer les données existantes sans les dupliquer.
+Objectif : enrichir continuellement le catalogue des capacités possibles d’ANGUS.
 
-3. **Améliorer les conversations et la navigation**
-   - Retrouver et reprendre les conversations.
-   - Relier les conversations aux projets et missions.
-   - Interface claire et confortable sur iPhone.
+Sources à surveiller
 
-4. **Construire une mémoire transversale**
-   - Retrouver le contexte utile d'un projet.
-   - Conserver les décisions et informations durables.
-   - Reprendre un travail même depuis une autre conversation.
+* AIxploria : https://www.aixploria.com/
+* Documentation officielle des fournisseurs.
+* Catalogues de modèles IA.
+* Répertoires d’APIs.
+* Projets open source.
+* Communautés de développeurs.
 
-5. **Connecter les IA et services utiles**
-   - Plusieurs fournisseurs et clés API.
-   - Évaluation des capacités, quotas, coûts et confidentialité.
-   - Intégrations choisies pour leur utilité réelle.
+Catégories à explorer
 
-6. **Développer la coordination intelligente**
-   - Sélection automatique du modèle adapté.
-   - Collaboration de plusieurs IA si nécessaire.
-   - Gestion des erreurs, quotas et solutions de secours.
-   - Vérification et unification des résultats.
+* Modèles de langage.
+* Recherche Internet.
+* Agents autonomes.
+* Mémoire et embeddings.
+* Transcription audio.
+* Synthèse vocale.
+* OCR.
+* Analyse de documents.
+* Automatisation.
+* Recherche sémantique.
+* Outils développeurs.
+* APIs de données.
+* Connecteurs applicatifs.
 
-7. **Créer et piloter des applications**
-   - Analyser les dépôts et applications.
-   - Préparer des modifications concrètes.
-   - Demander l'approbation avant les actions sensibles.
-   - Suivre commits, tests et déploiements.
+Règle de sélection
 
-### Règle de progression
+Un outil ne doit pas être ajouté simplement parce qu’il est populaire.
 
-Avancer par capacités concrètes, sécurisées et vérifiables. Ne pas attendre que toute l'infrastructure soit terminée pour rendre ANGUS utile. Les statuts ne sont validés qu'après vérification.
+Il doit apporter une capacité concrète, être techniquement compatible et respecter les exigences de sécurité et de gratuité.
 
-## Feuille de route
+⸻
 
-### 1. Consolider le cycle de vie des missions — EN COURS
+16. STRATÉGIE FOURNISSEURS GRATUITS
 
-Déjà présent dans le dépôt :
-- transitions serveur de pause, reprise et annulation ;
-- contrôle du propriétaire et des permissions ;
-- journalisation des événements de mission ;
-- transitions d'étapes : approbation, démarrage, réussite et échec ;
-- contrôle des dépendances et déverrouillage des étapes ;
-- blocage du démarrage et de la reprise d'une étape si la mission n'est pas dans un état exécutable ;
-- approbation d'une étape sans déclenchement automatique de son exécution ;
-- reprise limitée et contrôlée après un échec d'exécution IA ;
-- tests automatisés couvrant les principaux cas et la concurrence de reprise.
+La gratuité constitue une priorité de conception.
 
-À renforcer :
-- tests intégrés couvrant le cycle complet : planification, approbation, exécution, pause, reprise, annulation et historique ;
-- vérifier les transitions concurrentes et les cas limites entre mission et étape ;
-- vérifier dans l'environnement cible les migrations D1 et les comportements persistés.
+Chaque nouveau fournisseur devra être évalué avant son intégration.
 
-Critère de fin : les transitions sont testées de bout en bout, persistées, traçables et accessibles uniquement à leur propriétaire avec les permissions appropriées.
+Grille obligatoire d’évaluation
 
-### 2. Construire l'orchestration complète des missions — PROCHAINE PRIORITÉ
+Critère	Vérification
+API officielle	Documentation disponible
+Prix	Gratuit ou payant
+Quota	Limite exacte
+Renouvellement	Journalier, mensuel ou autre
+Carte bancaire	Obligatoire ou non
+Confidentialité	Utilisation des données
+Restrictions	Usage personnel ou commercial
+Compatibilité	Cloudflare Workers
+Sécurité	Stockage et authentification
+Intégration	Complexité technique
+Fiabilité	Disponibilité et limites
+Dépendances	Services supplémentaires nécessaires
 
-- parcourir les étapes dans l'ordre prévu ;
-- déterminer automatiquement les étapes prêtes à partir de leurs dépendances — première brique exposée dans l'API de consultation ;
-- coordonner les approbations sans les confondre avec l'exécution ;
-- arrêter ou suspendre proprement le traitement selon l'état de la mission ;
-- reprendre après un échec sans répéter aveuglément une action ;
-- calculer l'état global et le résultat final de la mission ;
-- vérifier les résultats avant de déclarer une mission terminée.
+Classification des fournisseurs
 
-État actuel : ANGUS sait exécuter une étape IA isolée ; il ne sait pas encore orchestrer seul toutes les étapes d'une mission de bout en bout.
+Catégorie A — Gratuit sans paiement obligatoire
 
-Critère de fin : une mission simple peut être exécutée de bout en bout, avec historique, contrôles et tests.
+Fournisseurs à privilégier.
 
-### 3. Donner de vraies capacités à ANGUS
+Catégorie B — Gratuit sous conditions
 
-- enregistrer des outils concrets dans le registre ;
-- relier les compétences aux outils autorisés ;
-- commencer par des opérations limitées et vérifiables ;
-- développer l'analyse de dépôts GitHub, la préparation de correctifs, les tests et la vérification ;
-- appliquer les limites de modification et demander l'accord avant écriture ou déploiement.
+Fournisseurs utilisables après vérification des quotas, restrictions, conditions de données et éventuelles exigences de paiement.
 
-Critère de fin : chaque outil possède un contrat, des permissions, des validations et des tests.
+Catégorie C — Payant ou essai limité
 
-### 4. Ajouter les agents spécialisés
+Fournisseurs conservés dans le catalogue, mais non intégrés tant qu’une solution gratuite adaptée existe.
 
-- définir un contrat commun pour les agents ;
-- créer progressivement des rôles ciblés : développeur, recherche, analyse, vérification et organisation ;
-- confier leur coordination au moteur de missions ;
-- tracer les contributions et contrôler les résultats.
+Règles obligatoires
 
-Critère de fin : plusieurs agents peuvent contribuer à une même mission sans contourner les règles de sécurité.
+* [ ]	Vérifier les conditions officielles avant intégration.
+* [ ]	Vérifier les quotas réels.
+* [ ]	Vérifier si une carte bancaire est requise.
+* [ ]	Vérifier les restrictions d’utilisation.
+* [ ]	Vérifier les conditions de conservation des données.
+* [ ]	Prévoir une solution de secours gratuite.
+* [ ]	Interdire les bascules automatiques payantes.
+* [ ]	Documenter les limites connues.
+* [ ]	Refaire les vérifications lorsque les offres évoluent.
 
-### 5. Renforcer la mémoire et le contexte durable
+Les quotas et offres gratuites peuvent changer. Les valeurs doivent être vérifiées à la date de chaque intégration et ne doivent pas être considérées comme permanentes.
 
-- conserver les informations utiles aux projets et aux missions ;
-- retrouver le contexte pertinent au bon moment ;
-- distinguer faits, préférences, décisions et hypothèses ;
-- permettre à l'utilisateur de consulter et contrôler les informations mémorisées.
+⸻
 
-Critère de fin : ANGUS peut reprendre un travail antérieur à partir de données persistées et vérifiables.
+17. INTERFACE ET EXPÉRIENCE UTILISATEUR
 
-### 6. Construire l'expérience mobile
+Priorité : continue.
 
-- tableau de bord des missions ;
-- suivi des étapes et des résultats ;
-- écran clair pour les demandes d'approbation ;
-- accès aux permissions et connexions ;
-- interface utilisable confortablement sur iPhone.
+L’interface doit rester simple, lisible et accessible depuis iPhone.
 
-Critère de fin : les opérations courantes peuvent être pilotées depuis l'iPhone sans manipulation technique inutile.
+Fonctionnalités attendues
 
-### 7. Valider l'assistant complet
+* [ ]	Tableau de bord principal.
+* [ ]	Accès rapide aux agents.
+* [ ]	Accès rapide à la mémoire.
+* [ ]	Gestion des fournisseurs.
+* [ ]	Tableau de bord API.
+* [ ]	Historique des missions.
+* [ ]	Historique des conversations.
+* [ ]	Gestion des documents.
+* [ ]	Paramètres des modules.
+* [ ]	Indicateurs d’état clairs.
+* [ ]	Messages d’erreur compréhensibles.
+* [ ]	Boutons de copie lorsque cela est utile.
+* [ ]	Interface responsive.
+* [ ]	Optimisation iPhone et Safari.
+* [ ]	Parcours d’approbation simple.
+* [ ]	Navigation cohérente entre les modules.
 
-Scénario de validation : l'utilisateur formule un objectif complexe ; ANGUS clarifie si nécessaire, analyse le contexte, prépare une mission, explique les actions prévues, attend les approbations, exécute les étapes autorisées, vérifie les résultats et fournit un compte rendu fidèle.
+Principes d’ergonomie
 
-Critère de fin : ce scénario fonctionne de bout en bout avec tests, journalisation, contrôles d'accès et absence d'action non approuvée.
+* Limiter les manipulations.
+* Éviter les écrans surchargés.
+* Afficher les informations essentielles en premier.
+* Prévoir des états de chargement et des erreurs compréhensibles.
+* Ne jamais afficher un bouton qui ne réalise aucune action.
+* Éviter les indicateurs d’erreur trompeurs.
+* Conserver une interface cohérente sur les différents modules.
 
-## Règles de pilotage
+⸻
 
-1. Une fonctionnalité n'est déclarée terminée que lorsque son code, ses tests et son comportement attendu sont vérifiés.
-2. Les migrations D1 doivent être appliquées et confirmées dans l'environnement cible.
-3. Les permissions sont contrôlées côté serveur ; le navigateur ne peut pas s'accorder de droits.
-4. Les actions de modification ou sensibles nécessitent l'approbation prévue.
-5. Les documents d'architecture décrivent les contrats et décisions ; cette feuille de route décrit l'ordre de construction et l'état d'avancement.
-6. Éviter la documentation redondante : mettre à jour le document existant lorsqu'il couvre déjà le sujet.
-7. Un succès de CI ou de compilation ne prouve pas à lui seul qu'un Worker a été déployé ni qu'un parcours complet a été vérifié en production.
+18. SÉCURITÉ ET PROTECTION
 
-## Prochaine étape
+Les protections existantes doivent être conservées pendant toutes les phases.
 
-Construire l'orchestration complète des missions à partir des transitions, approbations et capacités d'exécution d'étape déjà présentes, en commençant par un scénario simple et entièrement testé.
+Règles générales
+
+* Authentification Firebase.
+* Vérification des permissions côté serveur.
+* Stockage sécurisé des secrets.
+* Protection des endpoints.
+* Validation des entrées.
+* Contrôle des quotas.
+* Limitation des actions sensibles.
+* Approbation obligatoire des écritures.
+* Journalisation des actions.
+* Gestion des erreurs.
+* Protection contre les appels non autorisés.
+* Vérification des dépendances.
+* Isolation des données par utilisateur.
+
+Niveaux de permissions
+
+Les niveaux existants restent distincts :
+
+* read
+* prepare
+* modify
+* sensitive
+
+Règles non négociables
+
+1. Aucun secret API dans le frontend.
+2. Aucun contournement des permissions.
+3. Aucun accès global automatique à une application.
+4. Lecture seule par défaut pour les nouvelles connexions.
+5. Approbation explicite avant les modifications sensibles.
+6. Vérification des droits côté serveur.
+7. Journalisation des opérations importantes.
+8. Possibilité de désactiver une connexion.
+9. Aucun passage automatique à une API payante.
+10. Aucun agent ne peut s’accorder lui-même des permissions.
+
+⸻
+
+19. MÉTHODE DE DÉVELOPPEMENT
+
+Le développement se fera progressivement.
+
+Pour chaque fonctionnalité :
+
+1. Étude technique.
+2. Vérification des APIs et de leur gratuité.
+3. Vérification de la compatibilité.
+4. Définition de l’architecture.
+5. Préparation des modifications.
+6. Validation avant écriture.
+7. Développement.
+8. Tests.
+9. Vérification de sécurité.
+10. Validation sur iPhone lorsque cela s’applique.
+11. Mise à jour de cette feuille de route.
+
+Règles de développement
+
+* Éviter les modifications inutiles.
+* Réutiliser les composants existants.
+* Ne pas dupliquer les fonctionnalités.
+* Préserver les fonctions déjà opérationnelles.
+* Ne pas reconstruire un système déjà fonctionnel.
+* Conserver les protections existantes.
+* Documenter les évolutions importantes.
+* Vérifier les résultats après chaque étape.
+* Préférer des changements ciblés et testables.
+* Préserver les données existantes.
+
+⸻
+
+20. ORDRE GLOBAL DE RÉALISATION
+
+Cet ordre tient compte de l’existant et des dépendances techniques.
+
+Ordre	Chantier	Priorité
+1	Consolider le cycle de vie des missions	En cours
+2	Construire l’orchestration complète des missions	Critique
+3	Développer les outils métier et leurs contrôles	Élevée
+4	Finaliser les capacités du gestionnaire IA	Critique
+5	Développer la mémoire intelligente	Critique
+6	Intégrer la recherche Web	Élevée
+7	Construire l’API Manager	Élevée
+8	Développer les agents spécialisés	Élevée
+9	Développer Document Intelligence	Moyenne à élevée
+10	Développer Voice Intelligence	Moyenne à élevée
+11	Développer Developer Intelligence	Élevée
+12	Développer Tools Manager et MCP	Moyenne
+13	Connecter les applications personnelles	Moyenne à élevée
+14	Améliorer continuellement l’interface	Continue
+15	Valider le scénario complet ANGUS	Critique
+
+Certaines études et préparations pourront être réalisées en parallèle lorsqu’elles ne perturbent pas les priorités techniques.
+
+⸻
+
+21. PHASES PRODUIT ET SUIVI
+
+Phase 1 — Relier réellement projets et missions
+
+Statut : EN COURS.
+
+Déjà présent :
+
+* Stockage des projets et des missions.
+* Relation projectId.
+* Sécurité propriétaire.
+
+À réaliser :
+
+* Rattacher les nouvelles missions au projet lors de leur préparation.
+* Ajouter le filtre des missions par projet dans l’espace Projets.
+
+Phase 2 — Créer le journal global ACTIVITY
+
+* Historique des décisions.
+* Historique des missions.
+* Historique des approbations.
+* Historique des actions.
+* Suivi de ce qu’ANGUS prépare, réalise et termine.
+* Référencement des données existantes sans duplication.
+
+Phase 3 — Améliorer les conversations et la navigation
+
+* Retrouver et reprendre les conversations.
+* Relier les conversations aux projets et missions.
+* Interface claire et confortable sur iPhone.
+
+Phase 4 — Construire une mémoire transversale
+
+* Retrouver le contexte utile d’un projet.
+* Conserver les décisions et informations durables.
+* Distinguer les faits, préférences et hypothèses.
+* Reprendre un travail même depuis une autre conversation.
+
+Phase 5 — Connecter les IA et services utiles
+
+* Plusieurs fournisseurs et clés API.
+* Évaluation des capacités, quotas, coûts et confidentialité.
+* Intégrations choisies pour leur utilité réelle.
+
+Phase 6 — Développer la coordination intelligente
+
+* Sélection automatique du modèle adapté.
+* Collaboration de plusieurs IA si nécessaire.
+* Gestion des erreurs, quotas et solutions de secours.
+* Vérification et unification des résultats.
+
+Phase 7 — Créer et piloter des applications
+
+* Analyser les dépôts et applications.
+* Préparer des modifications concrètes.
+* Demander l’approbation avant les actions sensibles.
+* Suivre commits, tests et déploiements.
+
+Phase 8 — Valider l’assistant complet
+
+Scénario de validation :
+
+L’utilisateur formule un objectif complexe. ANGUS clarifie si nécessaire, analyse le contexte, prépare une mission, explique les actions prévues, attend les approbations, exécute les étapes autorisées, vérifie les résultats et fournit un compte rendu fidèle.
+
+Critère de fin : ce scénario fonctionne de bout en bout avec tests, journalisation, contrôles d’accès et absence d’action non approuvée.
+
+⸻
+
+22. STATUTS DE SUIVI
+
+Chaque fonctionnalité doit utiliser l’un des statuts suivants :
+
+* [ ]	À étudier.
+* [ ]	Étude terminée.
+* [ ]	Prêt à développer.
+* [ ]	En développement.
+* [ ]	En test.
+* [ ]	Validé.
+* [ ]	Reporté.
+
+Une fonctionnalité n’est considérée comme terminée que lorsque :
+
+* Son fonctionnement a été testé.
+* Ses erreurs principales ont été vérifiées.
+* Ses permissions ont été contrôlées.
+* Son utilisation sur iPhone a été vérifiée lorsque cela s’applique.
+* Son état a été mis à jour dans cette feuille de route.
+
+⸻
+
+23. RÈGLES DE PILOTAGE
+
+1. Une fonctionnalité n’est déclarée terminée que lorsque son code, ses tests et son comportement attendu sont vérifiés.
+2. Les migrations D1 doivent être appliquées et confirmées dans l’environnement cible.
+3. Les permissions sont contrôlées côté serveur ; le navigateur ne peut pas s’accorder de droits.
+4. Les actions de modification ou sensibles nécessitent l’approbation prévue.
+5. Les documents d’architecture décrivent les contrats et décisions ; cette feuille de route décrit l’ordre de construction et l’état d’avancement.
+6. Éviter la documentation redondante : mettre à jour le document existant lorsqu’il couvre déjà le sujet.
+7. Un succès de CI ou de compilation ne prouve pas à lui seul qu’un Worker a été déployé ni qu’un parcours complet a été vérifié en production.
+8. Une API gratuite doit être vérifiée sur sa documentation officielle avant son intégration.
+9. Aucune clé API réelle ne doit être inscrite dans la documentation.
+10. Une intégration ne doit jamais dégrader une capacité déjà opérationnelle sans raison validée.
+
+⸻
+
+24. OBJECTIF FINAL
+
+Faire d’ANGUS un assistant intelligent personnel complet, capable de réfléchir, rechercher, apprendre à partir des informations autorisées, mémoriser, analyser, organiser et utiliser des outils externes.
+
+ANGUS doit :
+
+* Être indépendant des fournisseurs IA.
+* Privilégier les solutions gratuites.
+* Disposer d’une mémoire intelligente.
+* Coordonner plusieurs agents.
+* Exécuter des missions contrôlées.
+* Analyser des documents et des projets.
+* Se connecter aux applications autorisées.
+* Vérifier ses propres résultats.
+* Protéger les données et les accès.
+* Rester simple à utiliser au quotidien depuis un iPhone.
+
+La priorité n’est pas d’accumuler des APIs ou des fonctionnalités : c’est de construire un système cohérent, fiable, sécurisé et réellement utile.
+
+⸻
+
+PROCHAINE ÉTAPE TECHNIQUE
+
+Consolider le cycle de vie des missions puis construire l’orchestration complète des missions à partir des transitions, approbations et capacités d’exécution d’étape déjà présentes.
+
+En parallèle, préparer l’étude comparative des fournisseurs IA gratuits, de la recherche Web et des solutions de mémoire, sans modifier le code avant validation.
