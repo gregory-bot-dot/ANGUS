@@ -36,6 +36,9 @@ import {
   handleGitHubRepositoryTreeRequest,
 } from "./github-repository-tree-routes.js";
 import {
+  handleGitHubRepositoryFileRequest,
+} from "./github-repository-file-routes.js";
+import {
   handleActionApprovalRequest,
 } from "./action-approval-routes.js";
 import {
@@ -163,6 +166,9 @@ export default {
     const isGitHubRepositoryTreePath =
       /^\/api\/v1\/github\/repositories\/[^/]+\/[^/]+\/tree$/.test(pathname);
 
+    const isGitHubRepositoryFilePath =
+      /^\/api\/v1\/github\/repositories\/[^/]+\/[^/]+\/file$/.test(pathname);
+
     const isApprovalListPath =
       pathname === `${API_PREFIX}/action-approvals`;
 
@@ -191,6 +197,7 @@ export default {
         isProjectPath ||
         isGitHubRepositoriesPath ||
         isGitHubRepositoryTreePath ||
+        isGitHubRepositoryFilePath ||
         isApprovalPath ||
         isMissionPreparationPath ||
         isMissionPlanPath ||
@@ -207,7 +214,7 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods":
-              (isGitHubRepositoriesPath || isGitHubRepositoryTreePath)
+              (isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
                 ? "GET, OPTIONS"
                 : isMemoryPath
                   ? "GET, POST, DELETE, OPTIONS"
@@ -561,6 +568,13 @@ export default {
 
     if (githubRepositoryTreeResponse) {
       return withCors(githubRepositoryTreeResponse, origin);
+    }
+
+    const githubRepositoryFileResponse =
+      await handleGitHubRepositoryFileRequest(request, env);
+
+    if (githubRepositoryFileResponse) {
+      return withCors(githubRepositoryFileResponse, origin);
     }
 
     const missionAdvanceResponse =
