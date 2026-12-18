@@ -1034,7 +1034,46 @@ const lineFragment = document.createDocumentFragment();
 codeLines.forEach((line) => {
   const lineElement = document.createElement("span");
   lineElement.className = "repo-code-line";
-  lineElement.textContent = line || " ";
+const tokenPattern =
+  /(\/\/.*|\/\*.*?\*\/|<!--.*?-->)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(?:const|let|var|function|return|if|else|for|while|class|new|import|export|from|async|await|true|false|null|undefined|try|catch|throw|this)\b|\b\d+(?:\.\d+)?\b|[{}(),.;:=<>!?+\-*/]/g;
+
+let lastIndex = 0;
+
+for (const match of line.matchAll(tokenPattern)) {
+  const token = match[0];
+
+  if (match.index > lastIndex) {
+    lineElement.append(
+      document.createTextNode(line.slice(lastIndex, match.index))
+    );
+  }
+
+  const span = document.createElement("span");
+
+  if (/^(\/\/|\/\*|<!--)/.test(token)) {
+    span.className = "repo-token-comment";
+  } else if (/^["'`]/.test(token)) {
+    span.className = "repo-token-string";
+  } else if (/^\d/.test(token)) {
+    span.className = "repo-token-number";
+  } else if (/^[{}(),.;:=<>!?+\-*/]$/.test(token)) {
+    span.className = "repo-token-punctuation";
+  } else {
+    span.className = "repo-token-keyword";
+  }
+
+  span.textContent = token;
+  lineElement.append(span);
+  lastIndex = match.index + token.length;
+}
+
+if (lastIndex < line.length) {
+  lineElement.append(
+    document.createTextNode(line.slice(lastIndex))
+  );
+}
+
+if (!line) lineElement.textContent = " ";
   lineFragment.append(lineElement);
 });
 
