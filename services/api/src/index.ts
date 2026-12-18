@@ -30,6 +30,12 @@ import {
 } from "./memory-routes.js";
 import { handleProjectRequest } from "./project-routes.js";
 import {
+  handleProviderConnectionRequest,
+} from "./provider-connection-routes.js";
+import type {
+  ProviderConnectionDatabase,
+} from "./provider-connection-store.js";
+import {
   handleGitHubRepositoryRequest,
 } from "./github-repository-routes.js";
 import {
@@ -93,6 +99,7 @@ interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
 
   DB: PermissionsDatabase
+    & ProviderConnectionDatabase
     & ApprovalDatabase
     & MissionDatabase
     & MissionTransitionDatabase
@@ -161,6 +168,10 @@ export default {
       pathname === `${API_PREFIX}/projects` ||
       /^\/api\/v1\/projects\/[^/]+$/.test(pathname);
 
+    const isProviderConnectionPath =
+      pathname === `${API_PREFIX}/provider-connections` ||
+      /^\/api\/v1\/provider-connections\/[^/]+$/.test(pathname);
+
     const isGitHubRepositoriesPath =
       pathname === `${API_PREFIX}/github/repositories`;
 
@@ -196,6 +207,7 @@ export default {
         pathname === `${API_PREFIX}/requests` ||
         isMemoryPath ||
         isProjectPath ||
+        isProviderConnectionPath ||
         isGitHubRepositoriesPath ||
         isGitHubRepositoryTreePath ||
         isGitHubRepositoryFilePath ||
@@ -217,19 +229,21 @@ export default {
             "Access-Control-Allow-Methods":
               (isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
                 ? "GET, OPTIONS"
-                : isMemoryPath
+                : isProviderConnectionPath
                   ? "GET, POST, DELETE, OPTIONS"
-                  : isProjectPath
-                    ? "GET, POST, PUT, OPTIONS"
-                    : isMissionAdvancePath
-                      ? "POST, OPTIONS"
-                      : isMissionPreparationPath
+                  : isMemoryPath
+                    ? "GET, POST, DELETE, OPTIONS"
+                    : isProjectPath
+                      ? "GET, POST, PUT, OPTIONS"
+                      : isMissionAdvancePath
                         ? "POST, OPTIONS"
-                        : isMissionReadPath
-                          ? "GET, OPTIONS"
-                          : isApprovalListPath
-                            ? "GET, POST, OPTIONS"
-                            : "POST, OPTIONS",
+                        : isMissionPreparationPath
+                          ? "POST, OPTIONS"
+                          : isMissionReadPath
+                            ? "GET, OPTIONS"
+                            : isApprovalListPath
+                              ? "GET, POST, OPTIONS"
+                              : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
               "Authorization, Content-Type",
             "Access-Control-Max-Age": "86400",
@@ -546,6 +560,13 @@ export default {
         }),
         origin
       );
+    }
+
+    const providerConnectionResponse =
+      await handleProviderConnectionRequest(request, env);
+
+    if (providerConnectionResponse) {
+      return withCors(providerConnectionResponse, origin);
     }
 
     const projectResponse = await handleProjectRequest(
