@@ -183,7 +183,6 @@ footer {
   font-size: 11px;
   cursor: pointer;
 }
-
 .repo-tree {
   margin-top: 10px;
   padding: 10px;
@@ -192,26 +191,101 @@ footer {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
-
 .repo-tree[hidden] {
   display: none;
 }
-
 .repo-tree-item {
-  padding: 5px 0;
+  display: block;
+  width: 100%;
+  padding: 9px 5px;
   color: #cbd5e8;
+  border: 0;
   border-bottom: 1px solid #ffffff0a;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
 }
-
+button.repo-tree-item {
+  cursor: pointer;
+}
+button.repo-tree-item:active {
+  background: #ffffff0c;
+}
 .repo-tree-status {
   color: var(--muted);
   line-height: 1.5;
 }
-
+.repo-file-viewer {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #42d6c544;
+  border-radius: 11px;
+  background: #111a2d;
+  min-width: 0;
+}
+.repo-file-viewer[hidden] {
+  display: none;
+}
+.repo-file-viewer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.repo-file-viewer-header h4 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.repo-file-close {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  background: #ffffff0b;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.repo-file-meta {
+  color: var(--muted);
+  font-size: 10px;
+  margin: 9px 0;
+}
+.repo-file-code {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: #080d1b;
+  color: #d7e3fa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-wrap: normal;
+  -webkit-overflow-scrolling: touch;
+  tab-size: 2;
+}
+.repo-file-code code {
+  font: inherit;
+}
+.repo-file-button {
+  color: #a99cff;
+}
 @media (max-width: 480px) {
   header { padding: 18px 15px; }
   main { padding: 27px 15px 45px; }
   .status { font-size: 10px; }
+  .repo-file-code {
+    max-height: 55vh;
+    font-size: 10px;
+  }
 }
 #chat-messages {
   display: flex;
@@ -657,7 +731,7 @@ const githubStatus = document.getElementById("github-status");
 const githubRepositoryList = document.getElementById("github-repository-list");
 const githubRefreshButton = document.getElementById("github-refresh");
 
-const GITHUB_REPOSITORIES_API =
+const GITHUB_API =
   "https://angus-api.pasquet-gregory.workers.dev/api/v1/github/repositories";
 
 async function loadGitHubRepositories() {
@@ -669,7 +743,7 @@ async function loadGitHubRepositories() {
 
   try {
     const token = await auth.currentUser.getIdToken();
-    const response = await fetch(GITHUB_REPOSITORIES_API, {
+    const response = await fetch(GITHUB_API, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -766,11 +840,50 @@ async function loadGitHubRepositories() {
       treeContainer.className = "repo-tree";
       treeContainer.hidden = true;
 
+      /* Panneau de lecture des fichiers */
+      const fileViewer = document.createElement("section");
+      fileViewer.className = "repo-file-viewer";
+      fileViewer.hidden = true;
+
+      const fileViewerHeader = document.createElement("div");
+      fileViewerHeader.className = "repo-file-viewer-header";
+
+      const fileViewerTitle = document.createElement("h4");
+      fileViewerTitle.textContent = "Lecture du fichier";
+
+      const fileViewerClose = document.createElement("button");
+      fileViewerClose.type = "button";
+      fileViewerClose.className = "repo-file-close";
+      fileViewerClose.textContent = "Fermer";
+
+      const fileViewerMeta = document.createElement("p");
+      fileViewerMeta.className = "repo-file-meta";
+
+      const fileViewerCode = document.createElement("pre");
+      fileViewerCode.className = "repo-file-code";
+
+      const fileViewerCodeContent = document.createElement("code");
+      fileViewerCode.append(fileViewerCodeContent);
+
+      fileViewerHeader.append(fileViewerTitle, fileViewerClose);
+      fileViewer.append(
+        fileViewerHeader,
+        fileViewerMeta,
+        fileViewerCode
+      );
+
+      fileViewerClose.addEventListener("click", () => {
+        fileViewer.hidden = true;
+        fileViewerCodeContent.textContent = "";
+        fileViewerMeta.textContent = "";
+      });
+
       let treeLoaded = false;
 
       explorerButton.addEventListener("click", async () => {
         if (!treeContainer.hidden) {
           treeContainer.hidden = true;
+          fileViewer.hidden = true;
           explorerButton.textContent = "📁 Explorer les fichiers";
           return;
         }
@@ -782,12 +895,20 @@ async function loadGitHubRepositories() {
           return;
         }
 
-        const parts = String(repository.fullName || "").split("/");
+        const repositoryParts =
+          String(repository.fullName || "").split("/");
 
-        if (parts.length !== 2 || !parts[0] || !parts[1]) {
+        if (
+          repositoryParts.length !== 2 ||
+          !repositoryParts[0] ||
+          !repositoryParts[1]
+        ) {
           treeContainer.textContent = "Nom de dépôt invalide.";
           return;
         }
+
+        const owner = repositoryParts[0];
+        const repo = repositoryParts[1];
 
         explorerButton.disabled = true;
         explorerButton.textContent = "Chargement…";
@@ -800,9 +921,9 @@ async function loadGitHubRepositories() {
           const token = await user.getIdToken();
 
           const treeUrl =
-            "https://angus-api.pasquet-gregory.workers.dev/api/v1/github/repositories/" +
-            encodeURIComponent(parts[0]) + "/" +
-            encodeURIComponent(parts[1]) + "/tree";
+            GITHUB_API + "/" +
+            encodeURIComponent(owner) + "/" +
+            encodeURIComponent(repo) + "/tree";
 
           const response = await fetch(treeUrl, {
             method: "GET",
@@ -823,11 +944,88 @@ async function loadGitHubRepositories() {
             throw new Error("Réponse de l'explorateur invalide.");
           }
 
-          let currentFolder = "";
+          /* Lecture sécurisée d'un fichier */
+          async function openRepositoryFile(filePath, button) {
+            const previousText = button.textContent;
+            button.disabled = true;
+            button.textContent = "Chargement du fichier…";
+
+            fileViewer.hidden = false;
+            fileViewerTitle.textContent =
+              filePath.split("/").pop() || filePath;
+            fileViewerMeta.textContent =
+              "Récupération du contenu…";
+            fileViewerCodeContent.textContent = "";
+
+            try {
+              const currentUser = auth.currentUser;
+              if (!currentUser) {
+                throw new Error("Connexion requise.");
+              }
+
+              const currentToken = await currentUser.getIdToken();
+
+              const fileUrl =
+                GITHUB_API + "/" +
+                encodeURIComponent(owner) + "/" +
+                encodeURIComponent(repo) + "/file?path=" +
+                encodeURIComponent(filePath);
+
+              const fileResponse = await fetch(fileUrl, {
+                method: "GET",
+                headers: {
+                  Authorization: `Bearer ${currentToken}`
+                }
+              });
+
+              const fileResult = await fileResponse.json();
+
+              if (!fileResponse.ok) {
+                throw new Error(
+                  fileResult.message ||
+                  fileResult.code ||
+                  "Impossible de lire ce fichier."
+                );
+              }
+
+              if (typeof fileResult.content !== "string") {
+                throw new Error(
+                  "Le contenu du fichier est invalide."
+                );
+              }
+
+              fileViewerTitle.textContent =
+                fileResult.name || filePath.split("/").pop();
+
+              fileViewerMeta.textContent =
+                `${fileResult.size ?? "?"} octets · ` +
+                `Branche : ${fileResult.branch || "par défaut"} · ` +
+                "Lecture seule";
+
+              /* textContent empêche l'exécution de code reçu */
+              fileViewerCodeContent.textContent =
+                fileResult.content;
+
+              fileViewer.hidden = false;
+
+              fileViewer.scrollIntoView({
+                behavior: "smooth",
+                block: "nearest"
+              });
+            } catch (error) {
+              fileViewerTitle.textContent = "Lecture impossible";
+              fileViewerMeta.textContent =
+                error.message || "Erreur pendant la lecture.";
+              fileViewerCodeContent.textContent = "";
+            } finally {
+              button.disabled = false;
+              button.textContent = previousText;
+            }
+          }
 
           function renderFolder(folderPath) {
-            currentFolder = folderPath;
             treeContainer.replaceChildren();
+            fileViewer.hidden = true;
 
             const toolbar = document.createElement("div");
             toolbar.className = "repo-tree-status";
@@ -838,7 +1036,9 @@ async function loadGitHubRepositories() {
             const rootButton = document.createElement("button");
             rootButton.type = "button";
             rootButton.textContent = "Racine";
-            rootButton.addEventListener("click", () => renderFolder(""));
+            rootButton.addEventListener("click", () =>
+              renderFolder("")
+            );
             breadcrumb.append(rootButton);
 
             let accumulatedPath = "";
@@ -922,10 +1122,18 @@ async function loadGitHubRepositories() {
             files.sort((a, b) => a.path.localeCompare(b.path));
 
             files.forEach(entry => {
-              const item = document.createElement("div");
-              item.className = "repo-tree-item";
-              item.textContent = "📄 " + entry.path.split("/").pop();
-              treeContainer.append(item);
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className =
+                "repo-tree-item repo-file-button";
+              button.textContent =
+                "📄 " + entry.path.split("/").pop();
+
+              button.addEventListener("click", () => {
+                openRepositoryFile(entry.path, button);
+              });
+
+              treeContainer.append(button);
             });
 
             if (sortedFolders.length === 0 && files.length === 0) {
@@ -960,6 +1168,7 @@ async function loadGitHubRepositories() {
         metadata,
         explorerButton,
         treeContainer,
+        fileViewer,
         externalLink
       );
 
