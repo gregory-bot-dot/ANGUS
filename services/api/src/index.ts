@@ -169,8 +169,8 @@ export default {
       /^\/api\/v1\/projects\/[^/]+$/.test(pathname);
 
     const isProviderConnectionPath =
-      pathname === `${API_PREFIX}/provider-connections` ||
-      /^\/api\/v1\/provider-connections\/[^/]+$/.test(pathname);
+  pathname === `${API_PREFIX}/provider-connections` ||
+  /^\/api\/v1\/provider-connections\/[^/]+(?:\/test)?$/.test(pathname);
 
     const isGitHubRepositoriesPath =
       pathname === `${API_PREFIX}/github/repositories`;
