@@ -131,10 +131,11 @@ export async function getGitHubRepositoryTree(
       );
     }
 
-    installedRepository = data.repositories.find(
+        installedRepository = data.repositories.find(
       (repository) =>
-        repository.full_name?.toLowerCase() ===
-        repositoryFullName.toLowerCase()
+        typeof repository.full_name === "string" &&
+        repository.full_name.toLowerCase() ===
+          repositoryFullName.toLowerCase()
     );
 
     if (installedRepository) break;
