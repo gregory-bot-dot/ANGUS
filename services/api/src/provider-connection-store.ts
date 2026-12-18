@@ -19,9 +19,9 @@ export interface ProviderConnection {
   priority: number;
   isPrimary: boolean;
   lastTestStatus: ProviderTestStatus;
-  lastTestedAt: number | null;
-  createdAt: number;
-  updatedAt: number;
+  lastTestedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 interface ProviderConnectionRow {
   id: string;
@@ -34,9 +34,9 @@ interface ProviderConnectionRow {
   priority: number;
   is_primary: number;
   last_test_status: ProviderTestStatus;
-  last_tested_at: number | null;
-  created_at: number;
-  updated_at: number;
+  last_tested_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 export interface SaveProviderConnectionInput {
   providerId: string;
@@ -122,7 +122,7 @@ export async function saveProviderConnection(
     encryptionSecret,
   );
   const id = crypto.randomUUID();
-  const now = Date.now();
+  const now = new Date().toISOString();
   const keyLast4 = input.apiKey.slice(-4);
   await database
     .prepare(
@@ -189,7 +189,7 @@ export async function recordProviderConnectionTest(
   if (!["untested", "success", "failure"].includes(status)) {
     throw new Error("Invalid test status");
   }
-  const now = Date.now();
+  const now = new Date().toISOString();
   const result = await database
     .prepare(
       `UPDATE ai_provider_connections
