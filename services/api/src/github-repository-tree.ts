@@ -104,10 +104,10 @@ export async function getGitHubRepositoryTree(
     fetcher
   );
 
-  let installedRepository:
-    | InstallationResponse["repositories"] extends
-        Array<infer T> ? T : never
-    | undefined;
+    type InstalledRepository =
+    NonNullable<InstallationResponse["repositories"]>[number];
+
+  let installedRepository: InstalledRepository | undefined;
 
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const response = await githubGet(
