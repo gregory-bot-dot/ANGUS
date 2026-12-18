@@ -157,11 +157,12 @@ export async function createGitHubInstallationToken(
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${appJwt}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Content-Type": "application/json",
-      },
+  Authorization: `Bearer ${appJwt}`,
+  Accept: "application/vnd.github+json",
+  "X-GitHub-Api-Version": "2022-11-28",
+  "Content-Type": "application/json",
+  "User-Agent": "ANGUS-GitHub-App",
+},
     }
   );
 
