@@ -1,3 +1,4 @@
+
 import { env } from "cloudflare:test";
 import {
   beforeAll,
@@ -29,6 +30,7 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
     updated_at TEXT NOT NULL
   )
 `).run();
+
     await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS missions (
         id TEXT PRIMARY KEY NOT NULL,
@@ -386,12 +388,16 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
     try {
       await saveMission(env.DB, userId, mission);
 
-      const paused = await transitionMission(database, {
-        missionId,
-        userId,
-        transition: "pause",
-        expectedStatus: "planned",
-      });
+      const paused = await transitionMission(
+        database,
+        {
+          missionId,
+          userId,
+          transition: "pause",
+          expectedStatus: "planned",
+        },
+        new Date("2026-12-18T06:00:00.000Z")
+      );
 
       expect(paused).toEqual({
         status: "updated",
@@ -402,24 +408,32 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
         (await getMission(env.DB, userId, missionId))?.status
       ).toBe("paused");
 
-      const resumed = await transitionMission(database, {
-        missionId,
-        userId,
-        transition: "resume",
-        expectedStatus: "paused",
-      });
+      const resumed = await transitionMission(
+        database,
+        {
+          missionId,
+          userId,
+          transition: "resume",
+          expectedStatus: "paused",
+        },
+        new Date("2026-12-18T06:00:01.000Z")
+      );
 
       expect(resumed).toEqual({
         status: "updated",
         toStatus: "planned",
       });
 
-      const cancelled = await transitionMission(database, {
-        missionId,
-        userId,
-        transition: "cancel",
-        expectedStatus: "planned",
-      });
+      const cancelled = await transitionMission(
+        database,
+        {
+          missionId,
+          userId,
+          transition: "cancel",
+          expectedStatus: "planned",
+        },
+        new Date("2026-12-18T06:00:02.000Z")
+      );
 
       expect(cancelled).toEqual({
         status: "updated",
