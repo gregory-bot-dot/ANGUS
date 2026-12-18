@@ -255,6 +255,47 @@ button.repo-tree-item:active {
   font-size: 10px;
   margin: 9px 0;
 }
+.repo-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px 0;
+}
+
+.repo-editor-area {
+  display: block;
+  width: 100%;
+  min-height: 260px;
+  max-height: 55vh;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid #42d6c555;
+  border-radius: 8px;
+  background: #080d1b;
+  color: #edf2ff;
+  font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.repo-editor-preview {
+  max-height: 45vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid #ffffff20;
+  border-radius: 8px;
+  background: #080d1b;
+  color: #d7e3fa;
+  font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.repo-editor-note {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
 .repo-file-code {
   display: block;
   width: 100%;
