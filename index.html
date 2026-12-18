@@ -1028,8 +1028,17 @@ async function loadGitHubRepositories() {
                 "Lecture seule";
 
               /* textContent empêche l'exécution de code reçu */
-              fileViewerCodeContent.textContent =
-                fileResult.content;
+              const codeLines = fileResult.content.split("\n");
+const lineFragment = document.createDocumentFragment();
+
+codeLines.forEach((line) => {
+  const lineElement = document.createElement("span");
+  lineElement.className = "repo-code-line";
+  lineElement.textContent = line || " ";
+  lineFragment.append(lineElement);
+});
+
+fileViewerCodeContent.replaceChildren(lineFragment);
 
               fileViewer.hidden = false;
 
