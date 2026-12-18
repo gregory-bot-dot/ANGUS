@@ -688,6 +688,7 @@ async function providerRequest(path = "", options = {}) {
   return result;
 }
 
+
 function renderProviderConnections(connections) {
   providerList.replaceChildren();
 
@@ -705,15 +706,118 @@ function renderProviderConnections(connections) {
       connection.displayName || connection.providerId;
 
     const details = document.createElement("p");
-    details.textContent =
-      "Fournisseur : " + connection.providerId +
-      "\nModèle : " + (connection.model || "Non renseigné") +
-      "\nClé : " + (connection.keyLast4
-        ? "•••• " + connection.keyLast4
-        : "Enregistrée") +
-      "\nStatut : " + (connection.status || "disabled") +
-      "\nTest : " + (connection.lastTestStatus || "untested") +
-      "\nPriorité : " + connection.priority;
+
+    function updateDetails() {
+      details.textContent =
+        "Fournisseur : " + connection.providerId +
+        "\nModèle : " + (connection.model || "Non renseigné") +
+        "\nClé : " + (connection.keyLast4
+          ? "•••• " + connection.keyLast4
+          : "Enregistrée") +
+        "\nStatut : " + connection.status +
+        "\nTest : " + (connection.lastTestStatus || "untested") +
+        "\nPriorité : " + connection.priority +
+        "\nPrincipal : " + (connection.isPrimary ? "Oui" : "Non");
+    }
+
+    updateDetails();
+
+    async function saveSettings(settings, button) {
+      button.disabled = true;
+      providerStatus.textContent = "Mise à jour…";
+
+      try {
+        await providerRequest(
+          "/" + encodeURIComponent(connection.id),
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              status: settings.status,
+              priority: settings.priority,
+              isPrimary: settings.isPrimary
+            })
+          }
+        );
+
+        providerStatus.textContent = "Paramètres enregistrés.";
+        await loadProviderConnections();
+      } catch (error) {
+        providerStatus.textContent = error.message;
+        button.disabled = false;
+      }
+    }
+
+    const priorityLabel = document.createElement("label");
+    priorityLabel.textContent = "Priorité (0 à 10000)";
+
+    const priorityInput = document.createElement("input");
+    priorityInput.type = "number";
+    priorityInput.min = "0";
+    priorityInput.max = "10000";
+    priorityInput.step = "1";
+    priorityInput.value = String(connection.priority ?? 100);
+
+    const priorityButton = document.createElement("button");
+    priorityButton.type = "button";
+    priorityButton.textContent = "Enregistrer la priorité";
+
+    priorityButton.addEventListener("click", () => {
+      const priority = Number(priorityInput.value);
+
+      if (
+        !Number.isInteger(priority) ||
+        priority < 0 ||
+        priority > 10000
+      ) {
+        providerStatus.textContent = "Priorité invalide.";
+        return;
+      }
+
+      saveSettings({
+        status: connection.status,
+        priority,
+        isPrimary: connection.isPrimary
+      }, priorityButton);
+    });
+
+    const toggleButton = document.createElement("button");
+    toggleButton.type = "button";
+    toggleButton.textContent =
+      connection.status === "active"
+        ? "Désactiver"
+        : "Activer";
+
+    toggleButton.disabled =
+      connection.status !== "active" &&
+      connection.lastTestStatus !== "success";
+
+    toggleButton.addEventListener("click", () => {
+      const activating = connection.status !== "active";
+
+      saveSettings({
+        status: activating ? "active" : "disabled",
+        priority: Number(priorityInput.value),
+        isPrimary: activating ? connection.isPrimary : false
+      }, toggleButton);
+    });
+
+    const primaryButton = document.createElement("button");
+    primaryButton.type = "button";
+    primaryButton.textContent = connection.isPrimary
+      ? "Fournisseur principal"
+      : "Définir comme principal";
+
+    primaryButton.disabled =
+      connection.isPrimary ||
+      connection.lastTestStatus !== "success";
+
+    primaryButton.addEventListener("click", () => {
+      saveSettings({
+        status: "active",
+        priority: Number(priorityInput.value),
+        isPrimary: true
+      }, primaryButton);
+    });
 
     const testButton = document.createElement("button");
     testButton.type = "button";
@@ -761,10 +865,22 @@ function renderProviderConnections(connections) {
       }
     });
 
-    card.append(title, details, testButton, deleteButton);
+    card.append(
+      title,
+      details,
+      priorityLabel,
+      priorityInput,
+      priorityButton,
+      toggleButton,
+      primaryButton,
+      testButton,
+      deleteButton
+    );
+
     providerList.append(card);
   });
 }
+
 
 async function loadProviderConnections() {
   providerStatus.textContent = "Chargement des fournisseurs…";
