@@ -1,3 +1,4 @@
+
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -7,6 +8,7 @@ import {
   listProviderConnections,
   recordProviderConnectionTest,
   saveProviderConnection,
+  updateProviderConnectionSettings,
   type ProviderConnectionDatabase,
 } from "./provider-connection-store.js";
 
@@ -141,7 +143,12 @@ export async function handleProviderConnectionRequest(
   if (
     (isListPath && method !== "GET" && method !== "POST") ||
     (connectionMatch && isTestPath && method !== "POST") ||
-    (connectionMatch && !isTestPath && method !== "DELETE")
+    (
+      connectionMatch &&
+      !isTestPath &&
+      method !== "DELETE" &&
+      method !== "PATCH"
+    )
   ) {
     return jsonError(
       "METHOD_NOT_ALLOWED",
@@ -378,6 +385,57 @@ export async function handleProviderConnectionRequest(
           httpStatus: testResult.httpStatus ?? null,
           testedAt: new Date().toISOString(),
         },
+      });
+    }
+
+    if (method === "PATCH") {
+      const input = await readJson(request);
+
+      if (!input) {
+        return jsonError(
+          "INVALID_REQUEST",
+          "Corps JSON invalide ou trop volumineux.",
+          400,
+        );
+      }
+
+      if (
+        (input.status !== "active" && input.status !== "disabled") ||
+        typeof input.priority !== "number" ||
+        !Number.isInteger(input.priority) ||
+        input.priority < 0 ||
+        input.priority > 10000 ||
+        typeof input.isPrimary !== "boolean"
+      ) {
+        return jsonError(
+          "INVALID_PROVIDER_SETTINGS",
+          "Paramètres fournisseur invalides.",
+          400,
+        );
+      }
+
+      const updated = await updateProviderConnectionSettings(
+        env.DB,
+        identity.userId,
+        connectionId,
+        {
+          status: input.status,
+          priority: input.priority,
+          isPrimary: input.isPrimary,
+        },
+      );
+
+      if (!updated) {
+        return jsonError(
+          "NOT_FOUND",
+          "Connexion fournisseur introuvable.",
+          404,
+        );
+      }
+
+      return Response.json({
+        status: "success",
+        message: "Paramètres fournisseur mis à jour.",
       });
     }
 
