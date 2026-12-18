@@ -1211,6 +1211,8 @@ fileViewerHeader.append(
                 );
               }
 currentFileContent = fileResult.content;
+originalFileContent = fileResult.content;
+resetFileEditor();
 fileViewerCopy.textContent = "📋 Copier";
               fileViewerTitle.textContent =
                 fileResult.name || filePath.split("/").pop();
