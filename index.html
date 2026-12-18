@@ -676,10 +676,29 @@ chatForm.addEventListener("submit", async (event) => {
       conversationId
     );
 
-    [["Vous", message], ["ANGUS", result.message]].forEach(([role, content]) => {
+        [["Vous", message], ["ANGUS", result.message]].forEach(([role, content]) => {
       const item = document.createElement("p");
       item.className = role === "Vous" ? "chat-user" : "chat-assistant";
       item.textContent = role + " : " + content;
+
+      if (role === "ANGUS" && result.metadata) {
+        const provider = result.metadata.provider;
+        const model = result.metadata.model;
+
+        if (provider || model) {
+          const providerNames = {
+            groq: "Groq",
+            openrouter: "OpenRouter"
+          };
+          const providerLabel =
+            providerNames[provider] || provider || "Inconnu";
+
+          item.textContent +=
+            "\n\nIA utilisée : " + providerLabel +
+            (model ? " · " + model : "");
+        }
+      }
+
       chatMessages.append(item);
     });
 
