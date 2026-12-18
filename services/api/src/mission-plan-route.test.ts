@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   parseAIPlannedMission: vi.fn(),
   buildMissionPlanInput: vi.fn(),
   saveMission: vi.fn(),
+  getProject: vi.fn(),
 }));
 
 vi.mock("../../../packages/core/src/index.js", () => ({
@@ -49,6 +50,10 @@ vi.mock("./mission-plan-builder.js", () => ({
 
 vi.mock("./mission-store.js", () => ({
   saveMission: mocks.saveMission,
+}));
+
+vi.mock("./project-store.js", () => ({
+  getProject: mocks.getProject,
 }));
 
 import { handleMissionPlanRequest } from "./mission-plan-route.js";
@@ -111,6 +116,16 @@ const mission = {
   ],
 };
 
+const project = {
+  id: "project-001",
+  userId: identity.userId,
+  name: "Projet familial",
+  description: "Organisation familiale.",
+  status: "active",
+  createdAt: "2026-12-13T10:00:00.000Z",
+  updatedAt: "2026-12-13T10:00:00.000Z",
+};
+
 const expectedProgress = {
   totalSteps: 1,
   completedSteps: 0,
@@ -150,7 +165,6 @@ describe("ANGUS API — Préparation des missions", () => {
     provider.generate.mockResolvedValue("plan-json");
 
     mocks.authenticateRequest.mockResolvedValue(identity);
-
     mocks.buildAuthenticatedContext.mockResolvedValue(context);
 
     mocks.getAvailableSkills.mockReturnValue([
@@ -173,6 +187,8 @@ describe("ANGUS API — Préparation des missions", () => {
 
     mocks.buildMissionPlanInput.mockReturnValue(missionInput);
     mocks.prepareMission.mockReturnValue(mission);
+
+    mocks.getProject.mockResolvedValue(project);
 
     mocks.saveMission.mockResolvedValue({
       id: "mission-001",
@@ -291,11 +307,101 @@ describe("ANGUS API — Préparation des missions", () => {
       context
     );
 
+    expect(mocks.getProject).not.toHaveBeenCalled();
+
     expect(mocks.saveMission).toHaveBeenCalledWith(
       env.DB,
       identity.userId,
       mission
     );
+  });
+
+  it("rattache une mission au projet demandé", async () => {
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+        projectId: project.id,
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(201);
+
+    expect(mocks.getProject).toHaveBeenCalledWith(
+      env.DB,
+      identity.userId,
+      project.id
+    );
+
+    expect(result.mission.projectId).toBe(project.id);
+
+    expect(mocks.saveMission).toHaveBeenCalledWith(
+      env.DB,
+      identity.userId,
+      expect.objectContaining({
+        projectId: project.id,
+      })
+    );
+  });
+
+  it("refuse un projet inexistant ou inaccessible", async () => {
+    mocks.getProject.mockResolvedValue(null);
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+        projectId: "project-unknown",
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(404);
+    expect(result.code).toBe("PROJECT_NOT_FOUND");
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.prepareMission).not.toHaveBeenCalled();
+    expect(mocks.saveMission).not.toHaveBeenCalled();
+  });
+
+  it("refuse un identifiant de projet invalide", async () => {
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+        projectId: "   ",
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(400);
+    expect(result.code).toBe("INVALID_PROJECT_ID");
+    expect(mocks.getProject).not.toHaveBeenCalled();
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+  });
+
+  it("signale une indisponibilité lors de la vérification du projet", async () => {
+    mocks.getProject.mockRejectedValue(
+      new Error("D1 unavailable")
+    );
+
+    const response = await handleMissionPlanRequest(
+      createRequest({
+        message: "Organise ma semaine",
+        projectId: project.id,
+      }),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(503);
+    expect(result.code).toBe("PROJECT_LOOKUP_FAILED");
+    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.saveMission).not.toHaveBeenCalled();
   });
 
   it("signale une approbation requise dès la préparation de la mission", async () => {
@@ -342,13 +448,13 @@ describe("ANGUS API — Préparation des missions", () => {
     });
 
     expect(result.metadata.executed).toBe(false);
+
     expect(mocks.saveMission).toHaveBeenCalledWith(
       env.DB,
       identity.userId,
       approvalMission
     );
   });
-
 
   it("ne transmet au moteur IA que les compétences autorisées", async () => {
     await handleMissionPlanRequest(
