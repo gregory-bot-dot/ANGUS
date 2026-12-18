@@ -113,23 +113,52 @@ footer {
   padding: 25px;
   border-top: 1px solid #ffffff10;
 }
+
+/* Liste GitHub compacte */
 #github-repository-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin-top: 12px;
 }
 .repo-card {
   min-width: 0;
-  padding: 16px;
+  padding: 8px 11px;
   border: 1px solid #ffffff18;
-  border-radius: 14px;
+  border-radius: 10px;
   background: #111a2d;
 }
-.repo-card h4 { margin: 0 0 8px; overflow-wrap: anywhere; }
-.repo-card p { color: var(--muted); font-size: 12px; line-height: 1.5; }
-.repo-card a { color: #a99cff; text-decoration: none; }
-.repo-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.repo-card h4 { margin: 0; overflow-wrap: anywhere; }
+.repo-toggle {
+  width: 100%;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: #a99cff;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.repo-details[hidden] { display: none; }
+.repo-card p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 7px 0;
+}
+.repo-card a {
+  color: #a99cff;
+  text-decoration: none;
+  font-size: 11px;
+}
+.repo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
 .repo-tag {
   padding: 5px 8px;
   border-radius: 20px;
@@ -155,7 +184,6 @@ footer {
   margin: 22px 0;
   padding: 12px 4px;
 }
-
 #chat-messages p {
   max-width: 90%;
   padding: 14px 16px;
@@ -165,13 +193,11 @@ footer {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
 #chat-messages .chat-user {
   align-self: flex-end;
   background: #51458f;
   color: white;
 }
-
 #chat-messages .chat-assistant {
   align-self: flex-start;
   background: #1b2942;
@@ -181,7 +207,6 @@ footer {
   display: grid;
   gap: 12px;
 }
-
 #chat-input {
   width: 100%;
   min-height: 150px;
@@ -196,7 +221,6 @@ footer {
   line-height: 1.6;
   resize: vertical;
 }
-
 #chat-form button {
   min-height: 48px;
   border-radius: 12px;
@@ -227,50 +251,44 @@ footer {
       les actions dans un environnement sécurisé.
     </p>
   </section>
+
 <section class="foundation" id="auth-panel">
   <h3>Connexion à ANGUS</h3>
   <p id="auth-status">Connectez-vous pour accéder à votre assistant.</p>
-
   <form id="login-form">
     <input id="email" type="email" placeholder="Adresse e-mail" required>
     <input id="password" type="password" placeholder="Mot de passe" required>
     <button type="submit">Se connecter</button>
   </form>
-
   <button id="google-login" type="button">Continuer avec Google</button>
   <button id="logout" type="button" hidden>Se déconnecter</button>
   <button id="api-test" type="button" hidden>Tester la connexion ANGUS</button>
-<p id="api-status"></p>
+  <p id="api-status"></p>
 </section>
+
 <section class="foundation" id="chat-panel" hidden>
   <h3>💬 ANGUS — Discussion</h3>
   <p>Ton espace de conversation avec ANGUS.</p>
-
   <div id="chat-messages" aria-live="polite">
     <p>Bonjour ! Que souhaites-tu faire aujourd'hui ?</p>
   </div>
-
   <form id="chat-form">
     <textarea id="chat-input"
       placeholder="Écris ton message à ANGUS…"
       maxlength="10000" required></textarea>
     <button type="submit">Envoyer</button>
   </form>
-
   <p id="chat-status" aria-live="polite"></p>
 </section>
 
 <section class="foundation" id="memory-panel" hidden>
   <h3>🗂️ ANGUS MEMORY</h3>
   <p>Les informations qu'ANGUS conserve pour vous.</p>
-
   <div id="memory-status">Chargement de la mémoire…</div>
   <div id="memory-list"></div>
-
   <div class="section-title">
     <h3>Ajouter un souvenir</h3>
   </div>
-
   <form id="memory-form">
     <select id="memory-category" required>
       <option value="personal">Personnel</option>
@@ -278,22 +296,19 @@ footer {
       <option value="project">Projets</option>
       <option value="knowledge">Connaissances</option>
     </select>
-
     <input id="memory-title" type="text"
       placeholder="Titre du souvenir" maxlength="200" required>
-
     <textarea id="memory-content"
       placeholder="Information à mémoriser"
       maxlength="10000" required></textarea>
-
     <label>
       <input id="memory-approved" type="checkbox" required>
       Je confirme l'enregistrement de ce souvenir.
     </label>
-
     <button type="submit">Enregistrer le souvenir</button>
   </form>
 </section>
+
 <section class="foundation" id="github-panel" hidden>
   <div class="section-title">
     <h3>🔗 Applications &amp; Connecteurs</h3>
@@ -303,11 +318,11 @@ footer {
   <p id="github-status" aria-live="polite">Chargement des dépôts…</p>
   <div id="github-repository-list"></div>
 </section>
+
   <div class="section-title">
     <h3>Les six piliers d'ANGUS</h3>
     <span>Architecture principale</span>
   </div>
-
   <section class="modules">
     <article class="module">
       <div class="module-icon">🧠</div>
@@ -353,79 +368,77 @@ footer {
 </main>
 
 <footer>ANGUS · Personal Intelligence · Version fondatrice</footer>
+
 <script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-  import {
-    getAuth,
-    signInWithEmailAndPassword,
-    GoogleAuthProvider,
-    signInWithPopup,
-    onAuthStateChanged,
-    signOut
-  } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyCw9b8zJDMFIC417IpTF_8YYXUFo3Xlj58",
-    authDomain: "angus-55e6d.firebaseapp.com",
-    projectId: "angus-55e6d",
-    storageBucket: "angus-55e6d.firebasestorage.app",
-    messagingSenderId: "923670721604",
-    appId: "1:923670721604:web:c2171502c347a86d6eb811"
-  };
+const firebaseConfig = {
+  apiKey: "AIzaSyCw9b8zJDMFIC417IpTF_8YYXUFo3Xlj58",
+  authDomain: "angus-55e6d.firebaseapp.com",
+  projectId: "angus-55e6d",
+  storageBucket: "angus-55e6d.firebasestorage.app",
+  messagingSenderId: "923670721604",
+  appId: "1:923670721604:web:c2171502c347a86d6eb811"
+};
 
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const provider = new GoogleAuthProvider();
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
 
-  const status = document.getElementById("auth-status");
-  const form = document.getElementById("login-form");
-  const googleButton = document.getElementById("google-login");
-  const logoutButton = document.getElementById("logout");
-  const apiTestButton = document.getElementById("api-test");
-  const apiStatus = document.getElementById("api-status");
-  const chatPanel = document.getElementById("chat-panel");
+const status = document.getElementById("auth-status");
+const form = document.getElementById("login-form");
+const googleButton = document.getElementById("google-login");
+const logoutButton = document.getElementById("logout");
+const apiTestButton = document.getElementById("api-test");
+const apiStatus = document.getElementById("api-status");
+const chatPanel = document.getElementById("chat-panel");
 const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const chatMessages = document.getElementById("chat-messages");
 const chatStatus = document.getElementById("chat-status");
 const conversationStorageKey = (uid) => `angus_conversation_${uid}`;
 let conversationId = null;
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    status.textContent = "Connexion en cours…";
 
-    try {
-      await signInWithEmailAndPassword(
-        auth,
-        document.getElementById("email").value,
-        document.getElementById("password").value
-      );
-    } catch (error) {
-      status.textContent = "Échec de connexion : " + error.message;
-    }
-  });
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  status.textContent = "Connexion en cours…";
+  try {
+    await signInWithEmailAndPassword(
+      auth,
+      document.getElementById("email").value,
+      document.getElementById("password").value
+    );
+  } catch (error) {
+    status.textContent = "Échec de connexion : " + error.message;
+  }
+});
 
-  googleButton.addEventListener("click", async () => {
-    status.textContent = "Connexion Google en cours…";
+googleButton.addEventListener("click", async () => {
+  status.textContent = "Connexion Google en cours…";
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (error) {
+    status.textContent = "Échec Google : " + error.message;
+  }
+});
 
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (error) {
-      status.textContent = "Échec Google : " + error.message;
-    }
-  });
-
-  logoutButton.addEventListener("click", async () => {
-    await signOut(auth);
-  });
+logoutButton.addEventListener("click", async () => {
+  await signOut(auth);
+});
 
 apiTestButton.addEventListener("click", async () => {
   apiStatus.textContent = "Connexion à ANGUS en cours…";
-
   try {
     const user = auth.currentUser;
     if (!user) throw new Error("Connexion Google requise.");
-
     const token = await user.getIdToken();
     const response = await fetch(
       "https://angus-api.pasquet-gregory.workers.dev/api/v1/requests",
@@ -440,7 +453,6 @@ apiTestButton.addEventListener("click", async () => {
         })
       }
     );
-
     const result = await response.json();
     apiStatus.textContent = response.ok
       ? "ANGUS répond correctement : " + JSON.stringify(result)
@@ -450,6 +462,7 @@ apiTestButton.addEventListener("click", async () => {
     apiStatus.textContent = "Erreur de connexion : " + error.message;
   }
 });
+
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const message = chatInput.value.trim();
@@ -469,10 +482,10 @@ chatForm.addEventListener("submit", async (event) => {
           "Authorization": `Bearer ${token}`,
           "Content-Type": "application/json"
         },
-body: JSON.stringify({
-  message,
-  ...(conversationId ? { conversationId } : {})
-})
+        body: JSON.stringify({
+          message,
+          ...(conversationId ? { conversationId } : {})
+        })
       }
     );
 
@@ -481,10 +494,11 @@ body: JSON.stringify({
 
     conversationId = result.conversationId;
     localStorage.setItem(
-  conversationStorageKey(auth.currentUser.uid),
-  conversationId
-);
-    [ ["Vous", message], ["ANGUS", result.message] ].forEach(([role, content]) => {
+      conversationStorageKey(auth.currentUser.uid),
+      conversationId
+    );
+
+    [["Vous", message], ["ANGUS", result.message]].forEach(([role, content]) => {
       const item = document.createElement("p");
       item.className = role === "Vous" ? "chat-user" : "chat-assistant";
       item.textContent = role + " : " + content;
@@ -499,6 +513,7 @@ body: JSON.stringify({
     button.disabled = false;
   }
 });
+
 const memoryPanel = document.getElementById("memory-panel");
 const memoryStatus = document.getElementById("memory-status");
 const memoryList = document.getElementById("memory-list");
@@ -510,9 +525,7 @@ const MEMORY_API =
 async function memoryRequest(path = "", options = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Connexion requise.");
-
   const token = await user.getIdToken();
-
   const response = await fetch(MEMORY_API + path, {
     ...options,
     headers: {
@@ -521,24 +534,19 @@ async function memoryRequest(path = "", options = {}) {
       ...options.headers
     }
   });
-
   const result = await response.json();
-
   if (!response.ok) {
     throw new Error(result.message || "Erreur MEMORY.");
   }
-
   return result;
 }
 
 async function loadMemories() {
   memoryStatus.textContent = "Chargement des souvenirs…";
   memoryList.replaceChildren();
-
   try {
     const result = await memoryRequest();
     const memories = result.memories || [];
-
     memoryStatus.textContent = memories.length
       ? `${memories.length} souvenir(s) enregistré(s)`
       : "Aucun souvenir enregistré pour le moment.";
@@ -546,23 +554,18 @@ async function loadMemories() {
     memories.forEach(memory => {
       const card = document.createElement("article");
       card.className = "module";
-
       const title = document.createElement("h4");
       title.textContent = memory.title;
-
       const category = document.createElement("p");
       category.textContent = memory.category;
-
       const content = document.createElement("p");
       content.textContent = memory.content;
-
       const archive = document.createElement("button");
       archive.type = "button";
       archive.textContent = "Archiver";
 
       archive.addEventListener("click", async () => {
         if (!confirm("Archiver ce souvenir ?")) return;
-
         try {
           await memoryRequest(
             "/" + encodeURIComponent(memory.id),
@@ -584,14 +587,9 @@ async function loadMemories() {
 
 memoryForm.addEventListener("submit", async event => {
   event.preventDefault();
+  if (!document.getElementById("memory-approved").checked) return;
 
-  if (!document.getElementById("memory-approved").checked) {
-    return;
-  }
-
-  const submitButton = memoryForm.querySelector(
-    'button[type="submit"]'
-  );
+  const submitButton = memoryForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   memoryStatus.textContent = "Enregistrement en cours…";
 
@@ -605,7 +603,6 @@ memoryForm.addEventListener("submit", async event => {
         approved: true
       })
     });
-
     memoryForm.reset();
     memoryStatus.textContent = "Souvenir enregistré.";
     await loadMemories();
@@ -616,7 +613,8 @@ memoryForm.addEventListener("submit", async event => {
   }
 });
 
-  const githubPanel = document.getElementById("github-panel");
+/* Connexion GitHub et affichage compact des dépôts */
+const githubPanel = document.getElementById("github-panel");
 const githubStatus = document.getElementById("github-status");
 const githubRepositoryList = document.getElementById("github-repository-list");
 const githubRefreshButton = document.getElementById("github-refresh");
@@ -639,9 +637,10 @@ async function loadGitHubRepositories() {
     });
 
     const result = await response.json();
-
     if (!response.ok) {
-      throw new Error(result.message || "Impossible de charger les dépôts GitHub.");
+      throw new Error(
+        result.message || "Impossible de charger les dépôts GitHub."
+      );
     }
 
     const repositories = Array.isArray(result.repositories)
@@ -663,26 +662,44 @@ async function loadGitHubRepositories() {
       const card = document.createElement("article");
       card.className = "repo-card";
 
-      const title = document.createElement("h4");
-      const link = document.createElement("a");
-      link.textContent = repository.fullName || repository.name || "Dépôt sans nom";
+      const toggle = document.createElement("button");
+      toggle.className = "repo-toggle";
+      toggle.type = "button";
 
-      try {
-        const url = new URL(repository.htmlUrl);
-        if (url.protocol === "https:" && url.hostname === "github.com") {
-          link.href = url.href;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-        }
-      } catch {
-        // Lien invalide : le nom reste affiché sans lien.
-      }
+      const repositoryName =
+        repository.fullName || repository.name || "Dépôt sans nom";
 
-      title.append(link);
+      toggle.textContent = "▸ " + repositoryName;
+
+      const details = document.createElement("div");
+      details.className = "repo-details";
+      details.hidden = true;
+
+      toggle.addEventListener("click", () => {
+        details.hidden = !details.hidden;
+        toggle.textContent =
+          (details.hidden ? "▸ " : "▾ ") + repositoryName;
+      });
 
       const description = document.createElement("p");
       description.textContent =
         repository.description || "Aucune description renseignée.";
+
+      const externalLink = document.createElement("a");
+      externalLink.textContent = "Ouvrir sur GitHub ↗";
+
+      try {
+        const url = new URL(repository.htmlUrl);
+        if (url.protocol === "https:" && url.hostname === "github.com") {
+          externalLink.href = url.href;
+          externalLink.target = "_blank";
+          externalLink.rel = "noopener noreferrer";
+        } else {
+          externalLink.hidden = true;
+        }
+      } catch {
+        externalLink.hidden = true;
+      }
 
       const metadata = document.createElement("div");
       metadata.className = "repo-meta";
@@ -702,7 +719,8 @@ async function loadGitHubRepositories() {
         metadata.append(tag);
       });
 
-      card.append(title, description, metadata);
+      details.append(description, metadata, externalLink);
+      card.append(toggle, details);
       githubRepositoryList.append(card);
     });
   } catch (error) {
@@ -714,9 +732,10 @@ async function loadGitHubRepositories() {
 }
 
 githubRefreshButton.addEventListener("click", loadGitHubRepositories);
+
 onAuthStateChanged(auth, (user) => {
   if (user) {
-        conversationId = localStorage.getItem(
+    conversationId = localStorage.getItem(
       conversationStorageKey(user.uid)
     );
     chatPanel.hidden = false;
@@ -732,7 +751,7 @@ onAuthStateChanged(auth, (user) => {
     loadGitHubRepositories();
   } else {
     chatPanel.hidden = true;
-conversationId = null;
+    conversationId = null;
     status.textContent = "Connectez-vous pour accéder à ANGUS.";
     form.hidden = false;
     googleButton.hidden = false;
@@ -740,13 +759,12 @@ conversationId = null;
     apiTestButton.hidden = true;
     memoryPanel.hidden = true;
     githubPanel.hidden = true;
-githubRepositoryList.replaceChildren();
-githubStatus.textContent = "Connectez-vous pour consulter les dépôts.";
+    githubRepositoryList.replaceChildren();
+    githubStatus.textContent = "Connectez-vous pour consulter les dépôts.";
     apiStatus.textContent = "";
     memoryList.replaceChildren();
   }
 });
-
 </script>
 </body>
 </html>
