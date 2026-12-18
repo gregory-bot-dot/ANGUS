@@ -872,7 +872,27 @@ async function loadGitHubRepositories() {
 
       const fileViewerHeader = document.createElement("div");
       fileViewerHeader.className = "repo-file-viewer-header";
+      let currentFileContent = "";
 
+const fileViewerCopy = document.createElement("button");
+fileViewerCopy.type = "button";
+fileViewerCopy.className = "repo-file-close";
+fileViewerCopy.textContent = "📋 Copier";
+
+fileViewerCopy.addEventListener("click", async () => {
+  if (!currentFileContent) return;
+
+  try {
+    await navigator.clipboard.writeText(currentFileContent);
+    fileViewerCopy.textContent = "✓ Copié";
+    setTimeout(() => {
+      fileViewerCopy.textContent = "📋 Copier";
+    }, 1800);
+  } catch {
+    fileViewerMeta.textContent =
+      "Copie impossible : vérifie les autorisations du navigateur.";
+  }
+});
       const fileViewerTitle = document.createElement("h4");
       fileViewerTitle.textContent = "Lecture du fichier";
 
@@ -890,7 +910,11 @@ async function loadGitHubRepositories() {
       const fileViewerCodeContent = document.createElement("code");
       fileViewerCode.append(fileViewerCodeContent);
 
-      fileViewerHeader.append(fileViewerTitle, fileViewerClose);
+fileViewerHeader.append(
+  fileViewerTitle,
+  fileViewerCopy,
+  fileViewerClose
+);
       fileViewer.append(
         fileViewerHeader,
         fileViewerMeta,
@@ -898,11 +922,12 @@ async function loadGitHubRepositories() {
       );
 
       fileViewerClose.addEventListener("click", () => {
-        fileViewer.hidden = true;
-        fileViewerCodeContent.textContent = "";
-        fileViewerMeta.textContent = "";
-      });
-
+  fileViewer.hidden = true;
+  fileViewerCodeContent.textContent = "";
+  fileViewerMeta.textContent = "";
+  currentFileContent = "";
+  fileViewerCopy.textContent = "📋 Copier";
+});
       let treeLoaded = false;
 
       explorerButton.addEventListener("click", async () => {
@@ -1018,7 +1043,8 @@ async function loadGitHubRepositories() {
                   "Le contenu du fichier est invalide."
                 );
               }
-
+currentFileContent = fileResult.content;
+fileViewerCopy.textContent = "📋 Copier";
               fileViewerTitle.textContent =
                 fileResult.name || filePath.split("/").pop();
 
