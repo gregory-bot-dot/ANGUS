@@ -17,11 +17,15 @@ import {
   saveMission,
   type MissionDatabase,
 } from "./mission-store.js";
+import {
+  getProject,
+  type ProjectDatabase,
+} from "./project-store.js";
 import type { AIProvider } from "./providers/types.js";
 
 interface MissionPlanEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase & MissionDatabase;
+  DB: PermissionsDatabase & MissionDatabase & ProjectDatabase;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -134,7 +138,48 @@ export async function handleMissionPlanRequest(
     );
   }
 
-  const message = (body as { message: string }).message.trim();
+  const requestBody = body as Record<string, unknown>;
+  const message = (requestBody.message as string).trim();
+
+  let projectId: string | undefined;
+
+  if (requestBody.projectId !== undefined) {
+    if (
+      typeof requestBody.projectId !== "string" ||
+      !requestBody.projectId.trim()
+    ) {
+      return errorResponse(
+        "INVALID_PROJECT_ID",
+        "Identifiant de projet invalide.",
+        400
+      );
+    }
+
+    projectId = requestBody.projectId.trim();
+
+    try {
+      const project = await getProject(
+        env.DB,
+        identity.userId,
+        projectId
+      );
+
+      if (!project) {
+        return errorResponse(
+          "PROJECT_NOT_FOUND",
+          "Projet introuvable ou inaccessible.",
+          404
+        );
+      }
+    } catch {
+      return errorResponse(
+        "PROJECT_LOOKUP_FAILED",
+        "Impossible de vérifier le projet demandé.",
+        503
+      );
+    }
+  }
+
   const skills = getAvailableSkills(context.permissions);
   const allowedSkillIds = skills.map((skill) => skill.id);
 
@@ -213,7 +258,11 @@ export async function handleMissionPlanRequest(
       }
     );
 
-    mission = prepareMission(input, context);
+    const preparedMission = prepareMission(input, context);
+
+    mission = projectId
+      ? { ...preparedMission, projectId }
+      : preparedMission;
   } catch {
     return errorResponse(
       "MISSION_PLAN_REJECTED",
