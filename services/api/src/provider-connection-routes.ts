@@ -1,10 +1,11 @@
-
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import {
   deleteProviderConnection,
+  getProviderConnectionSecret,
   listProviderConnections,
+  recordProviderConnectionTest,
   saveProviderConnection,
   type ProviderConnectionDatabase,
 } from "./provider-connection-store.js";
@@ -16,8 +17,15 @@ interface ProviderConnectionRouteEnvironment {
 }
 
 const BASE_PATH = "/api/v1/provider-connections";
-const CONNECTION_PATH = /^\/api\/v1\/provider-connections\/([^/]+)$/;
+const CONNECTION_PATH =
+  /^\/api\/v1\/provider-connections\/([^/]+)(\/test)?$/;
 const MAX_BODY_BYTES = 16 * 1024;
+
+interface ProviderTestResult {
+  success: boolean;
+  message: string;
+  httpStatus?: number;
+}
 
 function jsonError(
   code: string,
@@ -64,6 +72,57 @@ function parseConnectionId(raw: string): string | null {
   }
 }
 
+async function testProviderApiKey(
+  providerId: string,
+  apiKey: string,
+): Promise<ProviderTestResult> {
+  let endpoint: string;
+
+  if (providerId === "groq") {
+    endpoint = "https://api.groq.com/openai/v1/models";
+  } else if (providerId === "openrouter") {
+    endpoint = "https://openrouter.ai/api/v1/key";
+  } else {
+    return {
+      success: false,
+      message: "Ce fournisseur n'est pas encore pris en charge.",
+    };
+  }
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!response.ok) {
+      return {
+        success: false,
+        message:
+          response.status === 401 || response.status === 403
+            ? "Clé API refusée par le fournisseur."
+            : "Le fournisseur a refusé la vérification.",
+        httpStatus: response.status,
+      };
+    }
+
+    return {
+      success: true,
+      message: "Clé API acceptée par le fournisseur.",
+      httpStatus: response.status,
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Le fournisseur n'a pas pu être contacté.",
+    };
+  }
+}
+
 export async function handleProviderConnectionRequest(
   request: Request,
   env: ProviderConnectionRouteEnvironment,
@@ -71,6 +130,7 @@ export async function handleProviderConnectionRequest(
   const url = new URL(request.url);
   const isListPath = url.pathname === BASE_PATH;
   const connectionMatch = url.pathname.match(CONNECTION_PATH);
+  const isTestPath = Boolean(connectionMatch?.[2]);
 
   if (!isListPath && !connectionMatch) {
     return null;
@@ -80,7 +140,8 @@ export async function handleProviderConnectionRequest(
 
   if (
     (isListPath && method !== "GET" && method !== "POST") ||
-    (connectionMatch && method !== "DELETE")
+    (connectionMatch && isTestPath && method !== "POST") ||
+    (connectionMatch && !isTestPath && method !== "DELETE")
   ) {
     return jsonError(
       "METHOD_NOT_ALLOWED",
@@ -138,7 +199,7 @@ export async function handleProviderConnectionRequest(
       });
     }
 
-    if (method === "POST") {
+    if (isListPath && method === "POST") {
       if (
         typeof env.AI_PROVIDER_ENCRYPTION_KEY !== "string" ||
         !env.AI_PROVIDER_ENCRYPTION_KEY.trim()
@@ -237,6 +298,87 @@ export async function handleProviderConnectionRequest(
         "Identifiant de connexion invalide.",
         400,
       );
+    }
+
+    if (isTestPath) {
+      if (
+        typeof env.AI_PROVIDER_ENCRYPTION_KEY !== "string" ||
+        !env.AI_PROVIDER_ENCRYPTION_KEY.trim()
+      ) {
+        return jsonError(
+          "PROVIDER_ENCRYPTION_UNAVAILABLE",
+          "Le stockage sécurisé des clés API n'est pas encore configuré.",
+          503,
+        );
+      }
+
+      const connections = await listProviderConnections(
+        env.DB,
+        identity.userId,
+      );
+
+      const connection = connections.find(
+        (item) => item.id === connectionId,
+      );
+
+      if (!connection) {
+        return jsonError(
+          "NOT_FOUND",
+          "Connexion fournisseur introuvable.",
+          404,
+        );
+      }
+
+      if (
+        connection.providerId !== "groq" &&
+        connection.providerId !== "openrouter"
+      ) {
+        return jsonError(
+          "UNSUPPORTED_PROVIDER",
+          "Ce fournisseur n'est pas encore pris en charge pour les tests.",
+          400,
+        );
+      }
+
+      const apiKey = await getProviderConnectionSecret(
+        env.DB,
+        identity.userId,
+        connectionId,
+        env.AI_PROVIDER_ENCRYPTION_KEY,
+      );
+
+      if (!apiKey) {
+        return jsonError(
+          "PROVIDER_SECRET_NOT_FOUND",
+          "La clé API de cette connexion est introuvable.",
+          404,
+        );
+      }
+
+      const testResult = await testProviderApiKey(
+        connection.providerId,
+        apiKey,
+      );
+
+      await recordProviderConnectionTest(
+        env.DB,
+        identity.userId,
+        connectionId,
+        testResult.success ? "success" : "failure",
+      );
+
+      return Response.json({
+        status: "success",
+        test: {
+          success: testResult.success,
+          providerId: connection.providerId,
+          displayName: connection.displayName,
+          model: connection.model,
+          message: testResult.message,
+          httpStatus: testResult.httpStatus ?? null,
+          testedAt: new Date().toISOString(),
+        },
+      });
     }
 
     const deleted = await deleteProviderConnection(
