@@ -1,13 +1,24 @@
-import { encryptProviderSecret } from "./provider-secrets.js";
+
+import {
+  decryptProviderSecret,
+  encryptProviderSecret,
+} from "./provider-secrets.js";
+
 interface ProviderConnectionStatement {
   bind(...values: unknown[]): ProviderConnectionStatement;
   all<T>(): Promise<{ results: T[] }>;
   run(): Promise<{ meta?: { changes?: number } }>;
 }
+
 export interface ProviderConnectionDatabase {
   prepare(query: string): ProviderConnectionStatement;
 }
-export type ProviderTestStatus = "untested" | "success" | "failure";
+
+export type ProviderTestStatus =
+  | "untested"
+  | "success"
+  | "failure";
+
 export interface ProviderConnection {
   id: string;
   userId: string;
@@ -23,6 +34,7 @@ export interface ProviderConnection {
   createdAt: string;
   updatedAt: string;
 }
+
 interface ProviderConnectionRow {
   id: string;
   user_id: string;
@@ -38,6 +50,11 @@ interface ProviderConnectionRow {
   created_at: string;
   updated_at: string;
 }
+
+interface ProviderSecretRow {
+  encrypted_api_key: string;
+}
+
 export interface SaveProviderConnectionInput {
   providerId: string;
   displayName: string;
@@ -45,7 +62,12 @@ export interface SaveProviderConnectionInput {
   apiKey: string;
   priority?: number;
 }
-function validateText(value: string, field: string, maxLength: number): void {
+
+function validateText(
+  value: string,
+  field: string,
+  maxLength: number,
+): void {
   if (
     typeof value !== "string" ||
     value.trim().length === 0 ||
@@ -54,6 +76,7 @@ function validateText(value: string, field: string, maxLength: number): void {
     throw new Error(`Invalid ${field}`);
   }
 }
+
 function toProviderConnection(
   row: ProviderConnectionRow,
 ): ProviderConnection {
@@ -73,11 +96,13 @@ function toProviderConnection(
     updatedAt: row.updated_at,
   };
 }
+
 export async function listProviderConnections(
   database: ProviderConnectionDatabase,
   userId: string,
 ): Promise<ProviderConnection[]> {
   validateText(userId, "userId", 256);
+
   const result = await database
     .prepare(
       `SELECT
@@ -91,8 +116,50 @@ export async function listProviderConnections(
     )
     .bind(userId)
     .all<ProviderConnectionRow>();
+
   return result.results.map(toProviderConnection);
 }
+
+/**
+ * Récupère et déchiffre une clé uniquement pour son propriétaire.
+ * Cette fonction est réservée au traitement interne du Worker.
+ * La clé ne doit jamais être renvoyée au navigateur.
+ */
+export async function getProviderConnectionSecret(
+  database: ProviderConnectionDatabase,
+  userId: string,
+  id: string,
+  encryptionSecret: string,
+): Promise<string | null> {
+  validateText(userId, "userId", 256);
+  validateText(id, "id", 100);
+
+  if (!encryptionSecret.trim()) {
+    throw new Error("Provider encryption is not configured");
+  }
+
+  const result = await database
+    .prepare(
+      `SELECT encrypted_api_key
+      FROM ai_provider_connections
+      WHERE id = ? AND user_id = ?
+      LIMIT 1`,
+    )
+    .bind(id, userId)
+    .all<ProviderSecretRow>();
+
+  const row = result.results[0];
+
+  if (!row) {
+    return null;
+  }
+
+  return decryptProviderSecret(
+    row.encrypted_api_key,
+    encryptionSecret,
+  );
+}
+
 export async function saveProviderConnection(
   database: ProviderConnectionDatabase,
   userId: string,
@@ -103,6 +170,7 @@ export async function saveProviderConnection(
   validateText(input.providerId, "providerId", 100);
   validateText(input.displayName, "displayName", 100);
   validateText(input.apiKey, "apiKey", 4096);
+
   if (
     input.model !== undefined &&
     input.model !== null &&
@@ -110,20 +178,30 @@ export async function saveProviderConnection(
   ) {
     throw new Error("Invalid model");
   }
+
   const priority = input.priority ?? 100;
-  if (!Number.isInteger(priority) || priority < 0 || priority > 10000) {
+
+  if (
+    !Number.isInteger(priority) ||
+    priority < 0 ||
+    priority > 10000
+  ) {
     throw new Error("Invalid priority");
   }
+
   if (!encryptionSecret || encryptionSecret.trim().length === 0) {
     throw new Error("Provider encryption is not configured");
   }
+
   const encryptedApiKey = await encryptProviderSecret(
     input.apiKey,
     encryptionSecret,
   );
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const keyLast4 = input.apiKey.slice(-4);
+
   await database
     .prepare(
       `INSERT INTO ai_provider_connections (
@@ -146,6 +224,7 @@ export async function saveProviderConnection(
       now,
     )
     .run();
+
   return {
     id,
     userId,
@@ -162,6 +241,7 @@ export async function saveProviderConnection(
     updatedAt: now,
   };
 }
+
 export async function deleteProviderConnection(
   database: ProviderConnectionDatabase,
   userId: string,
@@ -169,6 +249,7 @@ export async function deleteProviderConnection(
 ): Promise<boolean> {
   validateText(userId, "userId", 256);
   validateText(id, "id", 100);
+
   const result = await database
     .prepare(
       `DELETE FROM ai_provider_connections
@@ -176,8 +257,10 @@ export async function deleteProviderConnection(
     )
     .bind(id, userId)
     .run();
+
   return (result.meta?.changes ?? 0) > 0;
 }
+
 export async function recordProviderConnectionTest(
   database: ProviderConnectionDatabase,
   userId: string,
@@ -186,10 +269,13 @@ export async function recordProviderConnectionTest(
 ): Promise<boolean> {
   validateText(userId, "userId", 256);
   validateText(id, "id", 100);
+
   if (!["untested", "success", "failure"].includes(status)) {
     throw new Error("Invalid test status");
   }
+
   const now = new Date().toISOString();
+
   const result = await database
     .prepare(
       `UPDATE ai_provider_connections
@@ -198,5 +284,6 @@ export async function recordProviderConnectionTest(
     )
     .bind(status, now, now, id, userId)
     .run();
+
   return (result.meta?.changes ?? 0) > 0;
 }
