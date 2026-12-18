@@ -1161,3 +1161,4 @@ PROCHAINE ÉTAPE TECHNIQUE
 Consolider le cycle de vie des missions puis construire l’orchestration complète des missions à partir des transitions, approbations et capacités d’exécution d’étape déjà présentes.
 
 En parallèle, préparer l’étude comparative des fournisseurs IA gratuits, de la recherche Web et des solutions de mémoire, sans modifier le code avant validation.
+<!-- Déclenchement du contrôle CI ANGUS -->
