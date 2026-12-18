@@ -754,7 +754,112 @@ async function loadGitHubRepositories() {
         tag.textContent = value;
         metadata.append(tag);
       });
+      const explorerButton = document.createElement("button");
+      explorerButton.type = "button";
+      explorerButton.className = "repo-explorer-button";
+      explorerButton.textContent = "📁 Explorer les fichiers";
 
+      const treeContainer = document.createElement("div");
+      treeContainer.className = "repo-tree";
+      treeContainer.hidden = true;
+
+      let treeLoaded = false;
+
+      explorerButton.addEventListener("click", async () => {
+        if (!treeContainer.hidden) {
+          treeContainer.hidden = true;
+          explorerButton.textContent = "📁 Explorer les fichiers";
+          return;
+        }
+
+        treeContainer.hidden = false;
+
+        if (treeLoaded) {
+          explorerButton.textContent = "📁 Masquer les fichiers";
+          return;
+        }
+
+        const parts = String(repository.fullName || "").split("/");
+
+        if (parts.length !== 2 || !parts[0] || !parts[1]) {
+          treeContainer.textContent = "Nom de dépôt invalide.";
+          return;
+        }
+
+        explorerButton.disabled = true;
+        explorerButton.textContent = "Chargement…";
+        treeContainer.textContent = "Récupération de l'arborescence…";
+
+        try {
+          const user = auth.currentUser;
+          if (!user) throw new Error("Connexion requise.");
+
+          const token = await user.getIdToken();
+
+          const treeUrl =
+            "https://angus-api.pasquet-gregory.workers.dev/api/v1/github/repositories/" +
+            encodeURIComponent(parts[0]) + "/" +
+            encodeURIComponent(parts[1]) + "/tree";
+
+          const response = await fetch(treeUrl, {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          });
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(
+              result.message || "Impossible de charger les fichiers."
+            );
+          }
+
+          if (!Array.isArray(result.entries)) {
+            throw new Error("Réponse de l'explorateur invalide.");
+          }
+
+          treeContainer.replaceChildren();
+
+          if (result.entries.length === 0) {
+            treeContainer.textContent = "Aucun fichier affichable.";
+          } else {
+            result.entries.forEach(entry => {
+              const item = document.createElement("div");
+              item.className = "repo-tree-item";
+              item.textContent =
+                (entry.type === "directory" ? "📁 " : "📄 ") +
+                entry.path;
+              treeContainer.append(item);
+            });
+          }
+
+          if (result.truncated) {
+            const notice = document.createElement("p");
+            notice.className = "repo-tree-status";
+            notice.textContent =
+              "Arborescence partielle : limite de consultation atteinte.";
+            treeContainer.append(notice);
+          }
+
+          treeLoaded = true;
+        } catch (error) {
+          treeContainer.textContent =
+            error.message || "Erreur pendant l'exploration.";
+        } finally {
+          explorerButton.disabled = false;
+          explorerButton.textContent = "📁 Masquer les fichiers";
+        }
+      });
+
+      details.append(
+        description,
+        metadata,
+        explorerButton,
+        treeContainer,
+        externalLink
+      );
       details.append(description, metadata, externalLink);
       card.append(toggle, details);
       githubRepositoryList.append(card);
