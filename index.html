@@ -170,6 +170,42 @@ footer {
   min-height: 42px;
   padding: 0 14px;
 }
+/* Explorateur GitHub en lecture seule */
+.repo-explorer-button {
+  margin-top: 9px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid #42d6c555;
+  border-radius: 9px;
+  background: #42d6c510;
+  color: #42d6c5;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.repo-tree {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 9px;
+  background: #080d1b;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.repo-tree[hidden] {
+  display: none;
+}
+
+.repo-tree-item {
+  padding: 5px 0;
+  color: #cbd5e8;
+  border-bottom: 1px solid #ffffff0a;
+}
+
+.repo-tree-status {
+  color: var(--muted);
+  line-height: 1.5;
+}
 @media (max-width: 480px) {
   header { padding: 18px 15px; }
   main { padding: 27px 15px 45px; }
