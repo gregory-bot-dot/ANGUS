@@ -910,6 +910,128 @@ fileViewerCopy.addEventListener("click", async () => {
       const fileViewerCodeContent = document.createElement("code");
       fileViewerCode.append(fileViewerCodeContent);
 
+const fileEditorToolbar = document.createElement("div");
+fileEditorToolbar.className = "repo-editor-toolbar";
+
+function makeEditorButton(label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "repo-file-close";
+  button.textContent = label;
+  return button;
+}
+
+const fileEditButton = makeEditorButton("✏️ Modifier");
+const filePreviewButton = makeEditorButton("👁️ Aperçu");
+const filePrepareButton = makeEditorButton("📝 Préparer");
+const fileCancelButton = makeEditorButton("↩️ Annuler");
+
+const fileEditor = document.createElement("textarea");
+fileEditor.className = "repo-editor-area";
+fileEditor.setAttribute("aria-label", "Modifier le contenu du fichier");
+fileEditor.hidden = true;
+fileEditor.spellcheck = false;
+
+const fileEditorPreview = document.createElement("pre");
+fileEditorPreview.className = "repo-editor-preview";
+fileEditorPreview.hidden = true;
+
+const fileEditorNote = document.createElement("p");
+fileEditorNote.className = "repo-editor-note";
+fileEditorNote.textContent =
+  "Édition locale uniquement : rien n'est envoyé sur GitHub.";
+
+fileEditorToolbar.append(
+  fileEditButton,
+  filePreviewButton,
+  filePrepareButton,
+  fileCancelButton
+);
+
+let originalFileContent = "";
+
+function resetFileEditor() {
+  fileEditor.value = originalFileContent;
+  fileEditor.hidden = true;
+  fileEditorPreview.hidden = true;
+  fileEditorPreview.textContent = "";
+  fileViewerCode.hidden = false;
+  fileEditButton.textContent = "✏️ Modifier";
+}
+
+fileEditButton.addEventListener("click", () => {
+  if (fileEditor.hidden) {
+    fileEditor.value = currentFileContent;
+    fileEditor.hidden = false;
+    fileEditorPreview.hidden = true;
+    fileViewerCode.hidden = true;
+    fileEditor.focus();
+    fileEditButton.textContent = "✏️ Édition ouverte";
+  } else {
+    fileEditor.hidden = true;
+    fileViewerCode.hidden = false;
+    fileEditorPreview.hidden = true;
+    fileEditButton.textContent = "✏️ Modifier";
+  }
+});
+
+filePreviewButton.addEventListener("click", () => {
+  if (fileEditor.hidden) {
+    fileEditor.value = currentFileContent;
+    fileEditor.hidden = false;
+    fileViewerCode.hidden = true;
+  }
+
+  const before = originalFileContent.split("\n");
+  const after = fileEditor.value.split("\n");
+  const max = Math.max(before.length, after.length);
+  const diff = ["--- Version actuelle", "+++ Proposition locale"];
+
+  for (let i = 0; i < max && diff.length < 500; i++) {
+    if (before[i] === after[i]) {
+      if (before[i] !== undefined) diff.push("  " + before[i]);
+    } else {
+      if (before[i] !== undefined) diff.push("- " + before[i]);
+      if (after[i] !== undefined) diff.push("+ " + after[i]);
+    }
+  }
+
+  if (max + 2 >= 500) diff.push("… aperçu limité à 500 lignes.");
+
+  fileEditorPreview.textContent = diff.join("\n");
+  fileEditorPreview.hidden = false;
+});
+
+filePrepareButton.addEventListener("click", () => {
+  if (fileEditor.hidden) {
+    fileEditor.value = currentFileContent;
+    fileEditor.hidden = false;
+    fileViewerCode.hidden = true;
+  }
+
+  const proposed = fileEditor.value;
+
+  if (proposed === originalFileContent) {
+    fileViewerMeta.textContent = "Aucun changement à préparer.";
+    return;
+  }
+
+  fileEditorPreview.textContent =
+    "PROPOSITION PRÊTE — NON ENVOYÉE SUR GITHUB\n\n" +
+    "Ancienne version : " + originalFileContent.length + " caractères\n" +
+    "Nouvelle version : " + proposed.length + " caractères\n\n" +
+    "Aucune écriture GitHub n'a été effectuée.";
+
+  fileEditorPreview.hidden = false;
+  fileViewerMeta.textContent =
+    "Proposition préparée localement · validation requise.";
+});
+
+fileCancelButton.addEventListener("click", () => {
+  resetFileEditor();
+  fileViewerMeta.textContent = "Modifications locales annulées.";
+});
+
 fileViewerHeader.append(
   fileViewerTitle,
   fileViewerCopy,
