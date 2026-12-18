@@ -1079,10 +1079,14 @@ fileViewerHeader.append(
   fileViewerClose
 );
       fileViewer.append(
-        fileViewerHeader,
-        fileViewerMeta,
-        fileViewerCode
-      );
+  fileViewerHeader,
+  fileViewerMeta,
+  fileEditorNote,
+  fileEditorToolbar,
+  fileEditor,
+  fileEditorPreview,
+  fileViewerCode
+);
 
       fileViewerClose.addEventListener("click", () => {
   fileViewer.hidden = true;
