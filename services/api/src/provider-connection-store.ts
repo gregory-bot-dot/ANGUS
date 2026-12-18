@@ -287,3 +287,89 @@ export async function recordProviderConnectionTest(
 
   return (result.meta?.changes ?? 0) > 0;
 }
+export interface UpdateProviderConnectionInput {
+  status: "active" | "disabled";
+  priority: number;
+  isPrimary: boolean;
+}
+
+export async function updateProviderConnectionSettings(
+  database: ProviderConnectionDatabase,
+  userId: string,
+  id: string,
+  input: UpdateProviderConnectionInput,
+): Promise<boolean> {
+  validateText(userId, "userId", 256);
+  validateText(id, "id", 100);
+
+  if (!["active", "disabled"].includes(input.status)) {
+    throw new Error("Invalid provider status");
+  }
+
+  if (
+    !Number.isInteger(input.priority) ||
+    input.priority < 0 ||
+    input.priority > 10000
+  ) {
+    throw new Error("Invalid provider priority");
+  }
+
+  if (typeof input.isPrimary !== "boolean") {
+    throw new Error("Invalid primary setting");
+  }
+
+  if (input.status === "disabled" && input.isPrimary) {
+    throw new Error("A disabled provider cannot be primary");
+  }
+
+  const existing = await database
+    .prepare(
+      `SELECT last_test_status
+      FROM ai_provider_connections
+      WHERE id = ? AND user_id = ?
+      LIMIT 1`,
+    )
+    .bind(id, userId)
+    .all<{ last_test_status: ProviderTestStatus }>();
+
+  const provider = existing.results[0];
+
+  if (!provider) {
+    return false;
+  }
+
+  if (input.status === "active" && provider.last_test_status !== "success") {
+    throw new Error("Provider must pass its connection test before activation");
+  }
+
+  const now = new Date().toISOString();
+
+  if (input.isPrimary) {
+    await database
+      .prepare(
+        `UPDATE ai_provider_connections
+        SET is_primary = 0, updated_at = ?
+        WHERE user_id = ? AND is_primary = 1`,
+      )
+      .bind(now, userId)
+      .run();
+  }
+
+  const result = await database
+    .prepare(
+      `UPDATE ai_provider_connections
+      SET status = ?, priority = ?, is_primary = ?, updated_at = ?
+      WHERE id = ? AND user_id = ?`,
+    )
+    .bind(
+      input.status,
+      input.priority,
+      input.isPrimary ? 1 : 0,
+      now,
+      id,
+      userId,
+    )
+    .run();
+
+  return (result.meta?.changes ?? 0) > 0;
+}
