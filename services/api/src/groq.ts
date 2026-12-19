@@ -29,6 +29,7 @@ export async function generateGroqResponse(
   mode: "conversation" | "mission_plan" = "conversation",
 tools: readonly ToolInstruction[] = [],
 history: readonly { role: "user" | "assistant"; content: string }[] = []
+model: string = "openai/gpt-oss-120b"
 ): Promise<string> {
   const skillInstructions = skills.length
     ? skills
@@ -110,7 +111,7 @@ history: readonly { role: "user" | "assistant"; content: string }[] = []
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
+        model,
         messages: [
   {
     role: "system",
