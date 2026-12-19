@@ -340,6 +340,20 @@ export default {
         );
       }
 
+            if (
+        typeof input.message !== "string" ||
+        !input.message.trim()
+      ) {
+        return withCors(
+          errorResponse(
+            "INVALID_REQUEST",
+            "Le message ne peut pas être vide.",
+            400
+          ),
+          origin
+        );
+      }
+
       let context;
 
       try {
