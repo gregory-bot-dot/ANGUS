@@ -443,7 +443,20 @@ button.repo-tree-item:active {
   <button id="api-test" type="button" hidden>Tester la connexion ANGUS</button>
   <p id="api-status"></p>
 </section>
-
+<nav id="main-navigation" class="main-navigation" hidden>
+  <button type="button" data-panel="chat-panel" class="nav-tab active">
+    💬 Discussion
+  </button>
+  <button type="button" data-panel="memory-panel" class="nav-tab">
+    🧠 Mémoire
+  </button>
+  <button type="button" data-panel="github-panel" class="nav-tab">
+    🔗 Connecteurs
+  </button>
+  <button type="button" data-panel="provider-panel" class="nav-tab">
+    🤖 Fournisseurs IA
+  </button>
+</nav>
 <section class="foundation" id="chat-panel" hidden>
   <h3>💬 ANGUS — Discussion</h3>
   <p>Ton espace de conversation avec ANGUS.</p>
