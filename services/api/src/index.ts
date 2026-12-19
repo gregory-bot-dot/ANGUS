@@ -8,10 +8,6 @@ import {
   getSkillsForMessage,
   getToolsForSkills,
 } from "../../../packages/core/src/skills.js";
-import {
-  createAIProvider,
-  createFallbackProvider,
-} from "./providers/factory.js";
 import { createUserAIProviders } from "./provider-registry.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
@@ -658,10 +654,6 @@ export default {
       env.DB
     );
 
-    // Le moteur IA n'est enregistré que pour les routes
-    // d'exécution d'approbations.
-    // Si aucun fournisseur n'est configuré, les autres actions
-    // continuent de fonctionner normalement.
     const isActionExecutionPath =
       /^\/api\/v1\/action-approvals\/[^/]+\/execute$/.test(pathname);
 
@@ -682,19 +674,35 @@ export default {
         );
       }
 
-      try {
-        const provider = createAIProvider(env);
-        const fallbackProvider = createFallbackProvider(env);
+      // On charge les fournisseurs liés à l'utilisateur authentifié
+      // avant l'exécution : si aucun fournisseur n'est disponible,
+      // le gestionnaire IA reste absent et l'approbation n'est pas consommée.
+      const executionIdentity = await authenticateRequest(
+        request,
+        env
+      );
 
-        registerMissionStepAIActionHandler(
-          actionHandlerRegistry,
-          env.DB as unknown as MissionStepAIExecutionDatabase,
-          provider,
-          fallbackProvider
-        );
-      } catch {
-        // Sans fournisseur configuré, l'action IA reste
-        // non enregistrée. L'approbation n'est pas consommée.
+      if (executionIdentity) {
+        try {
+          const {
+            primary: provider,
+            fallback: fallbackProvider,
+          } = await createUserAIProviders(
+            env.DB,
+            executionIdentity.userId,
+            env,
+          );
+
+          registerMissionStepAIActionHandler(
+            actionHandlerRegistry,
+            env.DB,
+            provider,
+            fallbackProvider
+          );
+        } catch {
+          // Sans fournisseur disponible, l'action IA reste
+          // non enregistrée. L'approbation n'est pas consommée.
+        }
       }
     }
 
