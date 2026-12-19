@@ -61,6 +61,8 @@ describe("GroqProvider", () => {
       request.tools,
       [],
       "openai/gpt-oss-120b",
+      [],
+      undefined
       []
     );
   });
@@ -86,6 +88,8 @@ describe("GroqProvider", () => {
       [],
       [],
       "openai/gpt-oss-120b",
+      [],
+      undefined
       []
     );
   });
@@ -120,6 +124,10 @@ describe("GroqProvider", () => {
       [],
       [],
       "openai/gpt-oss-120b",
+      [],
+      undefined
+      [],
+      undefined
       images
     );
   });
