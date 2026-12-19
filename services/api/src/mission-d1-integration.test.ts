@@ -365,7 +365,85 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
       ).bind(missionId, userId).run();
     }
   });
+  it("empêche le démarrage simultané deux fois de la même étape dans D1", async () => {
+    const suffix = crypto.randomUUID();
+    const userId = `d1-concurrency-user-${suffix}`;
+    const missionId = `d1-concurrency-mission-${suffix}`;
+    const stepId = `d1-concurrency-step-${suffix}`;
 
+    const mission: Mission = {
+      id: missionId,
+      userId,
+      title: "Test concurrence D1",
+      objective: "Empêcher le double démarrage d'une étape.",
+      status: "planned",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      steps: [
+        {
+          id: stepId,
+          missionId,
+          title: "Étape simultanée",
+          description: "Tester deux demandes concurrentes.",
+          status: "ready",
+          skillIds: [],
+          toolIds: [],
+          requiredPermissions: ["prepare"],
+          dependsOn: [],
+        },
+      ],
+    };
+
+    try {
+      await saveMission(env.DB, userId, mission);
+
+      const results = await Promise.all([
+        transitionMissionStep(env.DB, {
+          missionId,
+          stepId,
+          userId,
+          transition: "start",
+        }),
+        transitionMissionStep(env.DB, {
+          missionId,
+          stepId,
+          userId,
+          transition: "start",
+        }),
+      ]);
+
+      expect(
+        results.filter((result) => result.status === "updated")
+      ).toHaveLength(1);
+
+      expect(
+        results.filter(
+          (result) => result.status === "not_found_or_conflict"
+        )
+      ).toHaveLength(1);
+
+      const stored = await getMission(env.DB, userId, missionId);
+
+      expect(stored?.steps[0].status).toBe("running");
+
+      const events = await listMissionStepEvents(
+        env.DB,
+        userId,
+        missionId
+      );
+
+      expect(events).toHaveLength(1);
+      expect(events[0].event_type).toBe("started");
+    } finally {
+      await env.DB.prepare(
+        "DELETE FROM mission_step_events WHERE user_id = ? AND mission_id = ?"
+      ).bind(userId, missionId).run();
+
+      await env.DB.prepare(
+        "DELETE FROM missions WHERE id = ? AND user_id = ?"
+      ).bind(missionId, userId).run();
+    }
+  });
   it("persiste pause, reprise, annulation et historique dans D1", async () => {
     const suffix = crypto.randomUUID();
     const userId = `d1-lifecycle-user-${suffix}`;
