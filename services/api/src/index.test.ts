@@ -8,6 +8,8 @@ import {
   createFallbackProvider,
 } from "./providers/factory.js";
 import { ProviderError } from "./providers/provider-error.js";
+import { createUserAIProviders } from "./provider-registry.js";
+import { registerMissionStepAIActionHandler } from "./mission-step-ai-action-handler.js";
 import {
   handleActionApprovalRequest,
 } from "./action-approval-routes.js";
@@ -31,6 +33,7 @@ vi.mock("./providers/factory.js", () => ({
   })),
   createFallbackProvider: vi.fn(() => null),
 }));
+
 vi.mock("./provider-registry.js", () => ({
   createUserAIProviders: vi.fn(async () => {
     const factory = await import("./providers/factory.js");
@@ -41,6 +44,17 @@ vi.mock("./provider-registry.js", () => ({
     };
   }),
 }));
+
+vi.mock("./action-execution-route.js", () => ({
+  handleActionExecutionRequest: vi.fn().mockResolvedValue(
+    new Response(null, { status: 204 })
+  ),
+}));
+
+vi.mock("./mission-step-ai-action-handler.js", () => ({
+  registerMissionStepAIActionHandler: vi.fn(),
+}));
+
 vi.mock("./action-approval-routes.js", () => ({
   handleActionApprovalRequest: vi.fn().mockResolvedValue(null),
 }));
@@ -114,7 +128,7 @@ describe("ANGUS API", () => {
     ).toBe("GET, OPTIONS");
   });
 
-    it("transmet la route de découverte GitHub au gestionnaire", async () => {
+  it("transmet la route de découverte GitHub au gestionnaire", async () => {
     vi.mocked(handleGitHubRepositoryRequest)
       .mockResolvedValueOnce(
         new Response(null, { status: 204 })
@@ -684,5 +698,78 @@ describe("ANGUS API", () => {
     expect(data.code).toBe("AI_PROVIDER_UNAVAILABLE");
     expect(groqGenerate).toHaveBeenCalledOnce();
     expect(openRouterGenerate).toHaveBeenCalledOnce();
+  });
+
+  it("charge les fournisseurs utilisateur avant d'enregistrer le gestionnaire IA approuvé", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+
+    const primary = {
+      id: "groq",
+      model: "openai/gpt-oss-120b",
+      generate: vi.fn().mockResolvedValue("Résultat"),
+    };
+
+    const fallback = {
+      id: "openrouter",
+      model: "openai/gpt-4o-mini",
+      generate: vi.fn().mockResolvedValue("Secours"),
+    };
+
+    vi.mocked(createUserAIProviders).mockResolvedValue({
+      primary,
+      fallback,
+    });
+
+    const response = await exports.default.fetch(
+      new Request(
+        "https://angus.local/api/v1/action-approvals/approval-001/execute",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer test-token",
+          },
+        }
+      )
+    );
+
+    expect(response.status).toBe(204);
+
+    expect(createUserAIProviders).toHaveBeenCalledWith(
+      expect.anything(),
+      validIdentity.userId,
+      expect.anything()
+    );
+
+    expect(registerMissionStepAIActionHandler).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      primary,
+      fallback
+    );
+  });
+
+  it("n'enregistre pas le gestionnaire IA si aucun fournisseur utilisateur n'est disponible", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+
+    vi.mocked(createUserAIProviders).mockRejectedValue(
+      new Error("Aucun fournisseur disponible")
+    );
+
+    const response = await exports.default.fetch(
+      new Request(
+        "https://angus.local/api/v1/action-approvals/approval-001/execute",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer test-token",
+          },
+        }
+      )
+    );
+
+    expect(response.status).toBe(204);
+    expect(createUserAIProviders).toHaveBeenCalledOnce();
+
+    expect(registerMissionStepAIActionHandler).not.toHaveBeenCalled();
   });
 });
