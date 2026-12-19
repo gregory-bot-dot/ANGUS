@@ -128,7 +128,7 @@ export async function searchWithTavily(
   }
   if (!response.ok) {
     throw new TavilySearchError(
-      \`Erreur Tavily HTTP \${response.status}.\`,
+`Erreur Tavily HTTP ${response.status}.`,
       "UPSTREAM_ERROR",
     );
   }
