@@ -12,10 +12,7 @@ import {
   createAIProvider,
   createFallbackProvider,
 } from "./providers/factory.js";
-import {
-  createAIProvider,
-  createFallbackProvider,
-} from "./providers/factory.js";
+import { createUserAIProviders } from "./provider-registry.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
@@ -173,8 +170,8 @@ export default {
       /^\/api\/v1\/projects\/[^/]+$/.test(pathname);
 
     const isProviderConnectionPath =
-  pathname === `${API_PREFIX}/provider-connections` ||
-  /^\/api\/v1\/provider-connections\/[^/]+(?:\/test)?$/.test(pathname);
+      pathname === `${API_PREFIX}/provider-connections` ||
+      /^\/api\/v1\/provider-connections\/[^/]+(?:\/test)?$/.test(pathname);
 
     const isGitHubRepositoriesPath =
       pathname === `${API_PREFIX}/github/repositories`;
@@ -365,8 +362,12 @@ export default {
 
       if (result.status === "success") {
         try {
-          const provider = createAIProvider(env);
-          const fallbackProvider = createFallbackProvider(env);
+          const { primary: provider, fallback: fallbackProvider } =
+            await createUserAIProviders(
+              env.DB,
+              identity.userId,
+              env,
+            );
 
           const selectedSkills = getSkillsForMessage(
             coreRequest.message,
@@ -682,12 +683,8 @@ export default {
       }
 
       try {
-        const { primary: provider, fallback: fallbackProvider } =
-  await createUserAIProviders(
-    env.DB as unknown as ProviderConnectionDatabase,
-    identity.userId,
-    env,
-  );
+        const provider = createAIProvider(env);
+        const fallbackProvider = createFallbackProvider(env);
 
         registerMissionStepAIActionHandler(
           actionHandlerRegistry,
