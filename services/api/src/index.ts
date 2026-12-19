@@ -8,6 +8,8 @@ import {
   getToolsForSkills,
 } from "../../../packages/core/src/skills.js";
 import { createUserAIProviders } from "./provider-registry.js";
+import { shouldSearchWeb } from "./web-search-intent.js";
+import { searchWithTavily } from "./tavily-search.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
@@ -391,12 +393,14 @@ export default {
             "user",
             coreRequest.message
           );
+
           const providerRequest = {
             message: coreRequest.message,
             mode: images.length > 0
               ? ("image_analysis" as const)
               : ("conversation" as const),
             images,
+            webSearchContext,
             skills: selectedSkills,
             tools: selectedTools.map((tool) => ({
               id: tool.id,
