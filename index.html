@@ -672,7 +672,32 @@ const providerStatus = document.getElementById("provider-status");
 const providerList = document.getElementById("provider-list");
 const providerRefresh = document.getElementById("provider-refresh");
 const providerSave = document.getElementById("provider-save");
+const providerIdInput = document.getElementById("provider-id");
+const providerNameInput = document.getElementById("provider-name");
+const providerModelInput = document.getElementById("provider-model");
 
+function updateProviderForm() {
+  const isTavily = providerIdInput.value === "tavily";
+
+  if (isTavily) {
+    providerNameInput.value = "Tavily — Recherche Internet";
+    providerModelInput.value = "";
+    providerModelInput.disabled = true;
+    providerModelInput.placeholder = "Non nécessaire pour Tavily";
+  } else {
+    providerModelInput.disabled = false;
+    providerModelInput.placeholder =
+      "Ex : openai/gpt-oss-120b";
+
+    if (providerNameInput.value === "Tavily — Recherche Internet") {
+      providerNameInput.value =
+        providerIdInput.value === "groq" ? "Groq principal" : "OpenRouter";
+    }
+  }
+}
+
+providerIdInput.addEventListener("change", updateProviderForm);
+updateProviderForm();
 const PROVIDER_API =
   "https://angus-api.pasquet-gregory.workers.dev/api/v1/provider-connections";
 
