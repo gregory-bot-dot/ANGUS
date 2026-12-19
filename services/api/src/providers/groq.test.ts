@@ -60,7 +60,8 @@ describe("GroqProvider", () => {
       undefined,
       request.tools,
       [],
-      "openai/gpt-oss-120b"
+      "openai/gpt-oss-120b",
+      []
     );
   });
 
@@ -84,7 +85,42 @@ describe("GroqProvider", () => {
       "mission_plan",
       [],
       [],
-      "openai/gpt-oss-120b"
+      "openai/gpt-oss-120b",
+      []
+    );
+  });
+
+  it("transmet les images au moteur Groq", async () => {
+    vi.mocked(generateGroqResponse).mockResolvedValue(
+      "Une photo de paysage."
+    );
+
+    const provider = new GroqProvider("test-api-key");
+
+    const images = [
+      {
+        mimeType: "image/jpeg",
+        data: "base64-image-data",
+        name: "photo.jpg",
+      },
+    ];
+
+    await provider.generate({
+      message: "Décris cette photo.",
+      skills: [],
+      mode: "image_analysis",
+      images,
+    });
+
+    expect(generateGroqResponse).toHaveBeenCalledWith(
+      "Décris cette photo.",
+      "test-api-key",
+      [],
+      "image_analysis",
+      [],
+      [],
+      "openai/gpt-oss-120b",
+      images
     );
   });
 });
