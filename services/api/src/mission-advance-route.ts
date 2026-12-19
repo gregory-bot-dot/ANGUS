@@ -152,11 +152,8 @@ export async function handleMissionAdvanceRequest(
     let stopOutcome: string | null = null;
     let stopAction: unknown = null;
 
-    let provider:
-      ReturnType<typeof createAIProvider> | null = null;
-
-    let fallbackProvider:
-      ReturnType<typeof createFallbackProvider> | null = null;
+        let provider: import("./providers/types.js").AIProvider | null = null;
+    let fallbackProvider: import("./providers/types.js").AIProvider | null = null;
 
     for (
       let index = 0;
@@ -208,9 +205,14 @@ export async function handleMissionAdvanceRequest(
         break;
       }
 
-      if (!provider) {
-        provider = createAIProvider(env);
-        fallbackProvider = createFallbackProvider(env);
+            if (!provider) {
+        const selectedProviders = await createUserAIProviders(
+          env.DB,
+          identity.userId,
+          env,
+        );
+        provider = selectedProviders.primary;
+        fallbackProvider = selectedProviders.fallback;
       }
 
       const execution = await executeMissionStepWithAI(
