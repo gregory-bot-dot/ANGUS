@@ -14,9 +14,20 @@ export type AngusErrorCode =
   | "CORE_ERROR"
   | "INTERNAL_ERROR";
 
+/**
+ * Image reçue depuis l'interface utilisateur.
+ * Les données sont encodées en Base64.
+ */
+export interface RequestImageInput {
+  mimeType: string;
+  data: string;
+  name?: string;
+}
+
 export interface RequestInput {
   message: string;
   conversationId?: string;
+  images?: RequestImageInput[];
 }
 
 export interface CoreRequest {
@@ -57,6 +68,7 @@ export interface AuthenticatedContext {
   identity: AuthenticatedIdentity;
   permissions: PermissionLevel[];
 }
+
 /**
  * Projet central appartenant à un utilisateur authentifié.
  */
@@ -71,6 +83,7 @@ export interface Project {
   createdAt: string;
   updatedAt: string;
 }
+
 /**
  * États possibles d'une mission.
  */
