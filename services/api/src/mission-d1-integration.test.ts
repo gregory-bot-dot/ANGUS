@@ -365,6 +365,107 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
       ).bind(missionId, userId).run();
     }
   });
+  it("empêche la double exécution IA simultanée d'une étape dans D1", async () => {
+    const suffix = crypto.randomUUID();
+    const userId = `d1-ai-concurrency-user-${suffix}`;
+    const missionId = `d1-ai-concurrency-mission-${suffix}`;
+    const stepId = `d1-ai-concurrency-step-${suffix}`;
+
+    const mission: Mission = {
+      id: missionId,
+      userId,
+      title: "Test double exécution IA",
+      objective: "Empêcher deux exécutions simultanées.",
+      status: "planned",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      steps: [
+        {
+          id: stepId,
+          missionId,
+          title: "Analyse unique",
+          description: "Cette étape ne doit être exécutée qu'une fois.",
+          status: "ready",
+          skillIds: [],
+          toolIds: [],
+          requiredPermissions: ["prepare"],
+          dependsOn: [],
+        },
+      ],
+    };
+
+    let providerCalls = 0;
+
+    const provider = {
+      id: "test-provider",
+      model: "test-model",
+      generate: async () => {
+        providerCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return "Résultat unique.";
+      },
+    };
+
+    try {
+      await saveMission(env.DB, userId, mission);
+
+      const execute = () =>
+        executeMissionStepWithAI(
+          env.DB,
+          {
+            missionId,
+            stepId,
+            userId,
+            permissions: ["read", "prepare"],
+            preparationOnly: true,
+          },
+          provider
+        );
+
+      const results = await Promise.all([
+        execute(),
+        execute(),
+      ]);
+
+      expect(
+        results.filter((result) => result.status === "completed")
+      ).toHaveLength(1);
+
+      expect(
+        results.filter((result) => result.status === "not_ready")
+      ).toHaveLength(1);
+
+      expect(providerCalls).toBe(1);
+
+      const stored = await getMission(
+        env.DB,
+        userId,
+        missionId
+      );
+
+      expect(stored?.steps[0].status).toBe("completed");
+
+      const events = await listMissionStepEvents(
+        env.DB,
+        userId,
+        missionId
+      );
+
+      expect(events).toHaveLength(2);
+      expect(events.map((event) => event.event_type)).toEqual([
+        "completed",
+        "started",
+      ]);
+    } finally {
+      await env.DB.prepare(
+        "DELETE FROM mission_step_events WHERE user_id = ? AND mission_id = ?"
+      ).bind(userId, missionId).run();
+
+      await env.DB.prepare(
+        "DELETE FROM missions WHERE id = ? AND user_id = ?"
+      ).bind(userId, missionId).run();
+    }
+  });
   it("empêche le démarrage simultané deux fois de la même étape dans D1", async () => {
     const suffix = crypto.randomUUID();
     const userId = `d1-concurrency-user-${suffix}`;
