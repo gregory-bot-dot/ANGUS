@@ -45,7 +45,8 @@ export async function generateGroqResponse(
     content: string;
   }[] = [],
   model: string = "openai/gpt-oss-120b",
-  images: readonly AIProviderImage[] = [],
+    images: readonly AIProviderImage[] = [],
+  webSearchContext = "",
 ): Promise<string> {
   if (images.length > MAX_IMAGES) {
     throw new Error(
