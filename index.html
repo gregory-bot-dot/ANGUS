@@ -2041,15 +2041,13 @@ onAuthStateChanged(auth, (user) => {
     conversationId = localStorage.getItem(
       conversationStorageKey(user.uid)
     );
-    chatPanel.hidden = false;
+    mainNavigation.hidden = false;
+    showNavigationPanel("chat-panel");
     status.textContent = "Connecté : " + user.email;
     form.hidden = true;
     googleButton.hidden = true;
     logoutButton.hidden = false;
     apiTestButton.hidden = false;
-    memoryPanel.hidden = false;
-    githubPanel.hidden = false;
-    providerPanel.hidden = false;
     loadProviderConnections();
     apiStatus.textContent = "";
     loadMemories();
@@ -2071,6 +2069,7 @@ providerStatus.textContent = "";
     githubStatus.textContent = "Connectez-vous pour consulter les dépôts.";
     apiStatus.textContent = "";
     memoryList.replaceChildren();
+    mainNavigation.hidden = true;
   }
 });
 </script>
