@@ -83,7 +83,6 @@ describe("GroqProvider", () => {
       [],
       "mission_plan",
       [],
-      [],
 "openai/gpt-oss-120b"
     );
   });
