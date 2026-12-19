@@ -880,16 +880,16 @@ function renderProviderConnections(connections) {
     });
 
     card.append(
-      title,
-      details,
-      priorityLabel,
-      priorityInput,
-      priorityButton,
-      toggleButton,
-      primaryButton,
-      testButton,
-      deleteButton
-    );
+  title,
+  details,
+  priorityLabel,
+  priorityInput,
+  priorityButton,
+  toggleButton,
+  ...(connection.providerId === "tavily" ? [] : [primaryButton]),
+  testButton,
+  deleteButton
+);
 
     providerList.append(card);
   });
