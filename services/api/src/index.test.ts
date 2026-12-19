@@ -397,6 +397,25 @@ describe("ANGUS API", () => {
     expect(response.status).toBe(400);
   });
 
+  it("refuse un corps de requête supérieur à 8 Mo", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "A".repeat(8_000_001),
+        }),
+      })
+    );
+
+    const data = await response.json();
+
+    expect(response.status).toBe(413);
+    expect(data.code).toBe("INVALID_REQUEST");
+  });
+
   it("refuse une route inconnue", async () => {
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/unknown")
