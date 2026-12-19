@@ -12,6 +12,10 @@ import {
   createAIProvider,
   createFallbackProvider,
 } from "./providers/factory.js";
+import {
+  createAIProvider,
+  createFallbackProvider,
+} from "./providers/factory.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
@@ -678,8 +682,12 @@ export default {
       }
 
       try {
-        const provider = createAIProvider(env);
-        const fallbackProvider = createFallbackProvider(env);
+        const { primary: provider, fallback: fallbackProvider } =
+  await createUserAIProviders(
+    env.DB as unknown as ProviderConnectionDatabase,
+    identity.userId,
+    env,
+  );
 
         registerMissionStepAIActionHandler(
           actionHandlerRegistry,
