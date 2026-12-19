@@ -283,12 +283,12 @@ export default {
 
             let input: RequestInput;
 
+      
       try {
-        const contentLength = Number(
-          request.headers.get("Content-Length") ?? 0
-        );
+        const body = await request.text();
+        const bodySize = new TextEncoder().encode(body).byteLength;
 
-        if (contentLength > 8_000_000) {
+        if (bodySize > 8_000_000) {
           return withCors(
             errorResponse(
               "INVALID_REQUEST",
@@ -299,7 +299,7 @@ export default {
           );
         }
 
-        input = await request.json() as RequestInput;
+        input = JSON.parse(body) as RequestInput;
       } catch {
         return withCors(
           errorResponse(
@@ -310,6 +310,7 @@ export default {
           origin
         );
       }
+
 
       const images = input.images ?? [];
       const allowedImageTypes = [
