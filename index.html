@@ -729,6 +729,7 @@ const navigationPanels = [
   "provider-panel"
 ];
 
+
 function showNavigationPanel(panelId) {
   navigationPanels.forEach((id) => {
     const panel = document.getElementById(id);
@@ -743,7 +744,22 @@ function showNavigationPanel(panelId) {
       button.dataset.panel === panelId
     );
   });
+
+  const isLoggedIn = !mainNavigation.hidden;
+
+  [
+    "hero-section",
+    "modules-heading",
+    "modules-section",
+    "architecture-section"
+  ].forEach((id) => {
+    const element = document.getElementById(id);
+    if (element) {
+      element.hidden = isLoggedIn;
+    }
+  });
 }
+
 
 mainNavigation.querySelectorAll(".nav-tab").forEach((button) => {
   button.addEventListener("click", () => {
