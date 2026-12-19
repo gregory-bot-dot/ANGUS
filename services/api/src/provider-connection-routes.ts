@@ -1,4 +1,3 @@
-
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -11,24 +10,20 @@ import {
   updateProviderConnectionSettings,
   type ProviderConnectionDatabase,
 } from "./provider-connection-store.js";
-
 interface ProviderConnectionRouteEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase & ProviderConnectionDatabase;
   AI_PROVIDER_ENCRYPTION_KEY?: string;
 }
-
 const BASE_PATH = "/api/v1/provider-connections";
 const CONNECTION_PATH =
   /^\/api\/v1\/provider-connections\/([^/]+)(\/test)?$/;
 const MAX_BODY_BYTES = 16 * 1024;
-
 interface ProviderTestResult {
   success: boolean;
   message: string;
   httpStatus?: number;
 }
-
 function jsonError(
   code: string,
   message: string,
@@ -39,33 +34,26 @@ function jsonError(
     { status },
   );
 }
-
 async function readJson(
   request: Request,
 ): Promise<Record<string, unknown> | null> {
   try {
     const raw = await request.text();
-
     if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
       return null;
     }
-
     const value: unknown = JSON.parse(raw);
-
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       return null;
     }
-
     return value as Record<string, unknown>;
   } catch {
     return null;
   }
 }
-
 function parseConnectionId(raw: string): string | null {
   try {
     const id = decodeURIComponent(raw);
-
     return id.trim() && id.length <= 100 && !id.includes("/")
       ? id
       : null;
@@ -73,25 +61,56 @@ function parseConnectionId(raw: string): string | null {
     return null;
   }
 }
-
 async function testProviderApiKey(
   providerId: string,
   apiKey: string,
 ): Promise<ProviderTestResult> {
-  let endpoint: string;
-
-  if (providerId === "groq") {
-    endpoint = "https://api.groq.com/openai/v1/models";
-  } else if (providerId === "openrouter") {
-    endpoint = "https://openrouter.ai/api/v1/key";
-  } else {
-    return {
-      success: false,
-      message: "Ce fournisseur n'est pas encore pris en charge.",
-    };
-  }
-
   try {
+    if (providerId === "tavily") {
+      const response = await fetch(
+        "https://api.tavily.com/search",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            api_key: apiKey,
+            query: "ANGUS test de connexion",
+            search_depth: "basic",
+            max_results: 1,
+          }),
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!response.ok) {
+        return {
+          success: false,
+          message:
+            response.status === 401 || response.status === 403
+              ? "Clé API Tavily refusée."
+              : "Tavily a refusé la vérification.",
+          httpStatus: response.status,
+        };
+      }
+      return {
+        success: true,
+        message: "Connexion Tavily opérationnelle.",
+        httpStatus: response.status,
+      };
+    }
+    let endpoint: string;
+    if (providerId === "groq") {
+      endpoint = "https://api.groq.com/openai/v1/models";
+    } else if (providerId === "openrouter") {
+      endpoint = "https://openrouter.ai/api/v1/key";
+    } else {
+      return {
+        success: false,
+        message: "Ce fournisseur n'est pas encore pris en charge.",
+      };
+    }
     const response = await fetch(endpoint, {
       method: "GET",
       headers: {
@@ -100,7 +119,6 @@ async function testProviderApiKey(
       },
       signal: AbortSignal.timeout(10000),
     });
-
     if (!response.ok) {
       return {
         success: false,
@@ -111,7 +129,6 @@ async function testProviderApiKey(
         httpStatus: response.status,
       };
     }
-
     return {
       success: true,
       message: "Clé API acceptée par le fournisseur.",
@@ -124,7 +141,6 @@ async function testProviderApiKey(
     };
   }
 }
-
 export async function handleProviderConnectionRequest(
   request: Request,
   env: ProviderConnectionRouteEnvironment,
@@ -133,13 +149,10 @@ export async function handleProviderConnectionRequest(
   const isListPath = url.pathname === BASE_PATH;
   const connectionMatch = url.pathname.match(CONNECTION_PATH);
   const isTestPath = Boolean(connectionMatch?.[2]);
-
   if (!isListPath && !connectionMatch) {
     return null;
   }
-
   const method = request.method;
-
   if (
     (isListPath && method !== "GET" && method !== "POST") ||
     (connectionMatch && isTestPath && method !== "POST") ||
@@ -156,9 +169,7 @@ export async function handleProviderConnectionRequest(
       405,
     );
   }
-
   const identity = await authenticateRequest(request, env);
-
   if (!identity) {
     return jsonError(
       "UNAUTHORIZED",
@@ -166,9 +177,7 @@ export async function handleProviderConnectionRequest(
       401,
     );
   }
-
   let context;
-
   try {
     context = await buildAuthenticatedContext(identity, env.DB);
   } catch {
@@ -178,9 +187,7 @@ export async function handleProviderConnectionRequest(
       503,
     );
   }
-
   const requiredPermission = method === "GET" ? "read" : "modify";
-
   if (!context.permissions.includes(requiredPermission)) {
     return jsonError(
       "FORBIDDEN",
@@ -188,14 +195,12 @@ export async function handleProviderConnectionRequest(
       403,
     );
   }
-
   try {
     if (method === "GET") {
       const connections = await listProviderConnections(
         env.DB,
         identity.userId,
       );
-
       return Response.json({
         status: "success",
         connections,
@@ -205,7 +210,6 @@ export async function handleProviderConnectionRequest(
         },
       });
     }
-
     if (isListPath && method === "POST") {
       if (
         typeof env.AI_PROVIDER_ENCRYPTION_KEY !== "string" ||
@@ -217,9 +221,7 @@ export async function handleProviderConnectionRequest(
           503,
         );
       }
-
       const input = await readJson(request);
-
       if (!input) {
         return jsonError(
           "INVALID_REQUEST",
@@ -227,7 +229,6 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       if (
         typeof input.providerId !== "string" ||
         !input.providerId.trim() ||
@@ -245,7 +246,6 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       if (
         input.model !== undefined &&
         input.model !== null &&
@@ -257,7 +257,6 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       if (
         input.priority !== undefined &&
         (
@@ -273,7 +272,6 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       const connection = await saveProviderConnection(
         env.DB,
         identity.userId,
@@ -286,7 +284,6 @@ export async function handleProviderConnectionRequest(
         },
         env.AI_PROVIDER_ENCRYPTION_KEY,
       );
-
       return Response.json(
         {
           status: "success",
@@ -296,9 +293,7 @@ export async function handleProviderConnectionRequest(
         { status: 201 },
       );
     }
-
     const connectionId = parseConnectionId(connectionMatch![1]);
-
     if (!connectionId) {
       return jsonError(
         "INVALID_CONNECTION_ID",
@@ -306,7 +301,6 @@ export async function handleProviderConnectionRequest(
         400,
       );
     }
-
     if (isTestPath) {
       if (
         typeof env.AI_PROVIDER_ENCRYPTION_KEY !== "string" ||
@@ -318,16 +312,13 @@ export async function handleProviderConnectionRequest(
           503,
         );
       }
-
       const connections = await listProviderConnections(
         env.DB,
         identity.userId,
       );
-
       const connection = connections.find(
         (item) => item.id === connectionId,
       );
-
       if (!connection) {
         return jsonError(
           "NOT_FOUND",
@@ -335,10 +326,10 @@ export async function handleProviderConnectionRequest(
           404,
         );
       }
-
       if (
         connection.providerId !== "groq" &&
-        connection.providerId !== "openrouter"
+        connection.providerId !== "openrouter" &&
+        connection.providerId !== "tavily"
       ) {
         return jsonError(
           "UNSUPPORTED_PROVIDER",
@@ -346,14 +337,12 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       const apiKey = await getProviderConnectionSecret(
         env.DB,
         identity.userId,
         connectionId,
         env.AI_PROVIDER_ENCRYPTION_KEY,
       );
-
       if (!apiKey) {
         return jsonError(
           "PROVIDER_SECRET_NOT_FOUND",
@@ -361,19 +350,16 @@ export async function handleProviderConnectionRequest(
           404,
         );
       }
-
       const testResult = await testProviderApiKey(
         connection.providerId,
         apiKey,
       );
-
       await recordProviderConnectionTest(
         env.DB,
         identity.userId,
         connectionId,
         testResult.success ? "success" : "failure",
       );
-
       return Response.json({
         status: "success",
         test: {
@@ -387,10 +373,8 @@ export async function handleProviderConnectionRequest(
         },
       });
     }
-
     if (method === "PATCH") {
       const input = await readJson(request);
-
       if (!input) {
         return jsonError(
           "INVALID_REQUEST",
@@ -398,7 +382,6 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       if (
         (input.status !== "active" && input.status !== "disabled") ||
         typeof input.priority !== "number" ||
@@ -413,7 +396,6 @@ export async function handleProviderConnectionRequest(
           400,
         );
       }
-
       const updated = await updateProviderConnectionSettings(
         env.DB,
         identity.userId,
@@ -424,7 +406,6 @@ export async function handleProviderConnectionRequest(
           isPrimary: input.isPrimary,
         },
       );
-
       if (!updated) {
         return jsonError(
           "NOT_FOUND",
@@ -432,19 +413,16 @@ export async function handleProviderConnectionRequest(
           404,
         );
       }
-
       return Response.json({
         status: "success",
         message: "Paramètres fournisseur mis à jour.",
       });
     }
-
     const deleted = await deleteProviderConnection(
       env.DB,
       identity.userId,
       connectionId,
     );
-
     if (!deleted) {
       return jsonError(
         "NOT_FOUND",
@@ -452,7 +430,6 @@ export async function handleProviderConnectionRequest(
         404,
       );
     }
-
     return Response.json({
       status: "success",
       message: "Connexion fournisseur supprimée.",
