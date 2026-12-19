@@ -452,9 +452,20 @@ button.repo-tree-item:active {
   </div>
   <form id="chat-form">
     <textarea id="chat-input"
-      placeholder="Écris ton message à ANGUS…"
-      maxlength="10000" required></textarea>
-    <button type="submit">Envoyer</button>
+  placeholder="Écris ton message à ANGUS…"
+  maxlength="10000" required></textarea>
+
+<label for="chat-images">📷 Ajouter des photos (3 maximum)</label>
+<input
+  id="chat-images"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  multiple
+>
+
+<p id="chat-image-status"></p>
+
+<button type="submit">Envoyer</button>
   </form>
   <p id="chat-status" aria-live="polite"></p>
 </section>
