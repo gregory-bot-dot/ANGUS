@@ -60,6 +60,7 @@ describe("GroqProvider", () => {
       undefined,
       request.tools,
       []
+"openai/gpt-oss-120b"
     );
   });
 
@@ -83,6 +84,7 @@ describe("GroqProvider", () => {
       "mission_plan",
       [],
       []
+"openai/gpt-oss-120b"
     );
   });
 });
