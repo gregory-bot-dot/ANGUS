@@ -719,6 +719,38 @@ const logoutButton = document.getElementById("logout");
 const apiTestButton = document.getElementById("api-test");
 const apiStatus = document.getElementById("api-status");
 const chatPanel = document.getElementById("chat-panel");
+
+const mainNavigation = document.getElementById("main-navigation");
+
+const navigationPanels = [
+  "chat-panel",
+  "memory-panel",
+  "github-panel",
+  "provider-panel"
+];
+
+function showNavigationPanel(panelId) {
+  navigationPanels.forEach((id) => {
+    const panel = document.getElementById(id);
+    if (panel) {
+      panel.hidden = id !== panelId;
+    }
+  });
+
+  document.querySelectorAll(".nav-tab").forEach((button) => {
+    button.classList.toggle(
+      "active",
+      button.dataset.panel === panelId
+    );
+  });
+}
+
+mainNavigation.querySelectorAll(".nav-tab").forEach((button) => {
+  button.addEventListener("click", () => {
+    showNavigationPanel(button.dataset.panel);
+  });
+});
+
 const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const chatImages = document.getElementById("chat-images");
