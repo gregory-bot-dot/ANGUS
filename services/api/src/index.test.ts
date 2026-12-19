@@ -31,7 +31,16 @@ vi.mock("./providers/factory.js", () => ({
   })),
   createFallbackProvider: vi.fn(() => null),
 }));
+vi.mock("./provider-registry.js", () => ({
+  createUserAIProviders: vi.fn(async () => {
+    const factory = await import("./providers/factory.js");
 
+    return {
+      primary: factory.createAIProvider(),
+      fallback: factory.createFallbackProvider(),
+    };
+  }),
+}));
 vi.mock("./action-approval-routes.js", () => ({
   handleActionApprovalRequest: vi.fn().mockResolvedValue(null),
 }));
