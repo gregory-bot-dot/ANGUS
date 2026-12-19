@@ -6,8 +6,7 @@ const mocks = vi.hoisted(() => ({
   buildAuthenticatedContext: vi.fn(),
   getMission: vi.fn(),
   executeMissionStepWithAI: vi.fn(),
-  createAIProvider: vi.fn(),
-  createFallbackProvider: vi.fn(),
+  createUserAIProviders: vi.fn(),
 }));
 
 vi.mock("./auth.js", () => ({
@@ -26,9 +25,8 @@ vi.mock("./mission-step-ai-executor.js", () => ({
   executeMissionStepWithAI: mocks.executeMissionStepWithAI,
 }));
 
-vi.mock("./providers/factory.js", () => ({
-  createAIProvider: mocks.createAIProvider,
-  createFallbackProvider: mocks.createFallbackProvider,
+vi.mock("./provider-registry.js", () => ({
+  createUserAIProviders: mocks.createUserAIProviders,
 }));
 
 import { handleMissionAdvanceRequest } from "./mission-advance-route.js";
@@ -101,7 +99,7 @@ const completedMission = {
 
 const env = {
   ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
-  GROQ_API_KEY: "test-key",
+  AI_PROVIDER_ENCRYPTION_KEY: "test-encryption-key",
   DB: {} as never,
 } as Parameters<typeof handleMissionAdvanceRequest>[1];
 
@@ -128,13 +126,14 @@ describe("ANGUS — Reprise sans répétition des étapes", () => {
       .mockResolvedValueOnce(resumedMission)
       .mockResolvedValueOnce(completedMission);
 
-    mocks.createAIProvider.mockReturnValue({
-      id: "groq",
-      model: "test-model",
-      generate: vi.fn(),
+    mocks.createUserAIProviders.mockResolvedValue({
+      primary: {
+        id: "groq",
+        model: "test-model",
+        generate: vi.fn(),
+      },
+      fallback: null,
     });
-
-    mocks.createFallbackProvider.mockReturnValue(null);
 
     mocks.executeMissionStepWithAI.mockResolvedValue({
       status: "completed",
