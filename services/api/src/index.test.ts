@@ -46,8 +46,19 @@ vi.mock("./provider-registry.js", () => ({
 }));
 
 vi.mock("./action-execution-route.js", () => ({
-  handleActionExecutionRequest: vi.fn().mockResolvedValue(
-    new Response(null, { status: 204 })
+  handleActionExecutionRequest: vi.fn(
+    async (request: Request) => {
+      const pathname = new URL(request.url).pathname;
+
+      if (
+        request.method === "POST" &&
+        /^\/api\/v1\/action-approvals\/[^/]+\/execute$/.test(pathname)
+      ) {
+        return new Response(null, { status: 204 });
+      }
+
+      return null;
+    }
   ),
 }));
 
