@@ -252,7 +252,44 @@ describe("ANGUS API", () => {
       })
     );
   });
+  it("transmet les images au fournisseur IA en mode analyse d'image", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
 
+    const generate = vi.fn().mockResolvedValue("Analyse de l'image");
+
+    vi.mocked(createAIProvider).mockReturnValue({
+      id: "test-provider",
+      model: "test-model",
+      generate,
+    });
+
+    const image = {
+      mimeType: "image/png",
+      data: "aGVsbG8=",
+      name: "photo.png",
+    };
+
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Décris cette photo",
+          images: [image],
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "image_analysis",
+        images: [image],
+      })
+    );
+  });
   it("bloque la rédaction quelle que soit la formulation sans permission prepare", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue(validContext);
