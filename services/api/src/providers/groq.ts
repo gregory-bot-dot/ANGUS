@@ -30,6 +30,7 @@ export class GroqProvider implements AIProvider {
       request.history ?? [],
       this.model,
       request.images ?? [],
+      request.webSearchContext,
     );
   }
 }
