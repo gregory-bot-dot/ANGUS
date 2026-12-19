@@ -281,9 +281,24 @@ export default {
         );
       }
 
-      let input: RequestInput;
+            let input: RequestInput;
 
       try {
+        const contentLength = Number(
+          request.headers.get("Content-Length") ?? 0
+        );
+
+        if (contentLength > 8_000_000) {
+          return withCors(
+            errorResponse(
+              "INVALID_REQUEST",
+              "Requête trop volumineuse (8 Mo maximum).",
+              413
+            ),
+            origin
+          );
+        }
+
         input = await request.json() as RequestInput;
       } catch {
         return withCors(
@@ -296,18 +311,28 @@ export default {
         );
       }
 
+      const images = input.images ?? [];
+      const allowedImageTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+      ];
+
       if (
-        typeof input.message !== "string" ||
-        !input.message.trim() ||
-        (
-          input.conversationId !== undefined &&
-          typeof input.conversationId !== "string"
+        !Array.isArray(images) ||
+        images.length > 3 ||
+        images.some((image) =>
+          !image ||
+          !allowedImageTypes.includes(image.mimeType) ||
+          typeof image.data !== "string" ||
+          !image.data ||
+          image.data.length > 3_000_000
         )
       ) {
         return withCors(
           errorResponse(
             "INVALID_REQUEST",
-            "Message ou conversation invalide.",
+            "Images invalides : 3 images maximum, JPEG, PNG ou WebP.",
             400
           ),
           origin
