@@ -1049,6 +1049,8 @@ chatForm.addEventListener("submit", async (event) => {
 
   const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 
+    let totalImageSize = 0;
+
   for (const file of files) {
     if (!allowedTypes.includes(file.type)) {
       chatImageStatus.textContent =
@@ -1056,11 +1058,13 @@ chatForm.addEventListener("submit", async (event) => {
       return;
     }
 
-    if (file.size > 1_500_000) {
-      chatImageStatus.textContent =
-        "Chaque photo doit faire 1,5 Mo maximum.";
-      return;
-    }
+    totalImageSize += file.size;
+  }
+
+  if (totalImageSize > 5 * 1024 * 1024) {
+    chatImageStatus.textContent =
+      "Les photos ne doivent pas dépasser 5 Mo au total.";
+    return;
   }
 
   const button = chatForm.querySelector('button[type="submit"]');
