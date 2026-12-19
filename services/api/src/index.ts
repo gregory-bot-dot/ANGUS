@@ -417,7 +417,9 @@ export default {
 
           const providerRequest = {
             message: coreRequest.message,
-            skills: selectedSkills,
+  mode: images.length > 0 ? "image_analysis" : "conversation",
+  images,
+  skills: selectedSkills,
             tools: selectedTools.map((tool) => ({
               id: tool.id,
               name: tool.name,
