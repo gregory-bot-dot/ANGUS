@@ -1,3 +1,4 @@
+
 import type {
   AIProvider,
   AIProviderRequest,
@@ -28,6 +29,7 @@ export class GroqProvider implements AIProvider {
       request.tools ?? [],
       request.history ?? [],
       this.model,
+      request.images ?? [],
     );
   }
 }
