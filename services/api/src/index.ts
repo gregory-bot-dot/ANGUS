@@ -393,7 +393,32 @@ export default {
             "user",
             coreRequest.message
           );
+          let webSearchContext = "";
 
+          if (shouldSearchWeb(coreRequest.message)) {
+            try {
+              const searchResults = await searchWithTavily(
+                env.DB,
+                identity.userId,
+                env,
+                coreRequest.message,
+              );
+
+              webSearchContext = searchResults.length
+                ? searchResults.map((item, index) => [
+                    `SOURCE ${index + 1}`,
+                    `Titre : ${item.title}`,
+                    `URL : ${item.url}`,
+                    `Date : ${item.publishedDate ?? "Non précisée"}`,
+                    `Contenu : ${item.content.slice(0, 1200)}`,
+                  ].join("\n")).join("\n\n")
+                : "Aucun résultat pertinent trouvé par Tavily.";
+            } catch {
+              webSearchContext =
+                "La recherche Internet n'a pas pu aboutir. " +
+                "Ne prétends pas avoir consulté des sources récentes.";
+            }
+          }
           const providerRequest = {
             message: coreRequest.message,
             mode: images.length > 0
