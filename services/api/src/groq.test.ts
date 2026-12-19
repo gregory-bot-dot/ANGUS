@@ -233,8 +233,10 @@ expect(prompt).toContain(
     const prompt = body.messages[0].content;
 
     expect(prompt).toContain("ANGUS_ACTION_PROPOSAL");
-    expect(prompt).toContain('"type":"action_proposal"');
-    expect(prompt).toContain('"toolId":"mission.pause"');
+    expect(prompt).toContain("type doit être action_proposal.");
+expect(prompt).toContain(
+  "toolId doit être l'identifiant exact d'un outil fourni par le serveur."
+);
     expect(prompt).toContain(
       "l'utilisateur doit encore approuver"
     );
