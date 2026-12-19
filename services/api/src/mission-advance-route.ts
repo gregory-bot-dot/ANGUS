@@ -2,6 +2,8 @@
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
+import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
+import { createUserAIProviders } from "./provider-registry.js";
 import {
   getMission,
   type MissionDatabase,
@@ -14,19 +16,14 @@ import {
   executeMissionStepWithAI,
   type MissionStepAIExecutionDatabase,
 } from "./mission-step-ai-executor.js";
-import {
-  createAIProvider,
-  createFallbackProvider,
-} from "./providers/factory.js";
 
 interface MissionAdvanceEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-  DB: PermissionsDatabase
+    DB: PermissionsDatabase
     & MissionDatabase
-    & MissionStepAIExecutionDatabase;
-  GROQ_API_KEY?: string;
-  OPENROUTER_API_KEY?: string;
-  OPENROUTER_MODEL?: string;
+    & MissionStepAIExecutionDatabase
+    & ProviderConnectionDatabase;
+  AI_PROVIDER_ENCRYPTION_KEY?: string;
 }
 
 const ROUTE_PATTERN =
