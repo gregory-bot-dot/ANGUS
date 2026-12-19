@@ -1,4 +1,3 @@
-
 import type {
   CoreRequest,
   RequestInput,
@@ -89,12 +88,9 @@ import {
 import type {
   ConversationDatabase,
 } from "./conversation-store.js";
-
 const API_PREFIX = "/api/v1";
-
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-
   DB: PermissionsDatabase
     & ProviderConnectionDatabase
     & ApprovalDatabase
@@ -106,7 +102,6 @@ interface ApiEnvironment {
     & MissionStepEventDatabase
     & ConversationDatabase
     & ProjectDatabase;
-
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -116,7 +111,6 @@ interface ApiEnvironment {
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_TARGET_BRANCH?: string;
 }
-
 function errorResponse(
   code: string,
   message: string,
@@ -127,27 +121,22 @@ function errorResponse(
     { status }
   );
 }
-
 const ALLOWED_ORIGIN = "https://gregory-bot-dot.github.io";
-
 function withCors(
   response: Response,
   origin: string | null
 ): Response {
   const headers = new Headers(response.headers);
-
   if (origin === ALLOWED_ORIGIN) {
     headers.set("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
     headers.set("Vary", "Origin");
   }
-
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
   });
 }
-
 export default {
   async fetch(
     request: Request,
@@ -156,48 +145,35 @@ export default {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
     const pathname = url.pathname;
-
     const isMemoryPath =
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
-
     const isProjectPath =
       pathname === `${API_PREFIX}/projects` ||
       /^\/api\/v1\/projects\/[^/]+$/.test(pathname);
-
     const isProviderConnectionPath =
       pathname === `${API_PREFIX}/provider-connections` ||
       /^\/api\/v1\/provider-connections\/[^/]+(?:\/test)?$/.test(pathname);
-
     const isGitHubRepositoriesPath =
       pathname === `${API_PREFIX}/github/repositories`;
-
     const isGitHubRepositoryTreePath =
       /^\/api\/v1\/github\/repositories\/[^/]+\/[^/]+\/tree$/.test(pathname);
-
     const isGitHubRepositoryFilePath =
       /^\/api\/v1\/github\/repositories\/[^/]+\/[^/]+\/file$/.test(pathname);
-
     const isApprovalListPath =
       pathname === `${API_PREFIX}/action-approvals`;
-
     const isApprovalPath =
       isApprovalListPath ||
       /^\/api\/v1\/action-approvals\/[^/]+\/(decision|execute)$/.test(pathname);
-
     const isMissionPlanPath =
       pathname === `${API_PREFIX}/missions/plan`;
-
     const isMissionReadPath =
       pathname === `${API_PREFIX}/missions` ||
       /^\/api\/v1\/missions\/[^/]+(?:\/events)?$/.test(pathname);
-
     const isMissionPreparationPath =
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
-
     const isMissionAdvancePath =
       /^\/api\/v1\/missions\/[^/]+\/advance$/.test(pathname);
-
     if (
       request.method === "OPTIONS" &&
       (
@@ -218,7 +194,6 @@ export default {
       if (origin !== ALLOWED_ORIGIN) {
         return new Response(null, { status: 403 });
       }
-
       return withCors(
         new Response(null, {
           status: 204,
@@ -249,7 +224,6 @@ export default {
         origin
       );
     }
-
     if (
       request.method === "GET" &&
       pathname === `${API_PREFIX}/health`
@@ -263,13 +237,11 @@ export default {
         origin
       );
     }
-
     if (
       request.method === "POST" &&
       pathname === `${API_PREFIX}/requests`
     ) {
       const identity = await authenticateRequest(request, env);
-
       if (!identity) {
         return withCors(
           errorResponse(
@@ -280,14 +252,10 @@ export default {
           origin
         );
       }
-
-            let input: RequestInput;
-
-      
+      let input: RequestInput;
       try {
         const body = await request.text();
         const bodySize = new TextEncoder().encode(body).byteLength;
-
         if (bodySize > 8_000_000) {
           return withCors(
             errorResponse(
@@ -298,7 +266,6 @@ export default {
             origin
           );
         }
-
         input = JSON.parse(body) as RequestInput;
       } catch {
         return withCors(
@@ -310,37 +277,43 @@ export default {
           origin
         );
       }
-
-
       const images = input.images ?? [];
       const allowedImageTypes = [
         "image/jpeg",
         "image/png",
         "image/webp",
       ];
-
+      const totalImageDataLength = Array.isArray(images)
+        ? images.reduce(
+            (total, image) =>
+              total +
+              (typeof image?.data === "string"
+                ? image.data.length
+                : 0),
+            0
+          )
+        : 0;
       if (
         !Array.isArray(images) ||
         images.length > 3 ||
+        totalImageDataLength > 7_000_000 ||
         images.some((image) =>
           !image ||
           !allowedImageTypes.includes(image.mimeType) ||
           typeof image.data !== "string" ||
-          !image.data ||
-          image.data.length > 3_000_000
+          !image.data
         )
       ) {
         return withCors(
           errorResponse(
             "INVALID_REQUEST",
-            "Images invalides : 3 images maximum, JPEG, PNG ou WebP.",
+            "Images invalides : 3 images maximum et 5 Mo au total.",
             400
           ),
           origin
         );
       }
-
-            if (
+      if (
         typeof input.message !== "string" ||
         !input.message.trim()
       ) {
@@ -353,9 +326,7 @@ export default {
           origin
         );
       }
-
       let context;
-
       try {
         context = await buildAuthenticatedContext(
           identity,
@@ -371,7 +342,6 @@ export default {
           origin
         );
       }
-
       if (!context.permissions.includes("read")) {
         return withCors(
           errorResponse(
@@ -382,10 +352,8 @@ export default {
           origin
         );
       }
-
       const conversationId =
         input.conversationId || crypto.randomUUID();
-
       const coreRequest: CoreRequest = {
         requestId: crypto.randomUUID(),
         context,
@@ -393,9 +361,7 @@ export default {
         conversationId,
         createdAt: new Date().toISOString(),
       };
-
       const result = processRequest(coreRequest);
-
       if (result.status === "success") {
         try {
           const { primary: provider, fallback: fallbackProvider } =
@@ -404,24 +370,20 @@ export default {
               identity.userId,
               env,
             );
-
           const selectedSkills = getSkillsForMessage(
             coreRequest.message,
             context.permissions
           );
-
           const selectedTools = getToolsForSkills(
             selectedSkills,
             context.permissions
           );
-
           const conversationHistory =
             await getConversationHistory(
               env.DB,
               identity.userId,
               conversationId
             );
-
           await saveConversationMessage(
             env.DB,
             identity.userId,
@@ -429,14 +391,13 @@ export default {
             "user",
             coreRequest.message
           );
-
           const providerRequest = {
             message: coreRequest.message,
-mode: images.length > 0
-  ? ("image_analysis" as const)
-  : ("conversation" as const),
-  images,
-  skills: selectedSkills,
+            mode: images.length > 0
+              ? ("image_analysis" as const)
+              : ("conversation" as const),
+            images,
+            skills: selectedSkills,
             tools: selectedTools.map((tool) => ({
               id: tool.id,
               name: tool.name,
@@ -444,9 +405,7 @@ mode: images.length > 0
             })),
             history: conversationHistory,
           };
-
           let activeProvider = provider;
-
           try {
             result.message = await provider.generate(
               providerRequest
@@ -458,41 +417,32 @@ mode: images.length > 0
             ) {
               throw error;
             }
-
             activeProvider = fallbackProvider;
-
             result.message = await fallbackProvider.generate(
               providerRequest
             );
           }
-
           let actionProposalMetadata:
             | Record<string, unknown>
             | undefined;
-
           let proposal: ReturnType<typeof parseActionProposal> = null;
-
           try {
             proposal = parseActionProposal(result.message);
           } catch {
             result.message =
               "Je n'ai pas pu valider la proposition d'action. Aucune action n'a été transmise.";
-
             actionProposalMetadata = {
               status: "rejected",
               reason: "invalid_proposal",
             };
           }
-
           if (proposal) {
             const authorizedTool = selectedTools.some(
               (tool) => tool.id === proposal.toolId
             );
-
             if (!authorizedTool) {
               result.message =
                 "Je ne peux pas proposer cette action : l'outil n'est pas autorisé pour cette demande.";
-
               actionProposalMetadata = {
                 status: "rejected",
                 reason: "tool_not_authorized",
@@ -516,13 +466,11 @@ mode: images.length > 0
                   }),
                 }
               );
-
               const approvalResponse =
                 await handleActionApprovalRequest(
                   approvalRequest,
                   env
                 );
-
               if (
                 !approvalResponse ||
                 approvalResponse.status !== 201
@@ -533,12 +481,10 @@ mode: images.length > 0
                       message?: unknown;
                     }
                   : null;
-
                 result.message =
                   typeof approvalError?.message === "string"
                     ? approvalError.message
                     : "La demande d'approbation n'a pas pu être créée.";
-
                 actionProposalMetadata = {
                   status: "rejected",
                   ...(typeof approvalError?.code === "string"
@@ -550,11 +496,9 @@ mode: images.length > 0
                   await approvalResponse.json() as {
                     approval?: unknown;
                   };
-
                 result.message =
                   proposal.explanation ??
                   "Une action est proposée et attend votre approbation.";
-
                 actionProposalMetadata = {
                   status: "pending_approval",
                   approval: approvalData.approval ?? null,
@@ -562,7 +506,6 @@ mode: images.length > 0
               }
             }
           }
-
           result.metadata = {
             ...result.metadata,
             stage: "ai-response",
@@ -572,7 +515,6 @@ mode: images.length > 0
               ? { actionProposal: actionProposalMetadata }
               : {}),
           };
-
           await saveConversationMessage(
             env.DB,
             identity.userId,
@@ -580,13 +522,11 @@ mode: images.length > 0
             "assistant",
             result.message
           );
-
         } catch (error) {
           console.error(
             "[ANGUS] Erreur pendant le traitement de la demande IA :",
             error
           );
-
           return withCors(
             errorResponse(
               "AI_PROVIDER_UNAVAILABLE",
@@ -597,7 +537,6 @@ mode: images.length > 0
           );
         }
       }
-
       return withCors(
         Response.json({
           ...result,
@@ -606,44 +545,33 @@ mode: images.length > 0
         origin
       );
     }
-
     const providerConnectionResponse =
       await handleProviderConnectionRequest(request, env);
-
     if (providerConnectionResponse) {
       return withCors(providerConnectionResponse, origin);
     }
-
     const projectResponse = await handleProjectRequest(
       request,
       env
     );
-
     if (projectResponse) {
       return withCors(projectResponse, origin);
     }
-
     const githubRepositoriesResponse =
       await handleGitHubRepositoryRequest(request, env);
-
     if (githubRepositoriesResponse) {
       return withCors(githubRepositoriesResponse, origin);
     }
-
     const githubRepositoryTreeResponse =
       await handleGitHubRepositoryTreeRequest(request, env);
-
     if (githubRepositoryTreeResponse) {
       return withCors(githubRepositoryTreeResponse, origin);
     }
-
     const githubRepositoryFileResponse =
       await handleGitHubRepositoryFileRequest(request, env);
-
     if (githubRepositoryFileResponse) {
       return withCors(githubRepositoryFileResponse, origin);
     }
-
     const missionAdvanceResponse =
       await handleMissionAdvanceRequest(
         request,
@@ -651,11 +579,9 @@ mode: images.length > 0
           typeof handleMissionAdvanceRequest
         >[1]
       );
-
     if (missionAdvanceResponse) {
       return withCors(missionAdvanceResponse, origin);
     }
-
     const missionPreparationResponse =
       await handleMissionStepAIPreparationRequest(
         request,
@@ -663,44 +589,34 @@ mode: images.length > 0
           typeof handleMissionStepAIPreparationRequest
         >[1]
       );
-
     if (missionPreparationResponse) {
       return withCors(missionPreparationResponse, origin);
     }
-
     const missionReadResponse = await handleMissionReadRequest(
       request,
       env
     );
-
     if (missionReadResponse) {
       return withCors(missionReadResponse, origin);
     }
-
     const missionPlanResponse = await handleMissionPlanRequest(
       request,
       env
     );
-
     if (missionPlanResponse) {
       return withCors(missionPlanResponse, origin);
     }
-
     const actionHandlerRegistry = new ActionHandlerRegistry();
-
     registerMissionActionHandlers(
       actionHandlerRegistry,
       env.DB
     );
-
     registerMissionStepActionHandlers(
       actionHandlerRegistry,
       env.DB
     );
-
     const isActionExecutionPath =
       /^\/api\/v1\/action-approvals\/[^/]+\/execute$/.test(pathname);
-
     if (isActionExecutionPath) {
       if (
         typeof env.GITHUB_APP_ID === "string" &&
@@ -717,7 +633,6 @@ mode: images.length > 0
           env
         );
       }
-
       // On charge les fournisseurs liés à l'utilisateur authentifié
       // avant l'exécution : si aucun fournisseur n'est disponible,
       // le gestionnaire IA reste absent et l'approbation n'est pas consommée.
@@ -725,7 +640,6 @@ mode: images.length > 0
         request,
         env
       );
-
       if (executionIdentity) {
         try {
           const {
@@ -736,7 +650,6 @@ mode: images.length > 0
             executionIdentity.userId,
             env,
           );
-
           registerMissionStepAIActionHandler(
             actionHandlerRegistry,
             env.DB,
@@ -749,35 +662,28 @@ mode: images.length > 0
         }
       }
     }
-
     const executionResponse = await handleActionExecutionRequest(
       request,
       env,
       actionHandlerRegistry
     );
-
     if (executionResponse) {
       return withCors(executionResponse, origin);
     }
-
     const approvalResponse = await handleActionApprovalRequest(
       request,
       env
     );
-
     if (approvalResponse) {
       return withCors(approvalResponse, origin);
     }
-
     const memoryResponse = await handleMemoryRequest(
       request,
       env
     );
-
     if (memoryResponse) {
       return withCors(memoryResponse, origin);
     }
-
     return withCors(
       errorResponse(
         "NOT_FOUND",
