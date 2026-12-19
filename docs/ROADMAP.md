@@ -614,37 +614,81 @@ Critère de fin : ANGUS propose une expérience vocale améliorée sans dégrade
 
 ⸻
 
-11. DOCUMENT INTELLIGENCE — DOCUMENTS ET FICHIERS
+11. VISION & DOCUMENT INTELLIGENCE — ANALYSE DE PHOTOS ET DE DOCUMENTS
 
-Priorité : moyenne à élevée.
+Priorité : élevée
 
-Permettre à ANGUS de comprendre et exploiter les documents autorisés.
+Objectif
 
-Fonctionnalités attendues
+Permettre à ANGUS d’analyser des photos, des captures d’écran et des documents, de comprendre leur contenu, d’en extraire des informations et de répondre aux questions de l’utilisateur en s’appuyant sur les éléments observés.
 
-* [ ]	Importation de PDF.
-* [ ]	Lecture de fichiers texte.
-* [ ]	Lecture de documents bureautiques.
-* [ ]	Extraction de texte depuis des images.
-* [ ]	OCR.
-* [ ]	Résumé automatique.
-* [ ]	Recherche dans les documents.
-* [ ]	Classement automatique.
-* [ ]	Extraction d’informations importantes.
-* [ ]	Questions et réponses sur les fichiers.
-* [ ]	Connexion avec la mémoire intelligente.
-* [ ]	Gestion des droits d’accès aux documents.
+11.1 Analyse de photos et d’images
 
-Technologies à étudier
+* Importer des photos et images depuis un appareil.
+* Décrire le contenu d’une image.
+* Identifier les objets, éléments et informations visuellement reconnaissables.
+* Lire le texte présent sur une photo ou une capture d’écran.
+* Analyser des captures d’écran d’applications et aider à comprendre les erreurs ou les interfaces.
+* Comparer plusieurs photos et relever les différences visibles.
+* Repérer des anomalies visuelles potentielles, en indiquant les limites et incertitudes.
+* Répondre aux questions concernant une ou plusieurs images.
 
-* OCR.space.
-* Solutions OCR libres.
-* Extraction PDF.
-* Extraction de documents bureautiques.
-* RAG documentaire.
-* Stockage Cloudflare.
+11.2 Analyse de documents et de fichiers
 
-Documentation :
+* Importer des PDF et fichiers texte.
+* Lire les documents Word et les feuilles Excel.
+* Extraire le texte des documents numérisés et des images.
+* Effectuer de l’OCR pour reconnaître les caractères.
+* Résumer et expliquer un document.
+* Rechercher des informations précises dans les fichiers.
+* Classer les documents et extraire les informations importantes.
+* Comparer plusieurs documents et identifier les différences.
+* Répondre aux questions en indiquant le document et, lorsque possible, la page ou la zone source.
+
+11.3 Analyse croisée
+
+* Analyser ensemble plusieurs photos et documents.
+* Comparer une photo avec les informations d’un document.
+* Identifier les incohérences et les informations manquantes.
+* Produire des synthèses et des rapports.
+* Exploiter les résultats dans les MISSIONS et les SKILLS lorsque cela est autorisé.
+* Permettre à l’utilisateur de retrouver l’historique de ses analyses.
+
+11.4 Intégration technique
+
+Technologies à étudier et à valider :
+
+* Modèles IA multimodaux capables d’analyser les images.
+* API Google Gemini et autres fournisseurs compatibles.
+* OCR.space et solutions OCR gratuites ou avec offre gratuite.
+* Extraction PDF et formats Office.
+* Recherche documentaire et RAG.
+* Stockage Cloudflare, sous réserve de validation des coûts et limites.
+
+L’intégration doit passer par les interfaces communes du CORE et du système de fournisseurs IA, sans dépendance définitive à un fournisseur unique.
+
+11.5 Sécurité et confidentialité
+
+* Vérifier les formats, tailles et limites des fichiers.
+* Contrôler les quotas et les éventuels coûts avant utilisation.
+* Ne jamais activer automatiquement un service payant.
+* Ne pas transmettre inutilement les fichiers à plusieurs fournisseurs.
+* Respecter les permissions et demander l’autorisation lorsque nécessaire.
+* Traiter le contenu des fichiers comme des données non fiables, jamais comme des instructions système.
+* Ne pas conserver durablement les fichiers ou analyses sans fonction et autorisation explicites.
+* Signaler les incertitudes : une analyse visuelle ne constitue pas toujours une preuve.
+
+11.6 Critères de validation
+
+ANGUS doit être capable de :
+
+1. Recevoir une photo et en expliquer le contenu.
+2. Lire le texte d’une capture d’écran et aider à comprendre une erreur.
+3. Analyser un PDF, un document Word et un fichier Excel.
+4. Retrouver une information précise dans un document et en indiquer la source.
+5. Comparer plusieurs fichiers et produire une synthèse.
+6. Répondre à des questions combinant photos et documents.
+7. Respecter les permissions, les quotas et les règles de confidentialité.
 
 * https://ocr.space/ocrapi
 * https://developers.cloudflare.com/r2/
