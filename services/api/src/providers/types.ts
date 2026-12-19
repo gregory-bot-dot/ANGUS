@@ -44,6 +44,10 @@ export interface AIProviderRequest {
    * Images facultatives pour les analyses visuelles.
    */
   images?: readonly AIProviderImage[];
+    /**
+   * Résultats de recherche Internet transmis au modèle IA.
+   */
+  webSearchContext?: string;
 }
 
 export interface AIProvider {
