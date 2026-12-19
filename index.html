@@ -2086,6 +2086,19 @@ providerStatus.textContent = "";
     apiStatus.textContent = "";
     memoryList.replaceChildren();
     mainNavigation.hidden = true;
+    
+[
+  "hero-section",
+  "modules-heading",
+  "modules-section",
+  "architecture-section"
+].forEach((id) => {
+  const element = document.getElementById(id);
+  if (element) {
+    element.hidden = false;
+  }
+});
+
   }
 });
 </script>
