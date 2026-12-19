@@ -1,4 +1,3 @@
-
 import type {
   AIProvider,
   AIProviderRequest,
@@ -7,12 +6,17 @@ import { generateGroqResponse } from "../groq.js";
 
 export class GroqProvider implements AIProvider {
   readonly id = "groq";
-  readonly model = "openai/gpt-oss-120b";
+  readonly model: string;
 
-  constructor(private readonly apiKey: string) {
+  constructor(
+    private readonly apiKey: string,
+    model = "openai/gpt-oss-120b",
+  ) {
     if (!apiKey.trim()) {
       throw new Error("Groq API key is required");
     }
+
+    this.model = model;
   }
 
   generate(request: AIProviderRequest): Promise<string> {
@@ -22,7 +26,8 @@ export class GroqProvider implements AIProvider {
       request.skills,
       request.mode,
       request.tools ?? [],
-      request.history ?? []
+      request.history ?? [],
+      this.model,
     );
   }
 }
