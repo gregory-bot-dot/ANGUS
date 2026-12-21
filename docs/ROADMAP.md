@@ -131,6 +131,10 @@ Exécution :
 
 L’orchestration complète d’une mission n’est pas encore disponible.
 
+État technique vérifié le 21 décembre 2026 : le planificateur d’agents sait valider un plan et attribuer des agents. Le moteur d’orchestration et la route d’avancement exécutent toutefois encore les étapes séquentiellement. La collaboration parallèle et hybride n’est donc pas opérationnelle de bout en bout.
+
+Le dernier état de CI et de déploiement contrôlé sur le commit a5aff6726c6688b9b4195f3baa26e05bc1010ef5 est en échec. La cause doit être diagnostiquée et les workflows doivent repasser avant de déclarer ce chantier validé.
+
 APPROBATIONS
 
 Socle en place :
@@ -147,7 +151,18 @@ TOOLS
 * Manifestes et registre présents.
 * Handlers métier opérationnels et intégrations à développer.
 
-AGENTS, CONNECT et AUTOMATIONS
+AGENTS
+
+Fondations présentes dans le dépôt :
+
+* Catalogue d’agents et manifestes.
+* Validation des manifestes et registre.
+* Rôles, compétences et permissions.
+* Planification et attribution initiale des étapes aux agents.
+
+À finaliser : collaboration réelle entre agents, exécution parallèle et hybride, transmissions structurées, vérification des résultats et tests intégrés.
+
+CONNECT et AUTOMATIONS
 
 À construire progressivement.
 
@@ -528,9 +543,23 @@ Critère de fin : ANGUS retrouve une information pertinente même lorsque la que
 
 Priorité : élevée.
 
-Créer un système d’agents spécialisés capables de travailler ensemble sous la coordination du CORE et des MISSIONS.
+Statut : fondations présentes, orchestration multi-agents à finaliser.
 
-Agents à développer
+Déjà présent dans le dépôt :
+
+* Catalogue d’agents : ANGUS, planner, researcher, developer et verifier.
+* Manifestes, rôles, compétences et permissions.
+* Registre et sélection selon les permissions disponibles.
+* Validation des plans et attribution initiale des étapes.
+* Identification d’un agent vérificateur.
+
+Limites actuelles :
+
+* L’exécution de la route des missions reste séquentielle.
+* Les modes parallèle et hybride ne sont pas exécutés de bout en bout.
+* La collaboration réelle, les transmissions et la validation intégrée restent à tester.
+
+Agents et capacités à compléter
 
 * [ ]	Agent généraliste.
 * [ ]	Agent développeur.
@@ -544,7 +573,7 @@ Agents à développer
 
 Fonctionnalités attendues
 
-* [ ]	Création d’agents spécialisés.
+* [ ]	Création et configuration d’agents spécialisés.
 * [ ]	Configuration de leurs instructions.
 * [ ]	Sélection de leurs fournisseurs IA.
 * [ ]	Attribution des outils autorisés.
@@ -1053,21 +1082,20 @@ Règles de développement
 Cet ordre tient compte de l’existant et des dépendances techniques.
 
 Ordre	Chantier	Priorité
-1	Consolider le cycle de vie des missions	En cours
-2	Construire l’orchestration complète des missions	Critique
-3	Développer les outils métier et leurs contrôles	Élevée
-4	Finaliser les capacités du gestionnaire IA	Critique
-5	Développer la mémoire intelligente	Critique
+1	Diagnostiquer les échecs CI et déploiement, puis stabiliser le socle	Critique
+2	Consolider le cycle de vie et l’orchestration des missions	Critique
+3	Finaliser AI Router et API Manager sans duplication	Critique
+4	Développer la mémoire intelligente	Critique
+5	Développer et valider les outils métier et leurs contrôles	Élevée
 6	Intégrer la recherche Web	Élevée
-7	Construire l’API Manager	Élevée
-8	Développer les agents spécialisés	Élevée
-9	Développer Document Intelligence	Moyenne à élevée
-10	Développer Voice Intelligence	Moyenne à élevée
-11	Développer Developer Intelligence	Élevée
-12	Développer Tools Manager et MCP	Moyenne
-13	Connecter les applications personnelles	Moyenne à élevée
-14	Améliorer continuellement l’interface	Continue
-15	Valider le scénario complet ANGUS	Critique
+7	Finaliser Agent Manager et les modes séquentiel, parallèle et hybride	Élevée
+8	Développer les connecteurs d’applications	Élevée
+9	Développer Vision et Document Intelligence	Élevée
+10	Approfondir Developer Intelligence	Élevée
+11	Développer Tools Manager et MCP	Moyenne
+12	Améliorer Voice Intelligence sans reconstruire la reconnaissance	Moyenne
+13	Améliorer continuellement l’interface iPhone	Continue
+14	Valider le scénario complet ANGUS de bout en bout	Critique
 
 Certaines études et préparations pourront être réalisées en parallèle lorsqu’elles ne perturbent pas les priorités techniques.
 
@@ -1156,6 +1184,11 @@ Chaque fonctionnalité doit utiliser l’un des statuts suivants :
 
 Une fonctionnalité n’est considérée comme terminée que lorsque :
 
+* Le code est présent dans la bonne branche et le commit est identifié.
+* La CI pertinente est réussie.
+* Le déploiement est confirmé lorsqu’il est nécessaire.
+* Le parcours réel attendu a été vérifié dans l’environnement cible.
+
 * Son fonctionnement a été testé.
 * Ses erreurs principales ont été vérifiées.
 * Ses permissions ont été contrôlées.
@@ -1198,11 +1231,17 @@ ANGUS doit :
 
 La priorité n’est pas d’accumuler des APIs ou des fonctionnalités : c’est de construire un système cohérent, fiable, sécurisé et réellement utile.
 
+Le fonctionnement quotidien sur iPhone, la vérification des résultats et le contrôle humain des actions sensibles sont des critères de qualité permanents.
+
 ⸻
 
 PROCHAINE ÉTAPE TECHNIQUE
 
-Consolider le cycle de vie des missions puis construire l’orchestration complète des missions à partir des transitions, approbations et capacités d’exécution d’étape déjà présentes.
+1. Diagnostiquer les échecs des workflows CI et Cloudflare sur le commit a5aff6726c6688b9b4195f3baa26e05bc1010ef5 et rétablir une base vérifiée.
+2. Reprendre l’orchestration des missions : exécution séquentielle fiable, puis exécution parallèle et hybride avec sélection automatique du mode, contrôle des dépendances et vérification des résultats.
+3. Finaliser la supervision des fournisseurs et des APIs sans dupliquer les responsabilités d’AI Router et d’API Manager.
 
-En parallèle, préparer l’étude comparative des fournisseurs IA gratuits, de la recherche Web et des solutions de mémoire, sans modifier le code avant validation.
+En parallèle, préparer les études comparatives sur les fournisseurs IA gratuits, la recherche Web et les solutions de mémoire. Toute modification de code reste soumise à une présentation préalable et à l’approbation de l’utilisateur.
+
+Dernière revue de la roadmap : 21 décembre 2026. Les statuts doivent être actualisés après vérification des workflows et de l’environnement déployé.
 <!-- Déclenchement du contrôle CI ANGUS -->
