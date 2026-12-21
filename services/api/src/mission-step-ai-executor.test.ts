@@ -1,3 +1,4 @@
+
 import { describe, expect, it, vi } from "vitest";
 import type { Mission } from "../../../packages/contracts/src/index.js";
 import {
@@ -331,6 +332,46 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("ready");
   });
 
+  it.each(["modify", "sensitive"] as const)(
+    "refuse l'exécution directe d'une étape %s sans approbation consommée",
+    async (permission) => {
+      const mock = createDatabase(
+        createMission({
+          permissions: [permission],
+        })
+      );
+
+      const provider = createProvider(
+        "groq",
+        "test-model",
+        vi.fn().mockResolvedValue("Résultat")
+      );
+
+      const result = await executeMissionStepWithAI(
+        mock.database,
+        {
+          ...input,
+          permissions: [
+            "read",
+            "prepare",
+            "modify",
+            "sensitive",
+          ],
+        },
+        provider
+      );
+
+      expect(result).toMatchObject({
+        status: "not_ready",
+        reason: "Une approbation explicite doit être consommée avant cette exécution.",
+      });
+
+      expect(provider.generate).not.toHaveBeenCalled();
+      expect(mock.events).toHaveLength(0);
+      expect(mock.getMission().steps[0].status).toBe("ready");
+    }
+  );
+
   it("bloque une étape nécessitant un outil externe non pris en charge", async () => {
     const mock = createDatabase(
       createMission({
@@ -546,6 +587,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events).toHaveLength(0);
     expect(mock.getMission().steps[0].status).toBe("failed");
   });
+
   it("autorise la préparation directe d'une étape read/prepare", async () => {
     const mock = createDatabase();
 
@@ -815,5 +857,4 @@ describe("ANGUS — Mission step AI executor", () => {
       mock.events.filter((event) => event.event_type === "completed")
     ).toHaveLength(1);
   });
-
 });
