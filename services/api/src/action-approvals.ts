@@ -60,7 +60,29 @@ const MAX_PAYLOAD_BYTES = 32 * 1024;
 const TOOL_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 const RETRYABLE_AI_TOOL = "mission.step.execute-ai";
 const RETRY_AI_TOOL = "mission.step.retry-ai";
+const consumedApprovalProofs = new WeakSet<object>();
 
+declare const consumedApprovalBrand: unique symbol;
+
+export interface ConsumedApprovalProof {
+  readonly [consumedApprovalBrand]: true;
+}
+
+function createConsumedApprovalProof(): ConsumedApprovalProof {
+  const proof = Object.freeze({});
+  consumedApprovalProofs.add(proof);
+  return proof as ConsumedApprovalProof;
+}
+
+export function isConsumedApprovalProof(
+  value: unknown
+): value is ConsumedApprovalProof {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    consumedApprovalProofs.has(value)
+  );
+}
 function canonicalize(value: JsonValue): string {
   if (value === null || typeof value !== "object") {
     return JSON.stringify(value);
