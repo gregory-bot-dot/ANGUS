@@ -188,6 +188,18 @@ export function planMissionAgents(
   const approvalRequiredStepIds: string[] = [];
 
   for (const step of mission.steps) {
+    // Les étapes déjà terminées, annulées, ignorées ou en attente
+    // d'approbation ne doivent pas bloquer l'affectation des autres.
+    if (
+      step.status === "completed" ||
+      step.status === "skipped" ||
+      step.status === "cancelled" ||
+      step.status === "awaiting_approval" ||
+      step.status === "failed"
+    ) {
+      continue;
+    }
+
     // Une étape sensible est mise en attente d'approbation.
     // Elle ne doit pas être rejetée simplement parce que
     // l'utilisateur ne possède pas encore la permission modify.
