@@ -63,11 +63,6 @@ export function registerMissionStepAIActionHandler(
         const missionId = readIdentifier(payload, "missionId");
         const stepId = readIdentifier(payload, "stepId");
 
-        /*
-         * Ce gestionnaire est appelé par le circuit d'exécution
-         * après validation et consommation de l'approbation serveur.
-         * Ne jamais construire cette valeur depuis le payload client.
-         */
         const result = await executeMissionStepWithAI(
           database,
           {
@@ -76,7 +71,7 @@ export function registerMissionStepAIActionHandler(
             userId: context.userId,
             permissions: context.permissions,
             retry: action.retry || context.retry === true,
-            approvalConsumed: true,
+            approvalProof: context.approvalProof,
           },
           provider,
           fallbackProvider
