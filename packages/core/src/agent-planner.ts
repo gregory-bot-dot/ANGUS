@@ -94,8 +94,8 @@ function canHandleStep(
   return (
     step.skillIds.every((id) => agent.skills.includes(id)) &&
     step.toolIds.every((id) => agent.tools.includes(id)) &&
-    step.requiredPermissions.every(
-      (permission) => agent.permissions.includes(permission)
+    step.requiredPermissions.every((permission) =>
+      agent.permissions.includes(permission)
     )
   );
 }
@@ -188,6 +188,17 @@ export function planMissionAgents(
   const approvalRequiredStepIds: string[] = [];
 
   for (const step of mission.steps) {
+    const missingPermissions = step.requiredPermissions.filter(
+      (permission) => !permissions.includes(permission)
+    );
+
+    if (missingPermissions.length > 0) {
+      errors.push(
+        `Permissions insuffisantes pour l'étape ${step.id}: ${missingPermissions.join(", ")}.`
+      );
+      continue;
+    }
+
     if (requiresApproval(step)) {
       approvalRequiredStepIds.push(step.id);
       continue;
