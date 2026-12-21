@@ -177,6 +177,7 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
         permissions: ["read", "prepare"],
         agentId: "planner",
         preparationOnly: true,
+        verifyResult: true,
       },
       expect.any(Object),
       null
