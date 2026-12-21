@@ -79,6 +79,14 @@ function determineMode(
   return hasDependencies ? "hybrid" : "parallel";
 }
 
+function requiresApproval(step: MissionStep): boolean {
+  return step.requiredPermissions.some(
+    (permission) =>
+      permission === "modify" ||
+      permission === "sensitive"
+  );
+}
+
 function canHandleStep(
   agent: ReturnType<typeof getAvailableAgents>[number],
   step: MissionStep
@@ -180,7 +188,7 @@ export function planMissionAgents(
   const approvalRequiredStepIds: string[] = [];
 
   for (const step of mission.steps) {
-    if (step.requiredPermissions.includes("sensitive")) {
+    if (requiresApproval(step)) {
       approvalRequiredStepIds.push(step.id);
       continue;
     }
