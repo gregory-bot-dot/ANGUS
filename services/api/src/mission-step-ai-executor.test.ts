@@ -885,4 +885,91 @@ describe("ANGUS — Mission step AI executor", () => {
       mock.events.filter((event) => event.event_type === "completed")
     ).toHaveLength(1);
   });
+
+  it("valide un résultat uniquement après le verdict positif de Verifier", async () => {
+    const mock = createDatabase();
+    const provider = createProvider(
+      "groq",
+      "verification-model",
+      vi.fn()
+        .mockResolvedValueOnce("Analyse complète et structurée.")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Le résultat répond à la consigne et ne présente pas d'omission détectée.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, verifyResult: true },
+      provider
+    );
+
+    expect(result.status).toBe("completed");
+    if (result.status !== "completed") return;
+    expect(result.result.verification).toMatchObject({
+      status: "passed",
+      agentId: "verifier",
+      feedback: "Le résultat répond à la consigne et ne présente pas d'omission détectée.",
+      provider: "groq",
+      model: "verification-model",
+    });
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+    expect(mock.events.at(-1)?.event_type).toBe("completed");
+  });
+
+  it("refuse un résultat lorsque Verifier détecte une insuffisance", async () => {
+    const mock = createDatabase();
+    const provider = createProvider(
+      "groq",
+      "verification-model",
+      vi.fn()
+        .mockResolvedValueOnce("Une réponse trop vague.")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "fail",
+          feedback: "La réponse ne traite pas les points demandés.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: "Vérification refusée : La réponse ne traite pas les points demandés.",
+    });
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(mock.getMission().steps[0].status).toBe("failed");
+    expect(mock.getMission().steps[0].error).toContain("Vérification refusée");
+    expect(mock.events.at(-1)?.event_type).toBe("failed");
+  });
+
+  it("échoue de manière fermée si le verdict de Verifier est illisible", async () => {
+    const mock = createDatabase();
+    const provider = createProvider(
+      "groq",
+      "verification-model",
+      vi.fn()
+        .mockResolvedValueOnce("Résultat produit.")
+        .mockResolvedValueOnce("Je pense que c'est bon.")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: "La vérification indépendante a échoué ; le résultat n'a pas été validé.",
+    });
+    expect(mock.getMission().steps[0].status).toBe("failed");
+    expect(mock.events.at(-1)?.event_type).toBe("failed");
+  });
+
 });
