@@ -26,6 +26,7 @@ vi.mock("./mission-store.js", () => ({
 vi.mock("./mission-event-store.js", () => ({
   listMissionEvents: mocks.listMissionEvents,
 }));
+
 vi.mock("./mission-step-event-store.js", () => ({
   listMissionStepEvents: mocks.listMissionStepEvents,
 }));
@@ -116,18 +117,18 @@ describe("ANGUS API — Consultation des missions", () => {
     mocks.getMission.mockResolvedValue(mission);
     mocks.listMissionEvents.mockResolvedValue(events);
     mocks.listMissionStepEvents.mockResolvedValue([
-  {
-    id: "step-event-001",
-    mission_id: "mission-001",
-    step_id: "step-001",
-    user_id: "user-verified",
-    actor_user_id: "user-verified",
-    event_type: "completed",
-    from_status: "running",
-    to_status: "completed",
-    created_at: "2026-12-16T08:00:00.000Z",
-  },
-]);
+      {
+        id: "step-event-001",
+        mission_id: "mission-001",
+        step_id: "step-001",
+        user_id: "user-verified",
+        actor_user_id: "user-verified",
+        event_type: "completed",
+        from_status: "running",
+        to_status: "completed",
+        created_at: "2026-12-16T08:00:00.000Z",
+      },
+    ]);
   });
 
   it("ignore les routes qui ne concernent pas les missions", async () => {
@@ -224,8 +225,39 @@ describe("ANGUS API — Consultation des missions", () => {
 
     expect(mocks.listMissions).toHaveBeenCalledWith(
       env.DB,
-      "user-verified"
+      "user-verified",
+      undefined
     );
+  });
+
+  it("filtre les missions par projet", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions?projectId=project-001"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.status).toBe("success");
+    expect(mocks.listMissions).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "project-001"
+    );
+  });
+
+  it("refuse un identifiant de projet invalide", async () => {
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions?projectId=%2F"),
+      env
+    );
+
+    const result = await response?.json();
+
+    expect(response?.status).toBe(400);
+    expect(result.code).toBe("INVALID_PROJECT_ID");
+    expect(mocks.listMissions).not.toHaveBeenCalled();
   });
 
   it("inclut la prochaine action de chaque mission dans la liste", async () => {
@@ -302,12 +334,13 @@ describe("ANGUS API — Consultation des missions", () => {
       "user-verified",
       "mission-001"
     );
-expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
-  env.DB,
-  "user-verified",
-  "mission-001",
-  100
-);
+
+    expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001",
+      100
+    );
   });
 
   it("inclut les étapes et l'historique dans la consultation détaillée", async () => {
@@ -322,18 +355,17 @@ expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
     expect(result.status).toBe("success");
     expect(result.mission.steps).toEqual(mission.steps);
     expect(result.events).toEqual(events);
-expect(result.stepEvents).toHaveLength(1);
-expect(result.stepEvents[0].event_type).toBe("completed");
-expect(result.metadata.stepEventCount).toBe(1);
+    expect(result.stepEvents).toHaveLength(1);
+    expect(result.stepEvents[0].event_type).toBe("completed");
+    expect(result.metadata.stepEventCount).toBe(1);
+
     expect(result.nextAction).toEqual({
       action: "execute",
       stepId: "step-001",
     });
 
     expect(result.readyStepIds).toEqual(["step-001"]);
-
     expect(result.progress).toEqual(expectedProgress);
-
     expect(result.metadata.eventCount).toBe(1);
     expect(result.metadata.eventLimit).toBe(100);
 
@@ -492,14 +524,15 @@ expect(result.metadata.stepEventCount).toBe(1);
       "mission-001",
       100
     );
-expect(result.stepEvents).toHaveLength(1);
 
-expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
-  env.DB,
-  "user-verified",
-  "mission-001",
-  100
-);
+    expect(result.stepEvents).toHaveLength(1);
+
+    expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001",
+      100
+    );
   });
 
   it("respecte la limite demandée pour l'historique seul", async () => {
@@ -519,12 +552,13 @@ expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
       "mission-001",
       25
     );
-expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
-  env.DB,
-  "user-verified",
-  "mission-001",
-  25
-);
+
+    expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
+      env.DB,
+      "user-verified",
+      "mission-001",
+      25
+    );
   });
 
   it.each(["0", "101", "abc", "1.5"])(
@@ -592,19 +626,20 @@ expect(mocks.listMissionStepEvents).toHaveBeenCalledWith(
     expect(response?.status).toBe(503);
     expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
   });
-it("signale une indisponibilité de l'historique des étapes", async () => {
-  mocks.listMissionStepEvents.mockRejectedValue(
-    new Error("D1 unavailable")
-  );
 
-  const response = await handleMissionReadRequest(
-    createRequest("/api/v1/missions/mission-001/events"),
-    env
-  );
+  it("signale une indisponibilité de l'historique des étapes", async () => {
+    mocks.listMissionStepEvents.mockRejectedValue(
+      new Error("D1 unavailable")
+    );
 
-  const result = await response?.json();
+    const response = await handleMissionReadRequest(
+      createRequest("/api/v1/missions/mission-001/events"),
+      env
+    );
 
-  expect(response?.status).toBe(503);
-  expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
-});
+    const result = await response?.json();
+
+    expect(response?.status).toBe(503);
+    expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
+  });
 });
