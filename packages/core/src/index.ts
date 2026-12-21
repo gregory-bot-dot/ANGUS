@@ -97,3 +97,9 @@ export {
   calculateMissionProgress,
   type MissionProgress,
 } from "./mission-progress.js";
+
+export {
+  getCoreAgentRegistry,
+  getAvailableAgents,
+  getAgentsByRole,
+} from "./agents.js";
