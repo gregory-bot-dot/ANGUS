@@ -25,6 +25,7 @@ export interface AgentPlan {
   assignments?: AgentAssignment[];
   executionLayers?: string[][];
   verifierAgentId?: string;
+  approvalRequiredStepIds?: string[];
   errors: string[];
 }
 
@@ -176,10 +177,17 @@ export function planMissionAgents(
   }
 
   const assignments: AgentAssignment[] = [];
+  const approvalRequiredStepIds: string[] = [];
 
   for (const step of mission.steps) {
+    if (step.requiredPermissions.includes("sensitive")) {
+      approvalRequiredStepIds.push(step.id);
+      continue;
+    }
+
     const candidates = availableAgents.filter(
       (agent) =>
+        !agent.permissions.includes("sensitive") &&
         agent.role !== "orchestrator" &&
         agent.role !== "verifier" &&
         canHandleStep(agent, step)
@@ -211,6 +219,7 @@ export function planMissionAgents(
     assignments,
     executionLayers: layers,
     verifierAgentId: verifier.id,
+    approvalRequiredStepIds,
     errors: [],
   };
 }
