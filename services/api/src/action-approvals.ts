@@ -879,6 +879,7 @@ export type LoadApprovedActionResult =
       toolId: string;
       payload: { [key: string]: JsonValue };
       retry: boolean;
+      approvalProof: ConsumedApprovalProof;
     }
   | {
       success: false;
@@ -1002,12 +1003,13 @@ export async function loadAndConsumeApprovedAction(
       };
     }
 
-    return {
+        return {
       success: true,
       status: "consumed",
       toolId: row.tool_id,
       payload: actionPayload,
       retry: row.tool_id === RETRY_AI_TOOL,
+      approvalProof: createConsumedApprovalProof(),
     };
   }
 
@@ -1073,11 +1075,12 @@ export async function loadAndConsumeApprovedAction(
     };
   }
 
-  return {
+    return {
     success: true,
     status: "consumed",
     toolId: row.tool_id,
     payload: actionPayload,
     retry: true,
+    approvalProof: createConsumedApprovalProof(),
   };
 }
