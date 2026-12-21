@@ -1,11 +1,15 @@
 
 import type { PermissionLevel } from "../../../packages/contracts/src/index.js";
-import type { JsonValue } from "./action-approvals.js";
+import type {
+  JsonValue,
+  ConsumedApprovalProof,
+} from "./action-approvals.js";
 
 export interface ActionExecutionContext {
   userId: string;
   permissions: readonly PermissionLevel[];
   retry?: boolean;
+  approvalProof?: ConsumedApprovalProof;
 }
 
 export type ActionHandler = (
@@ -139,6 +143,7 @@ export class ActionHandlerRegistry {
       userId: context.userId,
       permissions: [...context.permissions],
       retry: context.retry === true,
+      approvalProof: context.approvalProof,
     });
   }
 
