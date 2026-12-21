@@ -102,10 +102,25 @@ export async function handleMissionReadRequest(
   }
 
   try {
-    if (isListPath) {
+        if (isListPath) {
+      const rawProjectId = url.searchParams.get("projectId");
+      let projectId: string | undefined;
+
+      if (rawProjectId !== null) {
+        projectId = rawProjectId.trim();
+        if (!projectId || projectId.length > 128 || projectId.includes("/")) {
+          return jsonError(
+            "INVALID_PROJECT_ID",
+            "Identifiant de projet invalide.",
+            400
+          );
+        }
+      }
+
       const missions = await listMissions(
         env.DB,
-        identity.userId
+        identity.userId,
+        projectId
       );
 
       const missionsWithProgress = missions.map(
