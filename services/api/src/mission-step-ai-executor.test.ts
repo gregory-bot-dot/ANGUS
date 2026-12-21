@@ -372,6 +372,34 @@ describe("ANGUS — Mission step AI executor", () => {
     }
   );
 
+  it.each([{}, true, "fake-approval-proof"])(
+    "rejette une fausse preuve d'approbation : %s",
+    async (forgedProof) => {
+      const mock = createDatabase();
+
+      const provider = createProvider(
+        "groq",
+        "test-model",
+        vi.fn().mockResolvedValue("Résultat")
+      );
+
+      await expect(
+        executeMissionStepWithAI(
+          mock.database,
+          {
+            ...input,
+            approvalProof: forgedProof as never,
+          },
+          provider
+        )
+      ).rejects.toThrow("Contexte d'exécution invalide.");
+
+      expect(mock.database.prepare).not.toHaveBeenCalled();
+      expect(provider.generate).not.toHaveBeenCalled();
+      expect(mock.events).toHaveLength(0);
+    }
+  );
+
   it("bloque une étape nécessitant un outil externe non pris en charge", async () => {
     const mock = createDatabase(
       createMission({
