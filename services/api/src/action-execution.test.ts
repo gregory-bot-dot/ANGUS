@@ -20,6 +20,12 @@ import { ActionHandlerRegistry } from "./action-handler-registry.js";
 
 const database = {} as never;
 
+// Preuve fictive utilisée uniquement pour tester la transmission
+// entre les couches. Elle n'est pas valide pour autoriser une action réelle.
+const approvalProof = Object.freeze({
+  testProof: true,
+}) as never;
+
 const pausePayload = {
   missionId: "mission-001",
   expectedStatus: "running",
@@ -42,12 +48,13 @@ describe("ANGUS — Action execution", () => {
           toolId: "mission.pause",
           payload: pausePayload,
           retry: false,
+          approvalProof,
         };
       }
     );
   });
 
-  it("exécute une action approuvée avec le contexte utilisateur", async () => {
+  it("exécute une action approuvée avec le contexte utilisateur et la preuve", async () => {
     const registry = new ActionHandlerRegistry();
     const handler = vi.fn().mockResolvedValue({
       paused: true,
@@ -81,11 +88,12 @@ describe("ANGUS — Action execution", () => {
         userId: "user-001",
         permissions: ["read", "modify"],
         retry: false,
+        approvalProof,
       }
     );
   });
 
-  it("transmet le droit de reprise uniquement lorsqu'il est validé", async () => {
+  it("transmet le droit de reprise et la preuve uniquement lorsqu'ils sont validés", async () => {
     mocks.loadAndConsumeApprovedAction.mockResolvedValue({
       success: true,
       status: "consumed",
@@ -95,6 +103,7 @@ describe("ANGUS — Action execution", () => {
         stepId: "step-001",
       },
       retry: true,
+      approvalProof,
     });
 
     const registry = new ActionHandlerRegistry();
@@ -127,6 +136,7 @@ describe("ANGUS — Action execution", () => {
         userId: "user-001",
         permissions: ["read", "modify"],
         retry: true,
+        approvalProof,
       }
     );
   });
@@ -148,6 +158,7 @@ describe("ANGUS — Action execution", () => {
           toolId: "mission.pause",
           payload: pausePayload,
           retry: false,
+          approvalProof,
         };
       }
     );
@@ -167,7 +178,6 @@ describe("ANGUS — Action execution", () => {
         permissions: ["modify"],
       })
     ).rejects.toThrow("Paramètres de l'action invalides");
-
   });
 
   it("ne lance rien si l'approbation est indisponible", async () => {
