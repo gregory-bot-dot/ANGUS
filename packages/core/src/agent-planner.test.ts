@@ -209,6 +209,41 @@ describe("ANGUS — Agent planner", () => {
     );
   });
 
+  it("ignore les étapes déjà terminées ou non exécutables lors de l'affectation", () => {
+    const completed = {
+      ...createStep("step-completed", ["skill-inconnue"]),
+      status: "completed" as const,
+      result: { content: "Déjà terminé" },
+    };
+    const awaitingApproval = {
+      ...createStep("step-awaiting", ["skill-inconnue"]),
+      status: "awaiting_approval" as const,
+    };
+    const failed = {
+      ...createStep("step-failed", ["skill-inconnue"]),
+      status: "failed" as const,
+    };
+    const cancelled = {
+      ...createStep("step-cancelled", ["skill-inconnue"]),
+      status: "cancelled" as const,
+    };
+    const mission = createMission([
+      completed,
+      awaitingApproval,
+      failed,
+      cancelled,
+      createStep("step-ready", ["recherche"]),
+    ]);
+
+    const plan = planMissionAgents(mission, permissions);
+
+    expect(plan.valid).toBe(true);
+    expect(plan.assignments).toEqual([
+      { stepId: "step-ready", agentId: "researcher" },
+    ]);
+    expect(plan.approvalRequiredStepIds).toEqual([]);
+  });
+
   it("n'exige pas d'approbation pour une étape non sensible", () => {
     const mission = createMission([
       createStep("step-normal", ["recherche"]),
