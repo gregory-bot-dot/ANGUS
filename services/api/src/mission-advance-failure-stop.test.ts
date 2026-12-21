@@ -175,6 +175,7 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
         stepId: "step-001",
         userId: identity.userId,
         permissions: ["read", "prepare"],
+        agentId: "planner",
         preparationOnly: true,
       },
       expect.any(Object),
