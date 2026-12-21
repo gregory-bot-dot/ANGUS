@@ -36,6 +36,14 @@ export type MissionStepAIExecutionResult =
         content: string;
         provider: string;
         model: string;
+        verification?: {
+          status: "passed";
+          agentId: string;
+          feedback: string;
+          checkedAt: string;
+          provider: string;
+          model: string;
+        };
       };
     }
   | {
@@ -71,6 +79,7 @@ export interface MissionStepAIExecutionInput {
   agentId?: string;
   retry?: boolean;
   preparationOnly?: boolean;
+  verifyResult?: boolean;
 
   /**
    * Preuve opaque créée par le circuit serveur
@@ -415,6 +424,10 @@ export async function executeMissionStepWithAI(
       typeof input.preparationOnly !== "boolean"
     ) ||
     (
+      input.verifyResult !== undefined &&
+      typeof input.verifyResult !== "boolean"
+    ) ||
+    (
       input.approvalProof !== undefined &&
       !isConsumedApprovalProof(input.approvalProof)
     )
@@ -577,11 +590,101 @@ export async function executeMissionStepWithAI(
     };
   }
 
-  const result = {
+  const result: {
+    content: string;
+    provider: string;
+    model: string;
+    verification?: {
+      status: "passed";
+      agentId: string;
+      feedback: string;
+      checkedAt: string;
+      provider: string;
+      model: string;
+    };
+  } = {
     content: content.trim(),
     provider: activeProvider.id,
     model: activeProvider.model,
   };
+
+  if (input.verifyResult === true) {
+    const verifier = getCoreAgentRegistry().get("verifier");
+
+    if (!verifier || verifier.role !== "verifier" || !verifier.permissions.every((permission) => input.permissions.includes(permission))) {
+      const errorMessage = "Agent Verifier indisponible ou non autorisé.";
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+
+    const verificationRequest = {
+      message: [
+        "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
+        "Tu dois contrôler le résultat d'une étape, sans le modifier.",
+        "Évalue sa conformité à l'objectif et à la consigne. Repère les erreurs, oublis, contradictions et affirmations non justifiées.",
+        "Réponds uniquement en JSON valide, sans bloc Markdown, avec exactement : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
+        "N'utilise verdict=pass que si le résultat répond réellement à la demande. En cas de doute, information manquante ou résultat insuffisant, utilise fail.",
+        `Objectif de mission : ${mission.objective}`,
+        `Étape : ${step.title}`,
+        `Consigne : ${step.description}`,
+        `Résultat à vérifier : ${JSON.stringify(result)}`,
+        `Instructions de vérification : ${verifier.instructions}`,
+      ].join("\n"),
+      mode: "conversation" as const,
+      skills: [],
+    };
+
+    let verificationContent: string;
+    let verificationProvider = activeProvider;
+    try {
+      try {
+        verificationContent = await activeProvider.generate(verificationRequest);
+      } catch (error) {
+        if (!fallbackProvider || activeProvider === fallbackProvider || !isFallbackEligible(error)) throw error;
+        verificationProvider = fallbackProvider;
+        verificationContent = await fallbackProvider.generate(verificationRequest);
+      }
+      const parsed = JSON.parse(verificationContent.trim()) as { verdict?: unknown; feedback?: unknown };
+      if ((parsed.verdict !== "pass" && parsed.verdict !== "fail") || typeof parsed.feedback !== "string" || !parsed.feedback.trim()) {
+        throw new Error("Verdict de vérification invalide.");
+      }
+      if (parsed.verdict !== "pass") {
+        const errorMessage = `Vérification refusée : ${parsed.feedback.trim()}`;
+        await transitionMissionStep(database, {
+          missionId: input.missionId,
+          stepId: input.stepId,
+          userId: input.userId,
+          transition: "fail",
+          error: errorMessage,
+        });
+        return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+      }
+      result.verification = {
+        status: "passed",
+        agentId: verifier.id,
+        feedback: parsed.feedback.trim(),
+        checkedAt: new Date().toISOString(),
+        provider: verificationProvider.id,
+        model: verificationProvider.model,
+      };
+    } catch {
+      const errorMessage = "La vérification indépendante a échoué ; le résultat n'a pas été validé.";
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+  }
 
   const completed = await transitionMissionStep(
     database,
