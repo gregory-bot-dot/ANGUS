@@ -188,6 +188,14 @@ export function planMissionAgents(
   const approvalRequiredStepIds: string[] = [];
 
   for (const step of mission.steps) {
+    // Une étape sensible est mise en attente d'approbation.
+    // Elle ne doit pas être rejetée simplement parce que
+    // l'utilisateur ne possède pas encore la permission modify.
+    if (requiresApproval(step)) {
+      approvalRequiredStepIds.push(step.id);
+      continue;
+    }
+
     const missingPermissions = step.requiredPermissions.filter(
       (permission) => !permissions.includes(permission)
     );
@@ -196,11 +204,6 @@ export function planMissionAgents(
       errors.push(
         `Permissions insuffisantes pour l'étape ${step.id}: ${missingPermissions.join(", ")}.`
       );
-      continue;
-    }
-
-    if (requiresApproval(step)) {
-      approvalRequiredStepIds.push(step.id);
       continue;
     }
 
