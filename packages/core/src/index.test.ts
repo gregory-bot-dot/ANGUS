@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   processRequest,
   prepareMission,
+  prepareMissionWithAgents,
 } from "./index.js";
 import type { CoreRequest } from "../../contracts/src/index.js";
 import {
@@ -192,6 +193,7 @@ describe("ANGUS CORE", () => {
 
     expect(skills).toEqual([]);
   });
+
   it("prépare une mission depuis le CORE", () => {
     const mission = prepareMission(
       {
@@ -299,4 +301,40 @@ describe("ANGUS CORE", () => {
     expect(result.metadata?.tools).toEqual([]);
   });
 
+  it("prépare une mission avec ses agents sans lancer son exécution", () => {
+    const result = prepareMissionWithAgents(
+      {
+        id: "mission-agents-001",
+        title: "Recherche",
+        objective: "Préparer une recherche",
+        createdAt: "2026-12-21T00:00:00.000Z",
+        steps: [
+          {
+            id: "step-001",
+            title: "Effectuer la recherche",
+            description: "Collecter les informations utiles",
+            skillIds: ["recherche"],
+            toolIds: [],
+            dependsOn: [],
+          },
+        ],
+      },
+      {
+        identity: {
+          userId: "user-001",
+          issuer: "https://securetoken.google.com/angus",
+          authenticatedAt: "2026-12-21T00:00:00.000Z",
+        },
+        permissions: ["read"],
+      }
+    );
+
+    expect(result.mission.status).toBe("planned");
+    expect(result.agentPlan.valid).toBe(true);
+    expect(result.agentPlan.assignments).toEqual([
+      { stepId: "step-001", agentId: "researcher" },
+    ]);
+    expect(result.agentPlan.verifierAgentId).toBe("verifier");
+    expect(result.mission.steps[0].status).toBe("ready");
+  });
 });
