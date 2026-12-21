@@ -178,4 +178,46 @@ describe("ANGUS — Agent planner", () => {
 
     expect(plan.valid).toBe(false);
   });
+  it("isole les étapes sensibles pour approbation", () => {
+    const mission = createMission([
+      createStep("step-normal", ["recherche"]),
+      createStep(
+        "step-sensitive",
+        ["gestion-github"],
+        [],
+        ["github.file.update"],
+        ["read", "prepare", "modify", "sensitive"]
+      ),
+    ]);
+
+    const plan = planMissionAgents(
+      mission,
+      ["read", "prepare", "modify", "sensitive"]
+    );
+
+    expect(plan.valid).toBe(true);
+    expect(plan.approvalRequiredStepIds).toEqual(["step-sensitive"]);
+    expect(plan.assignments).toContainEqual({
+      stepId: "step-normal",
+      agentId: "researcher",
+    });
+    expect(plan.assignments).not.toContainEqual(
+      expect.objectContaining({ stepId: "step-sensitive" })
+    );
+  });
+
+  it("n'exige pas d'approbation pour une étape non sensible", () => {
+    const mission = createMission([
+      createStep("step-normal", ["recherche"]),
+    ]);
+
+    const plan = planMissionAgents(mission, permissions);
+
+    expect(plan.valid).toBe(true);
+    expect(plan.approvalRequiredStepIds).toEqual([]);
+    expect(plan.assignments).toContainEqual({
+      stepId: "step-normal",
+      agentId: "researcher",
+    });
+  });
 });
