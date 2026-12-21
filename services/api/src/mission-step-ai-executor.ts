@@ -8,6 +8,9 @@ import {
   getCoreSkillRegistry,
 } from "../../../packages/core/src/skills.js";
 import {
+  getCoreAgentRegistry,
+} from "../../../packages/core/src/agents.js";
+import {
   getMission,
 } from "./mission-store.js";
 import {
@@ -65,6 +68,7 @@ export interface MissionStepAIExecutionInput {
   stepId: string;
   userId: string;
   permissions: readonly PermissionLevel[];
+  agentId?: string;
   retry?: boolean;
   preparationOnly?: boolean;
 
@@ -73,6 +77,16 @@ export interface MissionStepAIExecutionInput {
    * après consommation effective de l'approbation.
    */
   approvalProof?: ConsumedApprovalProof;
+}
+
+interface ExecutionAgent {
+  id: string;
+  name: string;
+  role: string;
+  instructions: string;
+  skills: string[];
+  tools: string[];
+  permissions: PermissionLevel[];
 }
 
 function findStep(
@@ -86,6 +100,74 @@ function findStep(
   return matches.length === 1
     ? matches[0]
     : undefined;
+}
+
+function resolveExecutionAgent(
+  agentId: string | undefined,
+  step: MissionStep,
+  permissions: readonly PermissionLevel[]
+): ExecutionAgent | null {
+  if (!agentId) {
+    return null;
+  }
+
+  const registry = getCoreAgentRegistry();
+  const agent = registry.get(agentId);
+
+  if (!agent) {
+    throw new Error(
+      `Agent inconnu : ${agentId}.`
+    );
+  }
+
+  if (
+    !agent.permissions.every(
+      (permission) => permissions.includes(permission)
+    )
+  ) {
+    throw new Error(
+      `Permissions insuffisantes pour l'agent ${agentId}.`
+    );
+  }
+
+  if (
+    !step.skillIds.every(
+      (skillId) => agent.skills.includes(skillId)
+    )
+  ) {
+    throw new Error(
+      `L'agent ${agentId} ne possède pas les compétences nécessaires.`
+    );
+  }
+
+  if (
+    !step.toolIds.every(
+      (toolId) => agent.tools.includes(toolId)
+    )
+  ) {
+    throw new Error(
+      `L'agent ${agentId} ne possède pas les outils nécessaires.`
+    );
+  }
+
+  if (
+    agent.role === "verifier" ||
+    agent.role === "orchestrator"
+  ) {
+    throw new Error(
+      `L'agent ${agentId} ne peut pas être affecté directement à cette étape.`
+    );
+  }
+
+  return {
+    id: agent.id,
+    name: agent.name,
+    role: agent.role,
+    instructions: agent.instructions,
+    skills: [...agent.skills],
+    tools: [...agent.tools],
+    permissions: [...agent.permissions],
+  };
 }
 
 function validateExecution(
@@ -221,7 +303,8 @@ function buildSkillInstructions(
 
 function buildExecutionMessage(
   mission: Mission,
-  step: MissionStep
+  step: MissionStep,
+  agent?: ExecutionAgent
 ): string {
   const dependencyResults = step.dependsOn.flatMap(
     (dependencyId) => {
@@ -250,6 +333,25 @@ function buildExecutionMessage(
   return [
     "Tu exécutes une étape d'une mission ANGUS.",
     "",
+    ...(agent
+      ? [
+          "IDENTITÉ DE L'AGENT :",
+          `Nom : ${agent.name}`,
+          `Identifiant : ${agent.id}`,
+          `Rôle : ${agent.role}`,
+          "",
+          "INSTRUCTIONS PROPRES À L'AGENT :",
+          agent.instructions,
+          "",
+          `Compétences : ${agent.skills.join(", ")}`,
+          `Outils déclarés : ${agent.tools.join(", ") || "Aucun"}`,
+          "",
+          "Respecte strictement ton rôle et tes instructions.",
+          "Tu ne peux pas t'attribuer de permissions supplémentaires.",
+          "Les contrôles de sécurité du serveur restent prioritaires.",
+          "",
+        ]
+      : []),
     `Mission : ${mission.title}`,
     `Objectif général : ${mission.objective}`,
     "",
@@ -281,6 +383,9 @@ function buildExecutionMessage(
  *
  * Les étapes modify/sensitive exigent une preuve d'approbation
  * authentique créée après consommation par le circuit serveur.
+ *
+ * Un agent affecté reçoit ses instructions propres.
+ * Son identité ne lui accorde aucune permission supplémentaire.
  */
 export async function executeMissionStepWithAI(
   database: MissionStepAIExecutionDatabase,
@@ -294,6 +399,13 @@ export async function executeMissionStepWithAI(
     !input.stepId?.trim() ||
     !input.userId?.trim() ||
     !Array.isArray(input.permissions) ||
+    (
+      input.agentId !== undefined &&
+      (
+        typeof input.agentId !== "string" ||
+        !input.agentId.trim()
+      )
+    ) ||
     (
       input.retry !== undefined &&
       typeof input.retry !== "boolean"
@@ -353,6 +465,24 @@ export async function executeMissionStepWithAI(
     };
   }
 
+  let assignedAgent: ExecutionAgent | null;
+
+  try {
+    assignedAgent = resolveExecutionAgent(
+      input.agentId,
+      step,
+      input.permissions
+    );
+  } catch (error) {
+    return {
+      status: "not_ready",
+      reason:
+        error instanceof Error
+          ? error.message
+          : "Impossible de vérifier l'agent affecté.",
+    };
+  }
+
   const validationError = validateExecution(
     mission,
     step,
@@ -396,7 +526,11 @@ export async function executeMissionStepWithAI(
 
   try {
     const request = {
-      message: buildExecutionMessage(mission, step),
+      message: buildExecutionMessage(
+        mission,
+        step,
+        assignedAgent ?? undefined
+      ),
       mode: "conversation" as const,
       skills: buildSkillInstructions(step),
     };
