@@ -63,6 +63,12 @@ export interface MissionStepAIExecutionInput {
   permissions: readonly PermissionLevel[];
   retry?: boolean;
   preparationOnly?: boolean;
+
+  /**
+   * Cette valeur est réservée au circuit serveur d'exécution approuvée.
+   * Elle ne doit jamais être alimentée depuis une requête du navigateur.
+   */
+  approvalConsumed?: boolean;
 }
 
 function findStep(
@@ -269,7 +275,8 @@ function buildExecutionMessage(
  * Le mode preparationOnly est réservé aux étapes read/prepare.
  * Il interdit les actions modify/sensitive et les outils externes.
  *
- * Le mode normal conserve le circuit existant d'exécution approuvée.
+ * Les étapes modify/sensitive exigent une approbation consommée
+ * par le circuit serveur avant de pouvoir démarrer.
  */
 export async function executeMissionStepWithAI(
   database: MissionStepAIExecutionDatabase,
@@ -290,6 +297,10 @@ export async function executeMissionStepWithAI(
     (
       input.preparationOnly !== undefined &&
       typeof input.preparationOnly !== "boolean"
+    ) ||
+    (
+      input.approvalConsumed !== undefined &&
+      typeof input.approvalConsumed !== "boolean"
     )
   ) {
     throw new Error("Contexte d'exécution invalide.");
@@ -319,6 +330,23 @@ export async function executeMissionStepWithAI(
 
   if (!step || step.missionId !== mission.id) {
     return { status: "not_found" };
+  }
+
+  const requiresApproval = step.requiredPermissions.some(
+    (permission) =>
+      permission === "modify" ||
+      permission === "sensitive"
+  );
+
+  if (
+    !preparationOnly &&
+    requiresApproval &&
+    input.approvalConsumed !== true
+  ) {
+    return {
+      status: "not_ready",
+      reason: "Une approbation explicite doit être consommée avant cette exécution.",
+    };
   }
 
   const validationError = validateExecution(
