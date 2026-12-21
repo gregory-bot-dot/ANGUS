@@ -1,3 +1,4 @@
+
 import { describe, expect, it, vi } from "vitest";
 import {
   ActionHandlerRegistry,
@@ -69,7 +70,7 @@ describe("ANGUS — ActionHandlerRegistry", () => {
     ).toThrow("Gestionnaire d'action invalide.");
   });
 
-  it("exécute le gestionnaire enregistré avec le contexte vérifié", async () => {
+  it("exécute le gestionnaire avec le contexte vérifié", async () => {
     const registry = new ActionHandlerRegistry();
     const handler = vi.fn<ActionHandler>().mockResolvedValue({
       success: true,
@@ -98,7 +99,42 @@ describe("ANGUS — ActionHandlerRegistry", () => {
         userId: "user-001",
         permissions: ["read", "modify"],
         retry: false,
+        approvalProof: undefined,
       }
+    );
+  });
+
+  it("transmet la preuve d'approbation sans la modifier", async () => {
+    const registry = new ActionHandlerRegistry();
+    const handler = vi.fn<ActionHandler>();
+
+    const approvalProof = Object.freeze({
+      testProof: true,
+    });
+
+    registry.register({
+      toolId: "mission.execute",
+      requiredPermissions: ["modify"],
+      handler,
+    });
+
+    await registry.execute(
+      "mission.execute",
+      {},
+      {
+        userId: "user-001",
+        permissions: ["read", "modify"],
+        retry: false,
+        approvalProof: approvalProof as never,
+      }
+    );
+
+    expect(handler).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        userId: "user-001",
+        approvalProof,
+      })
     );
   });
 
