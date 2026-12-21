@@ -291,6 +291,68 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.events[0].to_status).toBe("pending");
   });
 
+  it("reprend une étape échouée uniquement après ses dépendances et conserve les résultats précédents", async () => {
+    const mission = createMission();
+    mission.status = "failed";
+    mission.steps[0].status = "completed";
+    mission.steps[0].result = { content: "Résultat déjà validé" };
+    mission.steps[1].status = "failed";
+    mission.steps[1].error = "Échec précédent";
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "retry",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "running",
+    });
+    expect(mock.getMission().status).toBe("running");
+    expect(mock.getMission().steps[0]).toMatchObject({
+      status: "completed",
+      result: { content: "Résultat déjà validé" },
+    });
+    expect(mock.getMission().steps[1].status).toBe("running");
+    expect(mock.getMission().steps[1].error).toBeUndefined();
+    expect(mock.events[0].event_type).toBe("started");
+  });
+
+  it("bloque la reprise d'une étape échouée si ses dépendances ne sont pas terminées", async () => {
+    const mission = createMission();
+    mission.status = "failed";
+    mission.steps[0].status = "failed";
+    mission.steps[1].status = "failed";
+    mission.steps[1].dependsOn = ["step-001"];
+
+    const mock = createDatabase(mission);
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "retry",
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "dependency_not_completed",
+    });
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.getMission().steps[1].status).toBe("failed");
+  });
+
   it("termine une étape et conserve son résultat", async () => {
     const mission = createMission();
     mission.steps[0].status = "running";
