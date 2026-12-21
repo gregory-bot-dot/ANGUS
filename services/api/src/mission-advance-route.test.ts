@@ -352,6 +352,7 @@ describe("ANGUS — Orchestration des missions", () => {
         permissions: ["read", "prepare"],
         agentId: "planner",
         preparationOnly: true,
+        verifyResult: true,
       },
       expect.any(Object),
       null
@@ -462,6 +463,7 @@ describe("ANGUS — Orchestration des missions", () => {
         permissions: ["read", "prepare"],
         agentId: "planner",
         preparationOnly: true,
+        verifyResult: true,
       },
       expect.any(Object),
       null
@@ -477,6 +479,7 @@ describe("ANGUS — Orchestration des missions", () => {
         permissions: ["read", "prepare"],
         agentId: "planner",
         preparationOnly: true,
+        verifyResult: true,
       },
       expect.any(Object),
       null
@@ -779,6 +782,7 @@ describe("ANGUS — Orchestration des missions", () => {
         permissions: ["read", "prepare"],
         agentId: "planner",
         preparationOnly: true,
+        verifyResult: true,
       },
       expect.any(Object),
       null
