@@ -259,6 +259,7 @@ export async function handleMissionAdvanceRequest(
           permissions: context.permissions,
           agentId: assignment.agentId,
           preparationOnly: true,
+          verifyResult: true,
         },
         provider,
         fallbackProvider
