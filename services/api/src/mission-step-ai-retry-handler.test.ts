@@ -22,9 +22,14 @@ const provider: AIProvider = {
   generate: vi.fn(),
 };
 
+const approvalProof = Object.freeze({
+  testApprovalProof: true,
+});
+
 const context = {
   userId: "user-verified",
   permissions: ["read", "prepare", "modify"] as const,
+  approvalProof: approvalProof as never,
 };
 
 describe("ANGUS — Action de reprise IA", () => {
@@ -41,7 +46,7 @@ describe("ANGUS — Action de reprise IA", () => {
     expect(registry.has("mission.step.retry-ai")).toBe(true);
   });
 
-  it("transmet le mode retry à l'exécuteur pour la nouvelle action", async () => {
+  it("transmet le mode retry et la preuve d'approbation à l'exécuteur", async () => {
     const registry = new ActionHandlerRegistry();
 
     registerMissionStepAIActionHandler(
@@ -78,7 +83,7 @@ describe("ANGUS — Action de reprise IA", () => {
         userId: "user-verified",
         permissions: context.permissions,
         retry: true,
-        approvalConsumed: true,
+        approvalProof,
       },
       provider,
       null
@@ -127,7 +132,7 @@ describe("ANGUS — Action de reprise IA", () => {
       database,
       expect.objectContaining({
         retry: false,
-        approvalConsumed: true,
+        approvalProof,
       }),
       provider,
       null
@@ -160,7 +165,7 @@ describe("ANGUS — Action de reprise IA", () => {
     expect(executeMissionStepWithAI).not.toHaveBeenCalled();
   });
 
-  it("conserve la reprise historique explicitement autorisée", async () => {
+  it("conserve le mode retry transmis par le contexte", async () => {
     const registry = new ActionHandlerRegistry();
 
     registerMissionStepAIActionHandler(
@@ -174,7 +179,7 @@ describe("ANGUS — Action de reprise IA", () => {
       missionId: "mission-001",
       stepId: "step-001",
       result: {
-        content: "Reprise historique réussie.",
+        content: "Reprise autorisée.",
         provider: "groq",
         model: "test-model",
       },
@@ -187,8 +192,7 @@ describe("ANGUS — Action de reprise IA", () => {
         stepId: "step-001",
       },
       {
-        userId: "user-verified",
-        permissions: ["read", "prepare", "modify"],
+        ...context,
         retry: true,
       }
     );
@@ -197,7 +201,7 @@ describe("ANGUS — Action de reprise IA", () => {
       database,
       expect.objectContaining({
         retry: true,
-        approvalConsumed: true,
+        approvalProof,
       }),
       provider,
       null
