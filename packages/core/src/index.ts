@@ -103,3 +103,9 @@ export {
   getAvailableAgents,
   getAgentsByRole,
 } from "./agents.js";
+export {
+  planMissionAgents,
+  type AgentPlan,
+  type AgentAssignment,
+  type AgentCollaborationMode,
+} from "./agent-planner.js";
