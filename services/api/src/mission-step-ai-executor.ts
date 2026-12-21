@@ -19,6 +19,10 @@ import type {
 import {
   isFallbackEligible,
 } from "./providers/provider-error.js";
+import {
+  isConsumedApprovalProof,
+  type ConsumedApprovalProof,
+} from "./action-approvals.js";
 
 export type MissionStepAIExecutionResult =
   | {
@@ -65,10 +69,10 @@ export interface MissionStepAIExecutionInput {
   preparationOnly?: boolean;
 
   /**
-   * Cette valeur est réservée au circuit serveur d'exécution approuvée.
-   * Elle ne doit jamais être alimentée depuis une requête du navigateur.
+   * Preuve opaque créée par le circuit serveur
+   * après consommation effective de l'approbation.
    */
-  approvalConsumed?: boolean;
+  approvalProof?: ConsumedApprovalProof;
 }
 
 function findStep(
@@ -275,8 +279,8 @@ function buildExecutionMessage(
  * Le mode preparationOnly est réservé aux étapes read/prepare.
  * Il interdit les actions modify/sensitive et les outils externes.
  *
- * Les étapes modify/sensitive exigent une approbation consommée
- * par le circuit serveur avant de pouvoir démarrer.
+ * Les étapes modify/sensitive exigent une preuve d'approbation
+ * authentique créée après consommation par le circuit serveur.
  */
 export async function executeMissionStepWithAI(
   database: MissionStepAIExecutionDatabase,
@@ -299,8 +303,8 @@ export async function executeMissionStepWithAI(
       typeof input.preparationOnly !== "boolean"
     ) ||
     (
-      input.approvalConsumed !== undefined &&
-      typeof input.approvalConsumed !== "boolean"
+      input.approvalProof !== undefined &&
+      !isConsumedApprovalProof(input.approvalProof)
     )
   ) {
     throw new Error("Contexte d'exécution invalide.");
@@ -341,7 +345,7 @@ export async function executeMissionStepWithAI(
   if (
     !preparationOnly &&
     requiresApproval &&
-    input.approvalConsumed !== true
+    !isConsumedApprovalProof(input.approvalProof)
   ) {
     return {
       status: "not_ready",
