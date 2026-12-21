@@ -11,6 +11,7 @@ import {
 import {
   selectNextMissionAction,
   calculateMissionProgress,
+  planMissionAgents,
 } from "../../../packages/core/src/index.js";
 import {
   executeMissionStepWithAI,
@@ -19,7 +20,7 @@ import {
 
 interface MissionAdvanceEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
-    DB: PermissionsDatabase
+  DB: PermissionsDatabase
     & MissionDatabase
     & MissionStepAIExecutionDatabase
     & ProviderConnectionDatabase;
@@ -137,7 +138,23 @@ export async function handleMissionAdvanceRequest(
       );
     }
 
+    // Le planificateur choisit automatiquement les agents.
+    // Cette étape ne déclenche aucune action sensible.
+    const agentPlan = planMissionAgents(
+      mission,
+      context.permissions
+    );
+
+    if (!agentPlan.valid) {
+      return jsonError(
+        "AGENT_PLAN_INVALID",
+        agentPlan.errors.join(" "),
+        409
+      );
+    }
+
     const processedStepIds: string[] = [];
+
     const processedSteps: Array<{
       stepId: string;
       status: "completed" | "failed";
@@ -152,8 +169,11 @@ export async function handleMissionAdvanceRequest(
     let stopOutcome: string | null = null;
     let stopAction: unknown = null;
 
-        let provider: import("./providers/types.js").AIProvider | null = null;
-    let fallbackProvider: import("./providers/types.js").AIProvider | null = null;
+    let provider:
+      import("./providers/types.js").AIProvider | null = null;
+
+    let fallbackProvider:
+      import("./providers/types.js").AIProvider | null = null;
 
     for (
       let index = 0;
@@ -190,6 +210,8 @@ export async function handleMissionAdvanceRequest(
         );
       }
 
+      // Les étapes sensibles restent dans leur circuit
+      // d'approbation existant.
       if (
         step.requiredPermissions.some(
           (permission) =>
@@ -205,12 +227,25 @@ export async function handleMissionAdvanceRequest(
         break;
       }
 
-            if (!provider) {
+      const assignment = agentPlan.assignments?.find(
+        (item) => item.stepId === step.id
+      );
+
+      if (!assignment) {
+        return jsonError(
+          "AGENT_ASSIGNMENT_MISSING",
+          `Aucun agent autorisé n'a été attribué à l'étape ${step.id}.`,
+          409
+        );
+      }
+
+      if (!provider) {
         const selectedProviders = await createUserAIProviders(
           env.DB,
           identity.userId,
-          env,
+          env
         );
+
         provider = selectedProviders.primary;
         fallbackProvider = selectedProviders.fallback;
       }
@@ -222,6 +257,7 @@ export async function handleMissionAdvanceRequest(
           stepId: step.id,
           userId: identity.userId,
           permissions: context.permissions,
+          agentId: assignment.agentId,
           preparationOnly: true,
         },
         provider,
