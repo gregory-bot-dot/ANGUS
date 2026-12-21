@@ -1,6 +1,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  isConsumedApprovalProof,
   loadAndConsumeApprovedAction,
   type ApprovalDatabase,
 } from "./action-approvals.js";
@@ -81,7 +82,7 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       now
     );
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: true,
       status: "consumed",
       toolId: "calendar.create",
@@ -89,10 +90,14 @@ describe("ANGUS — Chargement des actions approuvées", () => {
       retry: false,
     });
 
+    if (!result.success) {
+      throw new Error("L'approbation aurait dû être consommée.");
+    }
+
+    expect(isConsumedApprovalProof(result.approvalProof)).toBe(true);
+
     expect(calls).toHaveLength(3);
-    expect(calls[0].query).toContain(
-      "SELECT"
-    );
+    expect(calls[0].query).toContain("SELECT");
     expect(calls[0].query).toContain("retry_count");
     expect(calls[0].query).toContain("payload_hash");
     expect(calls[0].query).toContain("expires_at");
