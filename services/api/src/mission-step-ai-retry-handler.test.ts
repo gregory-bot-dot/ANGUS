@@ -1,3 +1,4 @@
+
 import { describe, expect, it, vi } from "vitest";
 import { ActionHandlerRegistry } from "./action-handler-registry.js";
 import {
@@ -77,6 +78,7 @@ describe("ANGUS — Action de reprise IA", () => {
         userId: "user-verified",
         permissions: context.permissions,
         retry: true,
+        approvalConsumed: true,
       },
       provider,
       null
@@ -125,6 +127,7 @@ describe("ANGUS — Action de reprise IA", () => {
       database,
       expect.objectContaining({
         retry: false,
+        approvalConsumed: true,
       }),
       provider,
       null
@@ -194,10 +197,10 @@ describe("ANGUS — Action de reprise IA", () => {
       database,
       expect.objectContaining({
         retry: true,
+        approvalConsumed: true,
       }),
       provider,
       null
     );
   });
-
 });
