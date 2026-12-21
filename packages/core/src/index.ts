@@ -18,6 +18,7 @@ import {
   getCoreSkillRegistry,
   getCoreToolRegistry,
 } from "./skills.js";
+import { planMissionAgents } from "./agent-planner.js";
 
 export function processRequest(
   request: CoreRequest
@@ -87,6 +88,27 @@ export function prepareMission(
   );
 }
 
+/**
+ * Prépare une mission et construit son plan d'agents.
+ * Cette fonction ne déclenche aucune exécution.
+ */
+export function prepareMissionWithAgents(
+  input: MissionPlanInput,
+  context: AuthenticatedContext
+) {
+  const mission = prepareMission(input, context);
+
+  const agentPlan = planMissionAgents(
+    mission,
+    context.permissions
+  );
+
+  return {
+    mission,
+    agentPlan,
+  };
+}
+
 export {
   getReadyMissionStepIds,
   selectNextMissionAction,
@@ -103,6 +125,7 @@ export {
   getAvailableAgents,
   getAgentsByRole,
 } from "./agents.js";
+
 export {
   planMissionAgents,
   type AgentPlan,
