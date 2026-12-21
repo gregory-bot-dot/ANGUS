@@ -139,8 +139,11 @@ describe("ANGUS — Agent planner", () => {
       ["read", "prepare"]
     );
 
-    expect(plan.valid).toBe(false);
-    expect(plan.errors.length).toBeGreaterThan(0);
+    expect(plan.valid).toBe(true);
+    expect(plan.approvalRequiredStepIds).toEqual(["step-1"]);
+    expect(plan.assignments).not.toContainEqual(
+      expect.objectContaining({ stepId: "step-1" })
+    );
   });
 
   it("refuse une mission sans agent Verifier disponible", () => {
