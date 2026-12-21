@@ -39,8 +39,6 @@ function validateApprovedToolInput(
 ): void {
   const tool = getCoreToolRegistry().get(toolId);
 
-  // Les actions internes sont validées par leur gestionnaire serveur.
-  // Les outils du catalogue conservent leur validation stricte.
   if (!tool) {
     return;
   }
@@ -195,6 +193,7 @@ export async function executeApprovedAction(
   const executionContext: ActionExecutionContext = {
     ...context,
     retry: approvedAction.retry,
+    approvalProof: approvedAction.approvalProof,
   };
 
   const result = await registry.execute(
