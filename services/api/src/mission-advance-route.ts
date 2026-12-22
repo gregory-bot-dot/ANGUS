@@ -255,13 +255,20 @@ export async function handleMissionAdvanceRequest(
             : settled.value.status === "not_ready"
               ? settled.value.reason
               : "L'étape réservée est devenue introuvable.";
-          await transitionMissionStep(env.DB, {
+          const failureTransition = await transitionMissionStep(env.DB, {
             missionId,
             stepId,
             userId: identity.userId,
             transition: "fail",
             error: errorMessage,
           });
+          if (failureTransition.status !== "updated") {
+            return jsonError(
+              "MISSION_STEP_PERSISTENCE_FAILED",
+              "Impossible d'enregistrer l'échec d'une étape réservée.",
+              503
+            );
+          }
           processedStepIds.push(stepId);
           processedSteps.push({ stepId, status: "failed", error: errorMessage });
         }
