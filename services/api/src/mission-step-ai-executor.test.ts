@@ -500,7 +500,7 @@ describe("ANGUS — Mission step AI executor", () => {
     const provider = createProvider(
       "groq",
       "research-model",
-      vi.fn().mockResolvedValue("Synthèse fondée sur les sources.")
+      vi.fn().mockResolvedValue("Synthèse fondée sur les sources. [Source 1]")
     );
     const searchWeb = vi.fn().mockResolvedValue([
       {
@@ -520,24 +520,58 @@ describe("ANGUS — Mission step AI executor", () => {
 
     expect(result).toMatchObject({
       status: "completed",
-      result: { content: "Synthèse fondée sur les sources." },
+      result: {
+        content: "Synthèse fondée sur les sources. https://example.com/docs",
+      },
     });
     expect(searchWeb).toHaveBeenCalledWith(
       expect.stringContaining("Analyser la demande")
     );
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: expect.stringContaining("https://example.com/docs"),
+        message: expect.stringContaining("[Source 1]"),
       }),
     );
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining(
-          "recopie l'URL complète exactement comme elle apparaît"
+          "cite chaque source Web uniquement avec sa référence exacte"
         ),
       })
     );
     expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
+  it("refuse une référence de source inconnue", async () => {
+    const mock = createDatabase(
+      createMission({ toolIds: ["web.search"] })
+    );
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn().mockResolvedValue("Résultat non sourcé [Source 2].")
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Documentation officielle",
+        url: "https://example.com/docs",
+        content: "Information vérifiée issue de la documentation.",
+        score: 0.98,
+        publishedDate: null,
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("référence de source inconnue"),
+    });
+    expect(mock.getMission().steps[0].status).toBe("failed");
   });
 
   it("refuse une URL de recherche tronquée ou absente des sources Tavily", async () => {
