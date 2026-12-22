@@ -835,7 +835,7 @@ export async function executeMissionStepWithAI(
   } catch (error) {
     const errorMessage = error instanceof TavilySearchError
       ? error.message
-      : "Le moteur IA n'a pas pu terminer cette étape.";
+      : describeProviderFailure(error, activeProvider.id);
 
     await transitionMissionStep(
       database,
