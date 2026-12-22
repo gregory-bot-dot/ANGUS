@@ -79,6 +79,7 @@ import type {
 import {
   handleMissionAdvanceRequest,
 } from "./mission-advance-route.js";
+import { handleMissionInputRequest } from "./mission-input-route.js";
 import { parseActionProposal } from "./action-proposal.js";
 import {
   registerGitHubRepositoryActionHandler,
@@ -176,6 +177,8 @@ export default {
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
     const isMissionAdvancePath =
       /^\/api\/v1\/missions\/[^/]+\/advance$/.test(pathname);
+    const isMissionInputPath =
+      /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/answer$/.test(pathname);
     if (
       request.method === "OPTIONS" &&
       (
@@ -190,7 +193,8 @@ export default {
         isMissionPreparationPath ||
         isMissionPlanPath ||
         isMissionReadPath ||
-        isMissionAdvancePath
+        isMissionAdvancePath ||
+        isMissionInputPath
       )
     ) {
       if (origin !== ALLOWED_ORIGIN) {
@@ -209,7 +213,7 @@ export default {
                     ? "GET, POST, DELETE, OPTIONS"
                     : isProjectPath
                       ? "GET, POST, PUT, OPTIONS"
-                      : isMissionAdvancePath || isMissionPreparationPath || isMissionPlanPath
+                      : isMissionAdvancePath || isMissionInputPath || isMissionPreparationPath || isMissionPlanPath
                         ? "POST, OPTIONS"
                         : isMissionReadPath
                           ? "GET, OPTIONS"
@@ -608,6 +612,13 @@ export default {
       );
     if (missionAdvanceResponse) {
       return withCors(missionAdvanceResponse, origin);
+    }
+    const missionInputResponse = await handleMissionInputRequest(
+      request,
+      env as unknown as Parameters<typeof handleMissionInputRequest>[1]
+    );
+    if (missionInputResponse) {
+      return withCors(missionInputResponse, origin);
     }
     const missionPreparationResponse =
       await handleMissionStepAIPreparationRequest(
