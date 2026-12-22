@@ -521,7 +521,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result).toMatchObject({
       status: "completed",
       result: {
-        content: "Synthèse fondée sur les sources. https://example.com/docs",
+        content: "Synthèse fondée sur les sources. [Source 1] https://example.com/docs",
       },
     });
     expect(searchWeb).toHaveBeenCalled();
@@ -700,7 +700,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result).toMatchObject({
       status: "completed",
       result: {
-        content: "Horaires publiés par la mairie. https://www.quimper.bzh/603-contact-coordonnees-ville-de-quimper.htm Source : ",
+        content: "Horaires publiés par la mairie. [Source 1] https://www.quimper.bzh/603-contact-coordonnees-ville-de-quimper.htm Source : ",
       },
     });
     expect(result.status === "completed" ? result.result.content : "").not.toContain(
