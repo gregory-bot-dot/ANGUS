@@ -80,6 +80,8 @@ export interface MissionStepAIExecutionInput {
   retry?: boolean;
   preparationOnly?: boolean;
   verifyResult?: boolean;
+  /** Étape déjà réservée atomiquement par l'orchestrateur serveur. */
+  reserved?: boolean;
 
   /**
    * Preuve opaque créée par le circuit serveur
@@ -184,7 +186,8 @@ function validateExecution(
   step: MissionStep,
   permissions: readonly PermissionLevel[],
   retry: boolean,
-  preparationOnly: boolean
+  preparationOnly: boolean,
+  reserved: boolean
 ): string | null {
   if (preparationOnly) {
     if (
@@ -201,8 +204,27 @@ function validateExecution(
       return "La mission n'est pas dans un état autorisé pour une préparation.";
     }
 
-    if (step.status !== "ready") {
-      return "Seule une étape prête peut être préparée directement.";
+    if (
+      reserved
+        ? step.status !== "running" || mission.status !== "running"
+        : step.status !== "ready"
+    ) {
+      return reserved
+        ? "L'étape réservée n'est plus en cours d'exécution."
+        : "Seule une étape prête peut être préparée directement.";
+    }
+
+    if (
+      reserved &&
+      !step.dependsOn.every((dependencyId) =>
+        mission.steps.some(
+          (dependency) =>
+            dependency.id === dependencyId &&
+            dependency.status === "completed"
+        )
+      )
+    ) {
+      return "Une dépendance de l'étape réservée n'est pas terminée.";
     }
 
     if (
@@ -428,6 +450,10 @@ export async function executeMissionStepWithAI(
       typeof input.verifyResult !== "boolean"
     ) ||
     (
+      input.reserved !== undefined &&
+      typeof input.reserved !== "boolean"
+    ) ||
+    (
       input.approvalProof !== undefined &&
       !isConsumedApprovalProof(input.approvalProof)
     )
@@ -437,6 +463,14 @@ export async function executeMissionStepWithAI(
 
   const retry = input.retry === true;
   const preparationOnly = input.preparationOnly === true;
+  const reserved = input.reserved === true;
+
+  if (reserved && (!preparationOnly || retry)) {
+    return {
+      status: "not_ready",
+      reason: "Une réservation n'est valide que pour une préparation sans reprise.",
+    };
+  }
 
   if (preparationOnly && retry) {
     return {
@@ -501,7 +535,8 @@ export async function executeMissionStepWithAI(
     step,
     input.permissions,
     retry,
-    preparationOnly
+    preparationOnly,
+    reserved
   );
 
   if (validationError) {
@@ -511,27 +546,29 @@ export async function executeMissionStepWithAI(
     };
   }
 
-  const started = await transitionMissionStep(
-    database,
-    {
-      missionId: input.missionId,
-      stepId: input.stepId,
-      userId: input.userId,
-      transition:
-        retry && step.status === "failed"
-          ? "retry"
-          : "start",
-    }
-  );
+  if (!reserved) {
+    const started = await transitionMissionStep(
+      database,
+      {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition:
+          retry && step.status === "failed"
+            ? "retry"
+            : "start",
+      }
+    );
 
-  if (started.status !== "updated") {
-    return {
-      status: "not_ready",
-      reason:
-        started.status === "dependency_not_completed"
-          ? "Une dépendance de cette étape n'est pas terminée."
-          : "L'étape a changé d'état ou ne peut plus être démarrée.",
-    };
+    if (started.status !== "updated") {
+      return {
+        status: "not_ready",
+        reason:
+          started.status === "dependency_not_completed"
+            ? "Une dépendance de cette étape n'est pas terminée."
+            : "L'étape a changé d'état ou ne peut plus être démarrée.",
+      };
+    }
   }
 
   let content: string;
