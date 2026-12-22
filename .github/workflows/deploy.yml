@@ -47,3 +47,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_DEPLOY_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
