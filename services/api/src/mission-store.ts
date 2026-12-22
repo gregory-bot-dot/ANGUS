@@ -11,6 +11,10 @@ interface MissionStatement {
   run(): Promise<{ meta?: { changes?: number } }>;
 }
 
+interface MissionBatchDatabase extends MissionDatabase {
+  batch<T = unknown>(statements: MissionStatement[]): Promise<T[]>;
+}
+
 export interface MissionDatabase {
   prepare(query: string): MissionStatement;
 }
@@ -318,4 +322,54 @@ export async function updateMission(
   return {
     status: result.meta?.changes ? "updated" : "not_found",
   };
+}
+
+
+/**
+ * Supprime une mission et ses événements, uniquement si elle appartient
+ * à l'utilisateur et n'est pas en cours d'exécution.
+ */
+export async function deleteMission(
+  database: MissionBatchDatabase,
+  userId: string,
+  missionId: string
+): Promise<"deleted" | "not_found" | "running"> {
+  validateUserId(userId);
+  if (typeof missionId !== "string" || !missionId.trim() || missionId.length > 128 || missionId.includes("/")) {
+    throw new Error("Identifiant de mission invalide.");
+  }
+  const mission = await getMission(database, userId, missionId);
+  if (!mission) return "not_found";
+  if (mission.status === "running") return "running";
+  await database.batch([
+    database.prepare("DELETE FROM mission_events WHERE user_id = ? AND mission_id = ?").bind(userId, missionId),
+    database.prepare("DELETE FROM mission_step_events WHERE user_id = ? AND mission_id = ?").bind(userId, missionId),
+    database.prepare("DELETE FROM missions WHERE user_id = ? AND id = ? AND status <> 'running'").bind(userId, missionId),
+  ]);
+  return "deleted";
+}
+
+/**
+ * Vide l'historique supprimable du compte. Les missions en cours
+ * sont conservées pour ne pas interrompre une exécution.
+ */
+export async function deleteAllMissions(
+  database: MissionBatchDatabase,
+  userId: string
+): Promise<{ deleted: number; retainedRunning: number }> {
+  validateUserId(userId);
+  const rows = await database.prepare(
+    "SELECT COUNT(*) AS count FROM missions WHERE user_id = ? AND status = 'running'"
+  ).bind(userId).all<{ count: number }>();
+  const retainedRunning = Number(rows.results?.[0]?.count ?? 0);
+  const countRows = await database.prepare(
+    "SELECT COUNT(*) AS count FROM missions WHERE user_id = ? AND status <> 'running'"
+  ).bind(userId).all<{ count: number }>();
+  const deleted = Number(countRows.results?.[0]?.count ?? 0);
+  await database.batch([
+    database.prepare("DELETE FROM mission_events WHERE user_id = ? AND mission_id IN (SELECT id FROM missions WHERE user_id = ? AND status <> 'running')").bind(userId, userId),
+    database.prepare("DELETE FROM mission_step_events WHERE user_id = ? AND mission_id IN (SELECT id FROM missions WHERE user_id = ? AND status <> 'running')").bind(userId, userId),
+    database.prepare("DELETE FROM missions WHERE user_id = ? AND status <> 'running'").bind(userId),
+  ]);
+  return { deleted, retainedRunning };
 }
