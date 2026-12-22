@@ -542,6 +542,93 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
+  it("cible les domaines officiels et exige la page d'accueil exacte", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].description =
+      "Identifier l'URL du site officiel (*.quimper.bzh ou *.quimper.fr).";
+    const mock = createDatabase(mission);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn()
+        .mockResolvedValueOnce("Site officiel : [Source 1]")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "La page d'accueil officielle est directement sourcée.",
+        }))
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Accueil officiel",
+        url: "https://www.quimper.bzh/",
+        content: "Site officiel de la ville de Quimper.",
+        score: 0.99,
+        publishedDate: null,
+      },
+      {
+        title: "Résultat tiers",
+        url: "https://example.com/quimper",
+        content: "Page non officielle.",
+        score: 0.98,
+        publishedDate: null,
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(searchWeb).toHaveBeenCalledWith(
+      expect.stringContaining("URL exacte de la page d'accueil du site officiel"),
+      { includeDomains: ["quimper.bzh", "quimper.fr"] }
+    );
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining("https://www.quimper.bzh/"),
+      })
+    );
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: "Site officiel : https://www.quimper.bzh/" },
+    });
+  });
+
+  it("refuse une recherche officielle sans URL de page d'accueil", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].description =
+      "Identifier l'URL du site officiel (*.quimper.bzh ou *.quimper.fr).";
+    const mock = createDatabase(mission);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn().mockResolvedValue("Page officielle : [Source 1]")
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Contact mairie",
+        url: "https://www.quimper.bzh/contact",
+        content: "Coordonnées de la mairie.",
+        score: 0.99,
+        publishedDate: null,
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("aucune adresse principale ne sera déduite"),
+    });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(mock.getMission().steps[0].status).toBe("failed");
+  });
+
   it("refuse une référence de source inconnue", async () => {
     const mock = createDatabase(
       createMission({ toolIds: ["web.search"] })
