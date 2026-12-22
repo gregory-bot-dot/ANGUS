@@ -26,6 +26,7 @@ import {
   isConsumedApprovalProof,
   type ConsumedApprovalProof,
 } from "./action-approvals.js";
+import type { TavilySearchResult } from "./tavily-search.js";
 
 export type MissionStepAIExecutionResult =
   | {
@@ -88,6 +89,8 @@ export interface MissionStepAIExecutionInput {
   verifyResult?: boolean;
   /** Étape déjà réservée atomiquement par l'orchestrateur serveur. */
   reserved?: boolean;
+  /** Recherche Web en lecture seule, injectée par le serveur. */
+  searchWeb?: (query: string) => Promise<TavilySearchResult[]>;
 
   /**
    * Preuve opaque créée par le circuit serveur
@@ -298,13 +301,13 @@ function validateExecution(
       return `Permission insuffisante pour la compétence : ${skillId}.`;
     }
 
-    if (skill.tools.length > 0) {
-      return "Cette étape nécessite des outils externes qui ne sont pas encore pris en charge par ce moteur.";
+    if (skill.tools.some((toolId) => toolId !== "web.search")) {
+      return "Cette étape nécessite un outil externe non pris en charge par ce moteur.";
     }
   }
 
-  if (step.toolIds.length > 0) {
-    return "Cette étape nécessite des outils externes qui ne sont pas encore pris en charge par ce moteur.";
+  if (step.toolIds.some((toolId) => toolId !== "web.search")) {
+    return "Cette étape nécessite un outil externe non pris en charge par ce moteur.";
   }
 
   return null;
@@ -362,7 +365,8 @@ function parseClarificationQuestions(content: string): string[] | null {
 function buildExecutionMessage(
   mission: Mission,
   step: MissionStep,
-  agent?: ExecutionAgent
+  agent?: ExecutionAgent,
+  webSearchResults: TavilySearchResult[] = []
 ): string {
   const dependencyResults = step.dependsOn.flatMap(
     (dependencyId) => {
@@ -427,6 +431,18 @@ function buildExecutionMessage(
           "",
           "Résultats des étapes préalables terminées :",
           ...dependencyResults,
+        ]
+      : []),
+    ...(webSearchResults.length > 0
+      ? [
+          "",
+          "SOURCES ISSUES DE LA RECHERCHE WEB (à citer dans le résultat) :",
+          ...webSearchResults.flatMap((source, index) => [
+            `Source ${index + 1} : ${source.title}`,
+            `URL : ${source.url}`,
+            `Date de publication : ${source.publishedDate ?? "Non précisée"}`,
+            `Extrait : ${source.content.slice(0, 3000)}`,
+          ]),
         ]
       : []),
     "",
@@ -609,13 +625,36 @@ export async function executeMissionStepWithAI(
 
   let content: string;
   let activeProvider = provider;
+  let webSearchResults: TavilySearchResult[] = [];
 
   try {
+    const requiresWebSearch =
+      step.toolIds.includes("web.search") ||
+      step.skillIds.some((skillId) =>
+        getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
+      );
+
+    if (requiresWebSearch) {
+      if (!input.searchWeb) {
+        throw new Error("La recherche Web n'est pas configurée pour cette mission.");
+      }
+      const query = [
+        mission.objective,
+        step.title,
+        step.description,
+      ].join(" — ").slice(0, 1000);
+      webSearchResults = await input.searchWeb(query);
+      if (webSearchResults.length === 0) {
+        throw new Error("La recherche Web n'a retourné aucune source exploitable.");
+      }
+    }
+
     const request = {
       message: buildExecutionMessage(
         mission,
         step,
-        assignedAgent ?? undefined
+        assignedAgent ?? undefined,
+        webSearchResults
       ),
       mode: "conversation" as const,
       skills: buildSkillInstructions(step),
