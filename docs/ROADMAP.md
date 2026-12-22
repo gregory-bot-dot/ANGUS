@@ -440,7 +440,7 @@ Architecture et responsabilités
 * [ ] Définir le contrat stable de requête/réponse ANGUS ↔ AI HUB et sa version.
 * [ ] Définir une authentification serveur-à-serveur et une identité distincte par application cliente.
 * [ ] Limiter chaque identité aux opérations, modèles et quotas autorisés ; isoler les données et journaux par utilisateur/application.
-* [ ] Étudier une liaison Cloudflare Service Binding si les Workers sont compatibles et dans le même compte ; sinon utiliser une API HTTPS authentifiée.
+* [ ] Étudier une liaison Cloudflare Service Binding si les Workers sont compatibles et dans le même compte ; sinon utiliser une API HTTPS authentifiée. Référence : https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/.
 * [ ] Migrer d’abord un parcours non sensible, puis la génération et la planification.
 * [ ] Tester Groq, OpenRouter, les erreurs 429/5xx, les délais, les réponses invalides et le secours réel.
 * [ ] Vérifier les coûts/quota et interdire toute bascule automatique vers un fournisseur payant.
@@ -465,9 +465,7 @@ Fonctionnalités côté ANGUS :
 * [ ]	Affichage des permissions associées à chaque connecteur.
 * [ ]	Affichage en lecture seule de l’état des fournisseurs IA remonté par AI HUB (disponibilité, modèles autorisés, quotas et consommation lorsqu’ils sont fournis).
 
-Les clés, modèles, quotas, routages, erreurs fournisseurs et consommations IA sont administrés dans AI HUB, pas dans ANGUS.
-
-La gestion, l’ajout, la rotation et la révocation des clés des fournisseurs IA restent exclusivement dans AI HUB.
+Les clés, modèles, quotas, routages, erreurs fournisseurs et consommations IA sont administrés dans AI HUB, pas dans ANGUS. La gestion, l’ajout, la rotation et la révocation des clés des fournisseurs IA restent exclusivement dans AI HUB.
 
 Règles :
 
