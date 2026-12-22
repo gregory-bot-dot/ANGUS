@@ -593,7 +593,7 @@ describe("ANGUS — Mission step AI executor", () => {
     );
     expect(result).toMatchObject({
       status: "completed",
-      result: { content: "Site officiel : https://www.quimper.bzh/" },
+      result: { content: "Site officiel : [Source 1] https://www.quimper.bzh/" },
     });
   });
 
