@@ -3,7 +3,7 @@
 -- Connexions aux fournisseurs IA, isolées par utilisateur.
 -- Les clés API sont chiffrées côté Worker avant insertion.
 
-CREATE TABLE ai_provider_connections (
+CREATE TABLE IF NOT EXISTS ai_provider_connections (
   id TEXT PRIMARY KEY NOT NULL,
   user_id TEXT NOT NULL,
   provider_id TEXT NOT NULL
@@ -27,12 +27,12 @@ CREATE TABLE ai_provider_connections (
   updated_at TEXT NOT NULL
 );
 
-CREATE INDEX idx_ai_provider_connections_user_updated
+CREATE INDEX IF NOT EXISTS idx_ai_provider_connections_user_updated
 ON ai_provider_connections (user_id, updated_at DESC);
 
-CREATE INDEX idx_ai_provider_connections_user_routing
+CREATE INDEX IF NOT EXISTS idx_ai_provider_connections_user_routing
 ON ai_provider_connections (user_id, status, is_primary DESC, priority ASC);
 
-CREATE UNIQUE INDEX idx_ai_provider_connections_one_primary
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_provider_connections_one_primary
 ON ai_provider_connections (user_id)
 WHERE is_primary = 1;
