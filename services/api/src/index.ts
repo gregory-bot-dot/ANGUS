@@ -171,7 +171,7 @@ export default {
       pathname === `${API_PREFIX}/missions/plan`;
     const isMissionReadPath =
       pathname === `${API_PREFIX}/missions` ||
-      /^\/api\/v1\/missions\/[^/]+(?:\/events)?$/.test(pathname);
+      /^\/api\/v1\/missions\/(?!plan$)[^/]+(?:\/events)?$/.test(pathname);
     const isMissionPreparationPath =
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
     const isMissionAdvancePath =
@@ -209,13 +209,11 @@ export default {
                     ? "GET, POST, DELETE, OPTIONS"
                     : isProjectPath
                       ? "GET, POST, PUT, OPTIONS"
-                      : isMissionAdvancePath
+                      : isMissionAdvancePath || isMissionPreparationPath || isMissionPlanPath
                         ? "POST, OPTIONS"
-                        : isMissionPreparationPath
-                          ? "POST, OPTIONS"
-                          : isMissionReadPath
-                            ? "GET, OPTIONS"
-                            : isApprovalListPath
+                        : isMissionReadPath
+                          ? "GET, OPTIONS"
+                          : isApprovalListPath
                               ? "GET, POST, OPTIONS"
                               : "POST, OPTIONS",
             "Access-Control-Allow-Headers":
