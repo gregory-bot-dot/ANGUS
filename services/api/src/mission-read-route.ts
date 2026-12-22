@@ -5,6 +5,8 @@ import type { PermissionsDatabase } from "./permissions.js";
 import {
   getMission,
   listMissions,
+  deleteMission,
+  deleteAllMissions,
   type MissionDatabase,
 } from "./mission-store.js";
 import {
@@ -26,7 +28,8 @@ interface MissionReadEnvironment {
   DB: PermissionsDatabase
     & MissionDatabase
     & MissionEventDatabase
-    & MissionStepEventDatabase;
+    & MissionStepEventDatabase
+    & Parameters<typeof deleteMission>[0];
 }
 
 const BASE_PATH = "/api/v1/missions";
@@ -60,12 +63,11 @@ export async function handleMissionReadRequest(
     return null;
   }
 
-  if (request.method !== "GET") {
-    return jsonError(
-      "METHOD_NOT_ALLOWED",
-      "Méthode non autorisée.",
-      405
-    );
+  if (request.method !== "GET" && request.method !== "DELETE") {
+    return jsonError("METHOD_NOT_ALLOWED", "Méthode non autorisée.", 405);
+  }
+  if (request.method === "DELETE" && eventsMatch) {
+    return jsonError("METHOD_NOT_ALLOWED", "Suppression de cet historique non autorisée.", 405);
   }
 
   const identity = await authenticateRequest(request, env);
@@ -93,12 +95,32 @@ export async function handleMissionReadRequest(
     );
   }
 
+  if (request.method === "DELETE") {
+    if (!context.permissions.includes("modify")) {
+      return jsonError("FORBIDDEN", "La permission modify est nécessaire pour supprimer l'historique.", 403);
+    }
+    try {
+      if (isListPath) {
+        const result = await deleteAllMissions(env.DB, identity.userId);
+        return Response.json({ status: "success", ...result });
+      }
+      let missionId: string;
+      try {
+        missionId = decodeURIComponent(missionMatch![1]);
+      } catch {
+        return jsonError("INVALID_MISSION_ID", "Identifiant de mission invalide.", 400);
+      }
+      const result = await deleteMission(env.DB, identity.userId, missionId);
+      if (result === "not_found") return jsonError("NOT_FOUND", "Mission introuvable.", 404);
+      if (result === "running") return jsonError("MISSION_RUNNING", "Cette mission est en cours et ne peut pas être supprimée.", 409);
+      return Response.json({ status: "success", deleted: 1 });
+    } catch {
+      return jsonError("MISSION_DELETE_FAILED", "Impossible de supprimer l'historique des missions.", 503);
+    }
+  }
+
   if (!context.permissions.includes("read")) {
-    return jsonError(
-      "FORBIDDEN",
-      "La permission read est nécessaire.",
-      403
-    );
+    return jsonError("FORBIDDEN", "La permission read est nécessaire.", 403);
   }
 
   try {
