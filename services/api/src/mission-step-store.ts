@@ -24,14 +24,16 @@ export type MissionStepTransition =
   | "start"
   | "retry"
   | "complete"
-  | "fail";
+  | "fail"
+  | "request_input"
+  | "provide_input";
 
 const TRANSITIONS: Record<
   MissionStepTransition,
   {
     from: MissionStepStatus;
     to: MissionStepStatus;
-    event: "started" | "completed" | "failed" | "approved";
+    event: "started" | "completed" | "failed" | "approved" | "input_requested" | "input_provided";
   }
 > = {
   approve: {
@@ -58,6 +60,16 @@ const TRANSITIONS: Record<
     from: "running",
     to: "failed",
     event: "failed",
+  },
+  request_input: {
+    from: "running",
+    to: "needs_input",
+    event: "input_requested",
+  },
+  provide_input: {
+    from: "needs_input",
+    to: "ready",
+    event: "input_provided",
   },
 };
 
@@ -116,6 +128,19 @@ function synchronizeMissionStatus(
   transition: MissionStepTransition,
   updatedAt: string
 ): void {
+  if (transition === "request_input") {
+    mission.status = "awaiting_input";
+    delete mission.completedAt;
+    return;
+  }
+
+  if (transition === "provide_input") {
+    mission.status = "running";
+    delete mission.completedAt;
+    delete mission.error;
+    return;
+  }
+
   if (transition === "start" || transition === "retry") {
     mission.status = "running";
     delete mission.completedAt;
@@ -196,6 +221,8 @@ async function transitionMissionStepOnce(
     transition: MissionStepTransition;
     result?: unknown;
     error?: string;
+    questions?: string[];
+    answers?: Record<string, string>;
   },
   now = new Date()
 ): Promise<{
@@ -217,6 +244,27 @@ async function transitionMissionStepOnce(
 
   if (!definition) {
     throw new Error("Transition d'étape invalide.");
+  }
+
+  if (
+    input.transition === "request_input" &&
+    (!Array.isArray(input.questions) || input.questions.length === 0 ||
+      input.questions.length > 12 || input.questions.some((question) =>
+        typeof question !== "string" || !question.trim() || question.length > 500
+      ))
+  ) {
+    throw new Error("Les questions de clarification sont invalides.");
+  }
+
+  if (
+    input.transition === "provide_input" &&
+    (!input.answers || typeof input.answers !== "object" || Array.isArray(input.answers) ||
+      Object.keys(input.answers).length === 0 || Object.keys(input.answers).length > 12 ||
+      Object.values(input.answers).some((answer) =>
+        typeof answer !== "string" || !answer.trim() || answer.length > 2000
+      ))
+  ) {
+    throw new Error("Les réponses de clarification sont invalides.");
   }
 
   if (
@@ -390,6 +438,19 @@ async function transitionMissionStepOnce(
         updatedStep.error = input.error!.trim();
       }
 
+      if (input.transition === "request_input") {
+        delete updatedStep.result;
+        delete updatedStep.error;
+        updatedStep.questions = input.questions!.map((question) => question.trim());
+      }
+
+      if (input.transition === "provide_input") {
+        updatedStep.inputAnswers = Object.fromEntries(
+          Object.entries(input.answers!).map(([key, answer]) => [key, answer.trim()])
+        );
+        delete updatedStep.error;
+      }
+
       return updatedStep;
     }),
   };
@@ -487,6 +548,8 @@ export async function transitionMissionStep(
     transition: MissionStepTransition;
     result?: unknown;
     error?: string;
+    questions?: string[];
+    answers?: Record<string, string>;
   },
   now = new Date()
 ): Promise<{
