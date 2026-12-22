@@ -1,7 +1,7 @@
-
 import {
   getProviderConnectionSecret,
   listProviderConnections,
+  type ProviderConnection,
   type ProviderConnectionDatabase,
 } from "./provider-connection-store.js";
 import type { ProviderEnvironment } from "./providers/factory.js";
@@ -22,6 +22,23 @@ export interface SelectedAIProviders {
   fallback: AIProvider | null;
 }
 
+function buildProvider(
+  connection: ProviderConnection,
+  apiKey: string,
+): AIProvider {
+  switch (connection.providerId) {
+    case "groq":
+      return new GroqProvider(apiKey, connection.model || undefined);
+    case "openrouter":
+      if (!connection.model?.trim()) {
+        throw new Error("OpenRouter connection has no model");
+      }
+      return new OpenRouterProvider(apiKey, connection.model);
+    default:
+      throw new Error(`Unsupported provider connection: ${connection.providerId}`);
+  }
+}
+
 export async function createUserAIProviders(
   database: ProviderConnectionDatabase,
   userId: string,
@@ -29,11 +46,14 @@ export async function createUserAIProviders(
 ): Promise<SelectedAIProviders> {
   const connections = await listProviderConnections(database, userId);
 
-  const primaryConnection = connections.find(
+  const eligibleConnections = connections.filter(
     (connection) =>
-      connection.isPrimary &&
       connection.status === "active" &&
-      connection.lastTestStatus === "success",
+      connection.lastTestStatus === "success" &&
+      connection.providerId !== "tavily",
+  );
+  const primaryConnection = eligibleConnections.find(
+    (connection) => connection.isPrimary,
   );
 
   if (!primaryConnection) {
@@ -47,50 +67,50 @@ export async function createUserAIProviders(
     throw new Error("Provider encryption is not configured");
   }
 
-  const apiKey = await getProviderConnectionSecret(
+  const primaryKey = await getProviderConnectionSecret(
     database,
     userId,
     primaryConnection.id,
     env.AI_PROVIDER_ENCRYPTION_KEY,
   );
 
-  if (!apiKey) {
+  if (!primaryKey) {
     throw new Error("Primary provider connection was not found");
   }
 
-  let primary: AIProvider;
+  const primary = buildProvider(primaryConnection, primaryKey);
 
-  switch (primaryConnection.providerId) {
-    case "groq":
-      primary = new GroqProvider(
-        apiKey,
-        primaryConnection.model || undefined,
-      );
-      break;
-
-    case "openrouter":
-      if (!primaryConnection.model?.trim()) {
-        throw new Error("The primary OpenRouter connection has no model");
-      }
-
-      primary = new OpenRouterProvider(
-        apiKey,
-        primaryConnection.model,
-      );
-      break;
-
-    default:
-      throw new Error(
-        `Unsupported primary provider: ${primaryConnection.providerId}`,
-      );
-  }
+  // The connection list is already ordered by priority ASC. Use the first
+  // active, tested secondary connection from a different provider.
+  const fallbackConnection = eligibleConnections.find(
+    (connection) =>
+      !connection.isPrimary &&
+      connection.providerId !== primaryConnection.providerId,
+  );
 
   let fallback: AIProvider | null = null;
 
-  if (primary.id === "groq") {
-    fallback = createFallbackProvider(env);
-  } else if (primary.id === "openrouter" && env.GROQ_API_KEY?.trim()) {
-    fallback = new GroqProvider(env.GROQ_API_KEY);
+  if (fallbackConnection) {
+    const fallbackKey = await getProviderConnectionSecret(
+      database,
+      userId,
+      fallbackConnection.id,
+      env.AI_PROVIDER_ENCRYPTION_KEY,
+    );
+
+    if (fallbackKey) {
+      fallback = buildProvider(fallbackConnection, fallbackKey);
+    }
+  }
+
+  // Keep legacy Cloudflare secrets as a fallback only when no eligible
+  // secondary connection is registered in ANGUS.
+  if (!fallback) {
+    fallback = primary.id === "groq"
+      ? createFallbackProvider(env)
+      : primary.id === "openrouter" && env.GROQ_API_KEY?.trim()
+        ? new GroqProvider(env.GROQ_API_KEY)
+        : null;
   }
 
   if (fallback?.id === primary.id) {
