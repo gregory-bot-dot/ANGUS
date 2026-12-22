@@ -222,6 +222,99 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events[1].event_type).toBe("completed");
   });
 
+  it("exécute une étape déjà réservée sans la démarrer une seconde fois", async () => {
+    const mock = createDatabase(
+      createMission({
+        status: "running",
+        stepStatus: "running",
+      })
+    );
+    const provider = createProvider(
+      "groq",
+      "reserved-model",
+      vi.fn()
+        .mockResolvedValueOnce("Résultat de l'étape réservée.")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Résultat conforme à la consigne.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        preparationOnly: true,
+        reserved: true,
+        verifyResult: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: {
+        content: "Résultat de l'étape réservée.",
+        verification: { status: "passed", agentId: "verifier" },
+      },
+    });
+    expect(mock.getMission().steps[0].status).toBe("completed");
+    expect(mock.events).toHaveLength(1);
+    expect(mock.events[0].event_type).toBe("completed");
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuse une réservation qui n'est pas en cours ou qui sort du mode préparation", async () => {
+    const mock = createDatabase();
+    const provider = createProvider(
+      "groq",
+      "reserved-model",
+      vi.fn().mockResolvedValue("Ne doit pas être appelé.")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, reserved: true },
+      provider
+    );
+
+    expect(result).toMatchObject({ status: "not_ready" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+    expect(mock.getMission().steps[0].status).toBe("ready");
+  });
+
+  it("refuse une étape sensible même si elle est présentée comme réservée", async () => {
+    const mock = createDatabase(
+      createMission({
+        status: "running",
+        stepStatus: "running",
+        permissions: ["sensitive"],
+      })
+    );
+    const provider = createProvider(
+      "groq",
+      "reserved-model",
+      vi.fn().mockResolvedValue("Ne doit pas être appelé.")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        permissions: ["read", "prepare", "sensitive"],
+        preparationOnly: true,
+        reserved: true,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({ status: "not_ready" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+    expect(mock.getMission().steps[0].status).toBe("running");
+  });
+
   it("utilise le fournisseur de secours après une erreur éligible", async () => {
     const mock = createDatabase();
 
