@@ -375,7 +375,13 @@ function materializeSearchCitations(
 
   let citationCount = 0;
   let invalidReference = false;
-  const materialized = content.replace(
+  // URLs written by the model are untrusted: remove them before resolving
+  // source markers, so only exact URLs returned by Tavily can reach the verifier.
+  const sanitizedContent = content
+    .replace(/\[([^\]]*)\]\(https?:\/\/[^)]+\)/gi, "$1")
+    .replace(/https?:\/\/[^\s<>()\]}]+/gi, "");
+
+  const materialized = sanitizedContent.replace(
     /\[Source\s+(\d+)\]/gi,
     (_match, rawIndex: string) => {
       const index = Number(rawIndex) - 1;
