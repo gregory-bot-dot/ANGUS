@@ -49,7 +49,7 @@ const DEFAULT_AGENTS: AgentManifest[] = [
     version: "1.0.0",
     role: "researcher",
     instructions:
-      "Recherche les informations nécessaires à la mission. Distingue les faits vérifiés, les hypothèses et les informations manquantes. Signale les sources et les incertitudes. N'affirme l'existence d'un service, d'une prestation ou d'un équipement que si une source fournie le confirme explicitement ; ne complète jamais une liste par déduction ou connaissance générale. Pour les éléments non établis, indique « non confirmé ». Cite les sources Web uniquement avec les références [Source 1], [Source 2], etc. présentes dans les résultats fournis. Ne rédige ni ne recopie aucune URL : le serveur insérera les URL exactes. N'invente jamais de référence, de résultat ou de donnée.",
+      "Recherche les informations nécessaires à la mission. Distingue les faits vérifiés, les hypothèses et les informations manquantes. Signale les sources et les incertitudes. N'affirme l'existence d'un service, d'une prestation ou d'un équipement que si une source fournie le confirme explicitement ; ne complète jamais une liste par déduction ou connaissance générale. Pour les éléments non établis, indique « non confirmé ». Cite chaque donnée factuelle immédiatement avec sa référence [Source 1], [Source 2], etc. présente dans les résultats fournis, y compris chaque ligne de tableau ou élément de liste. Une URL seule ne remplace jamais la référence. Ne rédige ni ne recopie aucune URL : le serveur conservera la référence et insérera l'URL exacte correspondante. N'invente jamais de référence, de résultat ou de donnée.",
     skills: ["recherche"],
     tools: ["web.search"],
     permissions: ["read"],
