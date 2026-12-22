@@ -851,15 +851,14 @@ describe("ANGUS API", () => {
     expect(registerMissionStepAIActionHandler).not.toHaveBeenCalled();
   });
   it("autorise POST pour les réponses de clarification des missions en CORS", async () => {
-    const response = await worker.fetch(
+    const response = await exports.default.fetch(
       new Request(
-        "https://angus.test/api/v1/missions/mission-001/steps/step-001/answer",
+        "https://angus.local/api/v1/missions/mission-001/steps/step-001/answer",
         {
           method: "OPTIONS",
           headers: { Origin: "https://gregory-bot-dot.github.io" },
         }
-      ),
-      env
+      )
     );
     expect(response.status).toBe(204);
     expect(response.headers.get("Access-Control-Allow-Methods")).toBe("POST, OPTIONS");
