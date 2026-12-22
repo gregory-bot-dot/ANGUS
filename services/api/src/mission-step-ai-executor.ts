@@ -362,6 +362,28 @@ function parseClarificationQuestions(content: string): string[] | null {
   return parsed.questions.map((question) => question.trim());
 }
 
+function extractHttpUrls(content: string): string[] {
+  const matches = content.match(/https?:\\/\\/[^\\s<>()\\]\\}]+/g) ?? [];
+  return matches.map((value) => value.replace(/[.,;:!?]+$/, ""));
+}
+
+function validateSearchCitations(
+  content: string,
+  sources: TavilySearchResult[]
+): string | null {
+  if (sources.length === 0) return null;
+  const citedUrls = extractHttpUrls(content);
+  if (citedUrls.length === 0) {
+    return "Le résultat de recherche ne cite aucune URL source.";
+  }
+  const availableUrls = new Set(sources.map((source) => source.url));
+  const unsupported = citedUrls.filter((url) => !availableUrls.has(url));
+  if (unsupported.length > 0) {
+    return "Le résultat contient une URL absente des résultats Web récupérés ou tronquée.";
+  }
+  return null;
+}
+
 function buildExecutionMessage(
   mission: Mission,
   step: MissionStep,
@@ -756,6 +778,19 @@ export async function executeMissionStepWithAI(
   };
 
   if (input.verifyResult === true) {
+    const citationError = validateSearchCitations(result.content, webSearchResults);
+    if (citationError) {
+      const errorMessage = `Vérification refusée : ${citationError}`;
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+
     const verifier = getCoreAgentRegistry().get("verifier");
 
     if (!verifier || verifier.role !== "verifier" || !verifier.permissions.every((permission) => input.permissions.includes(permission))) {
@@ -775,12 +810,18 @@ export async function executeMissionStepWithAI(
         "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
         "Tu dois contrôler le résultat d'une étape, sans le modifier.",
         "Évalue sa conformité à l'objectif et à la consigne. Repère les erreurs, oublis, contradictions et affirmations non justifiées.",
+        "Pour une recherche Web, contrôle chaque source : elle doit être directement pertinente pour la demande et provenir du domaine officiel explicitement demandé lorsque la mission exige une source officielle.",
+        "Compare les URL citées dans le résultat aux URL exactes des résultats Web fournis. Une URL absente, modifiée, tronquée ou attribuée à une page sans rapport impose verdict=fail.",
+        "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
+        "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
+        "Les informations horaires doivent être directement visibles dans une source pertinente ; ne valide pas une page qui mentionne seulement le nom d'un élu ou un sujet voisin.",
         "Réponds uniquement en JSON valide, sans bloc Markdown, avec exactement : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
-        "N'utilise verdict=pass que si le résultat répond réellement à la demande. En cas de doute, information manquante ou résultat insuffisant, utilise fail.",
+        "N'utilise verdict=pass que si le résultat répond réellement à la demande et que les preuves fournies le soutiennent. En cas de doute, information manquante ou résultat insuffisant, utilise fail.",
         `Objectif de mission : ${mission.objective}`,
         `Étape : ${step.title}`,
         `Consigne : ${step.description}`,
         `Résultat à vérifier : ${JSON.stringify(result)}`,
+        `Résultats Web disponibles : ${JSON.stringify(webSearchResults.map((source) => ({ title: source.title, url: source.url, publishedDate: source.publishedDate, excerpt: source.content.slice(0, 1200) })))}`,
         `Instructions de vérification : ${verifier.instructions}`,
       ].join("\n"),
       mode: "conversation" as const,
