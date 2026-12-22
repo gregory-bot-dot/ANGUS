@@ -185,9 +185,13 @@ export async function handleMissionAdvanceRequest(
       index < MAX_STEPS_PER_ADVANCE;
       index += 1
     ) {
-      const readyIds = getReadyMissionStepIds(mission);
+      if (!mission) {
+        return jsonError("NOT_FOUND", "Mission introuvable pendant l'orchestration.", 404);
+      }
+      const currentMission = mission;
+      const readyIds = getReadyMissionStepIds(currentMission);
       const safeReadyIds = readyIds.filter((stepId) => {
-        const readyStep = mission.steps.find((item) => item.id === stepId);
+        const readyStep = currentMission.steps.find((item) => item.id === stepId);
         return readyStep && !readyStep.requiredPermissions.some(
           (permission) => permission === "modify" || permission === "sensitive"
         );
@@ -195,7 +199,7 @@ export async function handleMissionAdvanceRequest(
       const remainingCapacity = MAX_STEPS_PER_ADVANCE - processedSteps.length;
       const batchIds = safeReadyIds.slice(0, Math.max(0, Math.min(
         remainingCapacity,
-        MAX_STEPS_PER_ADVANCE - mission.steps.filter((step) => step.status === "running").length
+        MAX_STEPS_PER_ADVANCE - currentMission.steps.filter((step) => step.status === "running").length
       )));
 
       if (batchIds.length > 1) {
