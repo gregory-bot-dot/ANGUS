@@ -86,15 +86,20 @@ function createDatabase(
       const update = batchStatements[0];
       const eventsToInsert = batchStatements.slice(1);
 
+      const isReservation = update.query.includes("completed_at = NULL");
       const [
         newMissionData,
         newStatus,
         updatedAt,
-        completedAt,
-        missionId,
-        userId,
-        expectedData,
+        fourthValue,
+        fifthValue,
+        sixthValue,
+        seventhValue,
       ] = update.values;
+      const completedAt = isReservation ? null : fourthValue;
+      const missionId = isReservation ? fourthValue : fifthValue;
+      const userId = isReservation ? fifthValue : sixthValue;
+      const expectedData = isReservation ? sixthValue : seventhValue;
 
       const parsed = JSON.parse(storedMission) as Mission;
 
