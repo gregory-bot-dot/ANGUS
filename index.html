@@ -403,6 +403,54 @@ button.repo-tree-item:active {
     font-size: 10px;
   }
 }
+#mission-panel textarea {
+  width: 100%;
+  min-height: 125px;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid #8b7cff66;
+  border-radius: 12px;
+  background: #111a2d;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.55;
+}
+#mission-panel button {
+  min-height: 44px;
+  border-radius: 10px;
+}
+.mission-card {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #8b7cff44;
+  border-radius: 14px;
+  background: #111a2d;
+}
+.mission-step {
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #1b2942;
+}
+.mission-step small, .mission-muted {
+  display: block;
+  margin-top: 6px;
+  color: #aab8cf;
+  line-height: 1.5;
+}
+.mission-list-button {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  text-align: left;
+}
+.mission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
 #chat-messages {
   display: flex;
   flex-direction: column;
@@ -506,6 +554,9 @@ button.repo-tree-item:active {
   <button type="button" data-panel="provider-panel" class="nav-tab">
     🤖 Fournisseurs IA
   </button>
+  <button type="button" data-panel="mission-panel" class="nav-tab">
+    🎯 Missions
+  </button>
 </nav>
 <section class="foundation" id="chat-panel" hidden>
   <h3>💬 ANGUS — Discussion</h3>
@@ -531,6 +582,38 @@ button.repo-tree-item:active {
 <button type="submit">Envoyer</button>
   </form>
   <p id="chat-status" aria-live="polite"></p>
+</section>
+
+<section class="foundation" id="mission-panel" hidden>
+  <h3>🎯 ANGUS — Missions</h3>
+  <p>Décris un objectif. ANGUS prépare un plan, choisit les agents et orchestre les étapes selon leurs dépendances.</p>
+
+  <form id="mission-form">
+    <label for="mission-input">Quel est l'objectif de ta mission ?</label>
+    <textarea id="mission-input" maxlength="12000" required placeholder="Exemple : prépare un dossier comparatif. Recherche les informations, analyse les options, puis rédige une synthèse."></textarea>
+    <button id="mission-plan-button" type="submit">Préparer le plan</button>
+  </form>
+  <p id="mission-status" aria-live="polite"></p>
+
+  <div id="mission-current" hidden>
+    <div class="mission-card">
+      <h3 id="mission-title"></h3>
+      <p id="mission-objective"></p>
+      <p id="mission-progress" class="mission-muted"></p>
+      <p id="mission-mode" class="mission-muted"></p>
+      <div id="mission-steps"></div>
+      <div class="mission-actions">
+        <button id="mission-run-button" type="button">Valider le plan et lancer</button>
+        <button id="mission-refresh-button" type="button">Actualiser</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title">
+    <h3>Historique des missions</h3>
+    <button id="mission-list-refresh" type="button">Actualiser la liste</button>
+  </div>
+  <div id="mission-list" aria-live="polite"></div>
 </section>
 
 <section class="foundation" id="memory-panel" hidden>
@@ -726,7 +809,8 @@ const navigationPanels = [
   "chat-panel",
   "memory-panel",
   "github-panel",
-  "provider-panel"
+  "provider-panel",
+  "mission-panel"
 ];
 
 
@@ -775,6 +859,211 @@ const chatMessages = document.getElementById("chat-messages");
 const chatStatus = document.getElementById("chat-status");
 const conversationStorageKey = (uid) => `angus_conversation_${uid}`;
 let conversationId = null;
+
+// ANGUS — Missions
+const missionForm = document.getElementById("mission-form");
+const missionInput = document.getElementById("mission-input");
+const missionStatus = document.getElementById("mission-status");
+const missionPlanButton = document.getElementById("mission-plan-button");
+const missionCurrent = document.getElementById("mission-current");
+const missionTitle = document.getElementById("mission-title");
+const missionObjective = document.getElementById("mission-objective");
+const missionProgress = document.getElementById("mission-progress");
+const missionMode = document.getElementById("mission-mode");
+const missionSteps = document.getElementById("mission-steps");
+const missionRunButton = document.getElementById("mission-run-button");
+const missionRefreshButton = document.getElementById("mission-refresh-button");
+const missionListRefresh = document.getElementById("mission-list-refresh");
+const missionList = document.getElementById("mission-list");
+let activeMissionId = null;
+let activeMission = null;
+
+const missionApi = "https://angus-api.pasquet-gregory.workers.dev/api/v1";
+
+async function missionRequest(path, options = {}) {
+  if (!auth.currentUser) throw new Error("Connecte-toi pour accéder aux missions.");
+  const token = await auth.currentUser.getIdToken();
+  const response = await fetch(missionApi + path, {
+    ...options,
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const result = await response.json();
+  if (!response.ok || result.status === "error") {
+    throw new Error(result.message || "La demande de mission a échoué.");
+  }
+  return result;
+}
+
+const missionStatusLabels = {
+  planned: "Planifiée",
+  running: "En cours",
+  awaiting_approval: "En attente d'approbation",
+  completed: "Terminée",
+  failed: "Échec",
+  cancelled: "Annulée",
+  ready: "Prête",
+  pending: "En attente",
+  skipped: "Ignorée"
+};
+
+function missionElement(tag, className, value) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (value !== undefined) element.textContent = value;
+  return element;
+}
+
+function renderMission(mission, details = {}) {
+  activeMission = mission;
+  activeMissionId = mission.id;
+  missionCurrent.hidden = false;
+  missionTitle.textContent = mission.title || "Mission sans titre";
+  missionObjective.textContent = mission.objective || "";
+  const progress = details.progress || {};
+  missionProgress.textContent =
+    `État : ${missionStatusLabels[mission.status] || mission.status} · ${progress.completedSteps ?? 0}/${progress.totalSteps ?? mission.steps.length} étape(s) terminée(s) · ${progress.percentage ?? 0}%`;
+  if (details.collaborationMode) {
+    missionMode.textContent = "Mode choisi automatiquement : " + details.collaborationMode;
+  } else {
+    missionMode.textContent = "Le mode de collaboration sera choisi automatiquement au lancement.";
+  }
+  missionSteps.replaceChildren();
+  (mission.steps || []).forEach((step, index) => {
+    const card = missionElement("article", "mission-step");
+    card.append(missionElement("strong", "", `${index + 1}. ${step.title}`));
+    card.append(missionElement("small", "", step.description || ""));
+    const dependencies = (step.dependsOn || []).length
+      ? "Dépend de : " + step.dependsOn.join(", ")
+      : "Aucune dépendance";
+    card.append(missionElement("small", "mission-muted",
+      `État : ${missionStatusLabels[step.status] || step.status} · ${dependencies}`));
+    if (step.requiredPermissions?.length) {
+      card.append(missionElement("small", "mission-muted",
+        "Permissions : " + step.requiredPermissions.join(", ")));
+    }
+    if (step.result) {
+      const resultText = typeof step.result === "string"
+        ? step.result
+        : JSON.stringify(step.result, null, 2);
+      card.append(missionElement("small", "mission-muted", "Résultat : " + resultText));
+    }
+    if (step.error) {
+      card.append(missionElement("small", "mission-muted", "Erreur : " + step.error));
+    }
+    missionSteps.append(card);
+  });
+
+  const terminal = ["completed", "failed", "cancelled"].includes(mission.status);
+  const waiting = mission.status === "awaiting_approval" ||
+    mission.steps.some((step) => step.status === "awaiting_approval");
+  missionRunButton.hidden = terminal || waiting;
+  missionRunButton.disabled = terminal || waiting;
+  missionRunButton.textContent = mission.status === "running"
+    ? "Continuer la mission"
+    : "Valider le plan et lancer";
+  if (waiting) {
+    missionStatus.textContent = "Cette mission contient une étape soumise à approbation. Elle ne sera pas exécutée automatiquement.";
+  }
+}
+
+async function loadMissionList() {
+  missionList.textContent = "Chargement des missions…";
+  try {
+    const result = await missionRequest("/missions");
+    missionList.replaceChildren();
+    if (!result.missions?.length) {
+      missionList.textContent = "Aucune mission enregistrée pour le moment.";
+      return;
+    }
+    result.missions.forEach((mission) => {
+      const button = missionElement("button", "mission-list-button",
+        `${mission.title} — ${missionStatusLabels[mission.status] || mission.status}`);
+      button.type = "button";
+      button.addEventListener("click", () => loadMission(mission.id));
+      missionList.append(button);
+    });
+  } catch (error) {
+    missionList.textContent = error.message;
+  }
+}
+
+async function loadMission(missionId) {
+  missionStatus.textContent = "Chargement de la mission…";
+  try {
+    const result = await missionRequest("/missions/" + encodeURIComponent(missionId));
+    renderMission(result.mission, result);
+    missionStatus.textContent = "Mission actualisée.";
+  } catch (error) {
+    missionStatus.textContent = error.message;
+  }
+}
+
+missionForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = missionInput.value.trim();
+  if (!message) return;
+  missionPlanButton.disabled = true;
+  missionStatus.textContent = "ANGUS prépare le plan de mission…";
+  try {
+    const result = await missionRequest("/missions/plan", {
+      method: "POST",
+      body: JSON.stringify({ message })
+    });
+    if (result.status === "clarification") {
+      missionStatus.textContent =
+        "ANGUS a besoin de précisions : " + (result.questions || []).join(" · ") +
+        " Ajoute tes réponses à l'objectif puis relance la préparation.";
+      return;
+    }
+    renderMission(result.mission, result);
+    missionStatus.textContent =
+      "Plan préparé et enregistré. Vérifie les étapes avant de lancer la mission.";
+    await loadMissionList();
+  } catch (error) {
+    missionStatus.textContent = error.message;
+  } finally {
+    missionPlanButton.disabled = false;
+  }
+});
+
+missionRunButton.addEventListener("click", async () => {
+  if (!activeMissionId) return;
+  missionRunButton.disabled = true;
+  missionStatus.textContent = "ANGUS orchestre la mission et vérifie les résultats…";
+  try {
+    const result = await missionRequest(
+      "/missions/" + encodeURIComponent(activeMissionId) + "/advance",
+      { method: "POST" }
+    );
+    await loadMission(activeMissionId);
+    if (result.outcome === "mission_completed") {
+      missionStatus.textContent = "Mission terminée. Les résultats des étapes ont été vérifiés.";
+    } else if (result.outcome === "action_execution_required") {
+      missionStatus.textContent = "Une étape nécessite une approbation avant toute action sensible.";
+    } else if (result.outcome === "step_failed") {
+      missionStatus.textContent = "Une étape a échoué. Consulte le détail avant toute reprise.";
+    } else {
+      missionStatus.textContent =
+        `Traitement effectué · mode ${result.collaborationMode || "automatique"} · résultat : ${result.outcome || "en cours"}. Tu peux continuer la mission si des étapes restent à traiter.`;
+    }
+    await loadMissionList();
+  } catch (error) {
+    missionStatus.textContent = error.message;
+  } finally {
+    missionRunButton.disabled = false;
+  }
+});
+
+missionRefreshButton.addEventListener("click", () => {
+  if (activeMissionId) loadMission(activeMissionId);
+});
+missionListRefresh.addEventListener("click", loadMissionList);
+
+// FIN ANGUS — Missions
 
 // ANGUS — Gestion des fournisseurs IA
 const providerPanel = document.getElementById("provider-panel");
@@ -2068,6 +2357,7 @@ onAuthStateChanged(auth, (user) => {
     apiStatus.textContent = "";
     loadMemories();
     loadGitHubRepositories();
+    loadMissionList();
   } else {
     chatPanel.hidden = true;
     conversationId = null;
@@ -2079,6 +2369,10 @@ onAuthStateChanged(auth, (user) => {
     memoryPanel.hidden = true;
     githubPanel.hidden = true;
     providerPanel.hidden = true;
+    document.getElementById("mission-panel").hidden = true;
+    missionCurrent.hidden = true;
+    missionList.replaceChildren();
+    missionStatus.textContent = "";
 providerList.replaceChildren();
 providerStatus.textContent = "";
     githubRepositoryList.replaceChildren();
