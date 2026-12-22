@@ -488,6 +488,23 @@ describe("Mission orchestrator", () => {
       ]);
     });
 
+    it("ne planifie aucune nouvelle étape après un échec pendant le drainage", () => {
+      const mission = createMission(
+        [
+          createStep("step-001", "failed"),
+          createStep("step-002", "running"),
+          createStep("step-003", "ready"),
+        ],
+        "running"
+      );
+
+      expect(getReadyMissionStepIds(mission)).toEqual([]);
+      expect(selectNextMissionAction(mission)).toEqual({
+        action: "in_progress",
+        stepId: "step-002",
+      });
+    });
+
     it.each([
       ["paused", "ready"],
       ["awaiting_approval", "awaiting_approval"],
