@@ -987,6 +987,12 @@ describe("ANGUS — Mission step store", () => {
 
   it("suspend une étape pour demander des précisions puis conserve les réponses", async () => {
     const mock = createDatabase();
+    await transitionMissionStep(mock.database, {
+      missionId: "mission-001",
+      stepId: "step-001",
+      userId: "user-001",
+      transition: "start",
+    }, fixedDate);
     const waiting = await transitionMissionStep(
       mock.database,
       {
@@ -1019,6 +1025,7 @@ describe("ANGUS — Mission step store", () => {
       "1": "1500 euros",
     });
     expect(mock.events.map((event) => event.event_type)).toEqual([
+      "started",
       "input_requested",
       "input_provided",
     ]);
