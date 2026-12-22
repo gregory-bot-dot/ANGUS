@@ -618,26 +618,17 @@ describe("ANGUS — Orchestration des missions", () => {
       dependsOn: [],
     }));
 
-    const snapshots = [
-      createMission({ steps }),
-      ...Array.from({ length: 5 }, (_, completedCount) =>
-        createMission({
-          steps: steps.map((step, index) => ({
-            ...step,
-            status: index <= completedCount
-              ? "completed"
-              : "ready",
-            result: index <= completedCount
-              ? { content: `Résultat ${index + 1}` }
-              : undefined,
-          })),
-        })
-      ),
-    ];
-
-    mocks.getMission.mockImplementation(async () => {
-      return snapshots.shift() ?? null;
+    const afterFiveSteps = createMission({
+      steps: steps.map((step, index) => ({
+        ...step,
+        status: index < 5 ? "completed" : "ready",
+        result: index < 5 ? { content: `Résultat ${index + 1}` } : undefined,
+      })),
     });
+
+    mocks.getMission
+      .mockResolvedValueOnce(createMission({ steps }))
+      .mockResolvedValueOnce(afterFiveSteps);
 
     mocks.executeMissionStepWithAI.mockImplementation(
       async (_database, input) => ({
@@ -676,7 +667,8 @@ describe("ANGUS — Orchestration des missions", () => {
     });
 
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(5);
-    expect(mocks.getMission).toHaveBeenCalledTimes(6);
+    expect(mocks.getMission).toHaveBeenCalledTimes(2);
+    expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledTimes(1);
   });
 
   it("reprend au sixième élément lors d'un nouvel appel sans rejouer les cinq premiers", async () => {
@@ -721,16 +713,11 @@ describe("ANGUS — Orchestration des missions", () => {
       })),
     });
 
-    const snapshots = [
-      createMission({ steps }),
-      ...completedSnapshots,
-      afterFiveSteps,
-      afterSixSteps,
-    ];
-
-    mocks.getMission.mockImplementation(async () => {
-      return snapshots.shift() ?? null;
-    });
+    mocks.getMission
+      .mockResolvedValueOnce(createMission({ steps }))
+      .mockResolvedValueOnce(afterFiveSteps)
+      .mockResolvedValueOnce(afterFiveSteps)
+      .mockResolvedValueOnce(afterSixSteps);
 
     mocks.executeMissionStepWithAI.mockImplementation(
       async (_database, input) => ({
@@ -797,7 +784,7 @@ describe("ANGUS — Orchestration des missions", () => {
       null
     );
 
-    expect(mocks.getMission).toHaveBeenCalledTimes(8);
+    expect(mocks.getMission).toHaveBeenCalledTimes(4);
   });
 
   it("bloque une double exécution si l'étape terminée reste prête dans le stockage", async () => {
