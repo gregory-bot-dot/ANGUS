@@ -187,6 +187,7 @@ describe("ANGUS — Arrêt de l'orchestration pour approbation", () => {
         agentId: "planner",
         preparationOnly: true,
         verifyResult: true,
+        searchWeb: expect.any(Function),
       },
       expect.any(Object),
       null
