@@ -467,16 +467,21 @@ describe("Mission orchestrator", () => {
       ]);
     });
 
-    it("ne sélectionne rien si une étape est déjà en cours", () => {
+    it("sélectionne les étapes indépendantes même si une autre est en cours", () => {
       const mission = createMission(
         [
           createStep("step-001", "running"),
           createStep("step-002", "ready"),
+          createStep("step-003", "ready", ["step-001"]),
+          createStep("step-004", "ready"),
         ],
         "running"
       );
 
-      expect(getReadyMissionStepIds(mission)).toEqual([]);
+      expect(getReadyMissionStepIds(mission)).toEqual([
+        "step-002",
+        "step-004",
+      ]);
     });
 
     it.each([
