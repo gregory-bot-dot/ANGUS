@@ -174,7 +174,7 @@ function isMissionStateConsistent(mission: Mission): boolean {
     case "running":
       return (
         !hasApproval &&
-        !hasFailed &&
+        (!hasFailed || hasRunning) &&
         statuses.some(
           (status) =>
             status === "running" ||
