@@ -23,6 +23,9 @@ export interface TavilySearchResult {
   score: number | null;
   publishedDate: string | null;
 }
+export interface TavilySearchOptions {
+  includeDomains?: string[];
+}
 export class TavilySearchError extends Error {
   constructor(
     message: string,
