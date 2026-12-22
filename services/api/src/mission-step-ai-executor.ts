@@ -371,7 +371,7 @@ function extractHttpUrls(content: string): string[] {
 function extractRequiredOfficialDomains(text: string): string[] {
   if (!/officiel|officielle/i.test(text)) return [];
   const matches = text.matchAll(
-    /(?:\*\.|(?<![a-z0-9.-]))([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?![a-z0-9.-])/gi
+    /(?:\*\.|(?<![a-z0-9.-]))([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?![a-z0-9-])/gi
   );
   return [...new Set(
     [...matches].map((match) => match[1].toLowerCase())
