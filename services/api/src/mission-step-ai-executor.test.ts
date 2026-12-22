@@ -582,7 +582,7 @@ describe("ANGUS — Mission step AI executor", () => {
       "groq",
       "research-model",
       vi.fn().mockResolvedValue(
-        "Horaires publiés par la mairie. Source : https://www.quimper.bzh/603-contact.htm"
+        "Horaires publiés par la mairie. [Source 1] Source : https://www.quimper.bzh/603-contact.htm"
       )
     );
     const searchWeb = vi.fn().mockResolvedValue([
