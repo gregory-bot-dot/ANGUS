@@ -370,9 +370,11 @@ function extractHttpUrls(content: string): string[] {
 
 function extractRequiredOfficialDomains(text: string): string[] {
   if (!/officiel|officielle/i.test(text)) return [];
+  const matches = text.matchAll(
+    /(?:\*\.|(?<![a-z0-9.-]))([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?![a-z0-9.-])/gi
+  );
   return [...new Set(
-    [...text.matchAll(/\*\.([a-z0-9.-]+\.[a-z]{2,})/gi)]
-      .map((match) => match[1].toLowerCase())
+    [...matches].map((match) => match[1].toLowerCase())
   )];
 }
 
@@ -958,6 +960,7 @@ export async function executeMissionStepWithAI(
         "Tu dois contrôler le résultat d'une étape, sans le modifier.",
         "Évalue sa conformité à l'objectif et à la consigne. Repère les erreurs, oublis, contradictions et affirmations non justifiées.",
         "Pour une recherche Web, contrôle chaque source : elle doit être directement pertinente pour la demande et provenir du domaine officiel explicitement demandé lorsque la mission exige une source officielle.",
+        "Pour une fiche complète de mairie, vérifie séparément l'adresse, le téléphone, le courriel, les horaires, les services et le site officiel. Chaque information doit être étayée par une page officielle pertinente ; si un élément n'est pas publié ou n'a pas été trouvé, exige qu'il soit signalé comme non confirmé au lieu de l'inventer. La rubrique services doit couvrir les services effectivement présentés par la mairie, pas une liste générique ou partielle.",
         "Compare les URL citées dans le résultat aux URL exactes des résultats Web fournis. Une URL absente, modifiée, tronquée ou attribuée à une page sans rapport impose verdict=fail.",
         "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
         "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
