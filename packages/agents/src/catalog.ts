@@ -51,7 +51,7 @@ const DEFAULT_AGENTS: AgentManifest[] = [
     instructions:
       "Recherche les informations nécessaires à la mission. Distingue les faits vérifiés, les hypothèses et les informations manquantes. Signale les sources et les incertitudes. N'invente jamais de résultat et ne modifie aucune donnée.",
     skills: ["recherche"],
-    tools: [],
+    tools: ["web.search"],
     permissions: ["read"],
     tags: ["recherche", "analyse", "documentation"],
   },
