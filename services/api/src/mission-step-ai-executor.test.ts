@@ -524,9 +524,8 @@ describe("ANGUS — Mission step AI executor", () => {
         content: "Synthèse fondée sur les sources. https://example.com/docs",
       },
     });
-    expect(searchWeb).toHaveBeenCalledWith(
-      expect.stringContaining("Analyser la demande")
-    );
+    expect(searchWeb).toHaveBeenCalled();
+    expect(searchWeb.mock.calls[0]?.[0]).toContain("Analyser la demande");
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining("[Source 1]"),
