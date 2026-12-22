@@ -114,16 +114,16 @@ describe("ANGUS — Orchestration des missions", () => {
       fallback: null,
     });
 
-    mocks.executeMissionStepWithAI.mockResolvedValue({
+    mocks.executeMissionStepWithAI.mockImplementation(async (_database, input) => ({
       status: "completed",
-      missionId: "mission-001",
-      stepId: "step-001",
+      missionId: input.missionId,
+      stepId: input.stepId,
       result: {
-        content: "Analyse terminée.",
+        content: `Analyse terminée : ${input.stepId}`,
         provider: "groq",
         model: "test-model",
       },
-    });
+    }));
   });
 
   it("ignore une route qui ne concerne pas l'orchestration", async () => {
