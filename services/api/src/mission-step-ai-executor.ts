@@ -415,6 +415,13 @@ function buildExecutionMessage(
     "",
     `Étape : ${step.title}`,
     `Description : ${step.description}`,
+    ...(step.inputAnswers && Object.keys(step.inputAnswers).length > 0
+      ? [
+          "",
+          "Réponses fournies par l'utilisateur aux demandes de précisions précédentes :",
+          ...Object.entries(step.inputAnswers).map(([index, answer]) => `Réponse ${Number(index) + 1} : ${answer}`),
+        ]
+      : []),
     ...(dependencyResults.length > 0
       ? [
           "",
