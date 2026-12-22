@@ -161,6 +161,12 @@ function synchronizeMissionStatus(
       return;
     }
 
+    // Un échec parallèle reste terminal même si une autre étape
+    // se termine ensuite. Seule une reprise explicite le réactive.
+    if (mission.status === "failed") {
+      return;
+    }
+
     if (
       mission.steps.some(
         (step) => step.status === "awaiting_approval"
