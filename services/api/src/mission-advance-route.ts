@@ -185,6 +185,9 @@ export async function handleMissionAdvanceRequest(
       index < MAX_STEPS_PER_ADVANCE;
       index += 1
     ) {
+      if (processedSteps.length >= MAX_STEPS_PER_ADVANCE) {
+        break;
+      }
       if (!mission) {
         return jsonError("NOT_FOUND", "Mission introuvable pendant l'orchestration.", 404);
       }
