@@ -11,7 +11,7 @@ Principes fondamentaux
 * Mémoire persistante.
 * Intelligence multi-modèles et multi-fournisseurs.
 * Sécurité et validation explicite des actions sensibles.
-* Fonctionnement indépendant d’AI HUB.
+* Autonomie fonctionnelle d’ANGUS, avec centralisation progressive des fournisseurs IA via AI HUB comme architecture cible.
 
 Architecture
 
@@ -38,6 +38,16 @@ Connexions aux API, services externes, GitHub et Cloudflare.
 6. Angus Home
 
 Interface personnelle accessible sur iPhone, iPad et ordinateur via une PWA.
+
+Architecture ANGUS / AI HUB
+
+ANGUS conserve son rôle de cerveau opérationnel : CORE, mémoire, missions, agents, compétences, permissions et vérification des résultats.
+
+AI HUB a vocation à devenir la passerelle IA commune : fournisseurs et modèles, clés API, tests de connexion, quotas, disponibilité et mécanismes de secours. Les clés restent exclusivement côté serveur.
+
+État actuel : ANGUS appelle encore directement ses connexions Groq/OpenRouter et son intégration Tavily. AI HUB n’est pas encore la passerelle obligatoire des appels IA d’ANGUS.
+
+Migration prévue progressivement, sans interrompre la recherche Web actuellement fonctionnelle. Les connexions directes existantes ne seront retirées qu’après validation de bout en bout du relais AI HUB.
 
 Infrastructure cible
 
