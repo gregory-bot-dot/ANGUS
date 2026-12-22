@@ -164,7 +164,7 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
     ));
   });
 
-  it("arrête la mission après un échec sans exécuter les étapes suivantes", async () => {
+  it("laisse terminer les étapes déjà réservées après un échec", async () => {
     const response = await handleMissionAdvanceRequest(
       createRequest(),
       env
