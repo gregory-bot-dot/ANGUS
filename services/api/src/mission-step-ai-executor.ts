@@ -445,7 +445,7 @@ function materializeSearchCitations(
         return _match;
       }
       citationCount += 1;
-      return source.url;
+      return `[Source ${rawIndex}] ${source.url}`;
     }
   );
 
@@ -961,7 +961,8 @@ export async function executeMissionStepWithAI(
         "Évalue sa conformité à l'objectif et à la consigne. Repère les erreurs, oublis, contradictions et affirmations non justifiées.",
         "Pour une recherche Web, contrôle chaque source : elle doit être directement pertinente pour la demande et provenir du domaine officiel explicitement demandé lorsque la mission exige une source officielle.",
         "Pour une fiche de mairie, vérifie séparément l'adresse, le téléphone, le courriel, les horaires, les services et le site officiel. Chaque service ou prestation cité doit être explicitement étayé par une page officielle pertinente. N'exige pas une liste exhaustive des services : les services non documentés doivent être omis ou signalés comme « non confirmés », et leur absence ne constitue pas un motif d'échec si les limites sont clairement indiquées. Refuse toute affirmation de service générique, déduite ou sans preuve.",
-        "Compare les URL citées dans le résultat aux URL exactes des résultats Web fournis. Une URL absente, modifiée, tronquée ou attribuée à une page sans rapport impose verdict=fail.",
+        "Pour chaque donnée factuelle, exige la référence littérale [Source n] immédiatement après l'affirmation, la ligne de tableau ou l'élément de liste. La référence doit être conservée visiblement à côté de l'URL exacte correspondante. Une URL seule sans marqueur [Source n] ne satisfait pas la consigne.",
+        "Compare chaque marqueur [Source n] et l'URL affichée à côté aux résultats Web fournis. Une référence absente, inconnue, mal numérotée, une URL absente, modifiée, tronquée ou attribuée à une page sans rapport impose verdict=fail.",
         "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
         "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
         "Les informations horaires doivent être directement visibles dans une source pertinente ; ne valide pas une page qui mentionne seulement le nom d'un élu ou un sujet voisin.",
