@@ -148,6 +148,16 @@ export async function handleMissionStepAIPreparationRequest(
       });
     }
 
+    if (result.status === "needs_input") {
+      return Response.json({
+        status: "success",
+        execution: "awaiting_input",
+        missionId: result.missionId,
+        stepId: result.stepId,
+        questions: result.questions,
+      });
+    }
+
     if (result.status === "not_found") {
       return jsonError(
         "NOT_FOUND",
