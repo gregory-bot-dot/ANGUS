@@ -27,8 +27,7 @@ CREATE TABLE mission_step_events_new (
         'running',
         'completed',
         'failed',
-        'needs_input',
-        'ready'
+        'needs_input'
       )
     ),
   created_at TEXT NOT NULL
