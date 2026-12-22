@@ -141,6 +141,15 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(mocks.authenticateRequest).not.toHaveBeenCalled();
   });
 
+  it("laisse la route de préparation /missions/plan au gestionnaire dédié", async () => {
+    const response = await handleMissionReadRequest(
+      new Request("https://angus.test/api/v1/missions/plan", { method: "POST" }),
+      env
+    );
+    expect(response).toBeNull();
+    expect(mocks.authenticateRequest).not.toHaveBeenCalled();
+  });
+
   it("refuse les méthodes autres que GET", async () => {
     const response = await handleMissionReadRequest(
       new Request("https://angus.test/api/v1/missions", {
