@@ -902,6 +902,8 @@ const missionStatusLabels = {
   planned: "Planifiée",
   running: "En cours",
   awaiting_approval: "En attente d'approbation",
+  awaiting_input: "En attente de précisions",
+  needs_input: "Précisions requises",
   completed: "Terminée",
   failed: "Échec",
   cancelled: "Annulée",
@@ -954,19 +956,66 @@ function renderMission(mission, details = {}) {
     if (step.error) {
       card.append(missionElement("small", "mission-muted", "Erreur : " + step.error));
     }
+    if (step.status === "needs_input" && Array.isArray(step.questions)) {
+      const clarificationForm = missionElement("form", "mission-clarification-form");
+      clarificationForm.append(missionElement("strong", "", "Précisions nécessaires"));
+      step.questions.forEach((question, questionIndex) => {
+        const label = missionElement("label", "mission-muted", question);
+        const answer = missionElement("textarea", "mission-clarification-answer");
+        answer.name = String(questionIndex);
+        answer.required = true;
+        answer.maxLength = 2000;
+        answer.rows = 2;
+        answer.placeholder = "Ta réponse…";
+        label.append(answer);
+        clarificationForm.append(label);
+      });
+      const submit = missionElement("button", "", "Envoyer les réponses");
+      submit.type = "submit";
+      clarificationForm.append(submit);
+      clarificationForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        submit.disabled = true;
+        missionStatus.textContent = "Enregistrement de tes réponses…";
+        try {
+          const answers = {};
+          clarificationForm.querySelectorAll("textarea").forEach((field) => {
+            answers[field.name] = field.value.trim();
+          });
+          const response = await missionRequest(
+            "/missions/" + encodeURIComponent(mission.id) + "/steps/" +
+              encodeURIComponent(step.id) + "/answer",
+            { method: "POST", body: JSON.stringify({ answers }) }
+          );
+          renderMission(response.mission);
+          missionStatus.textContent = "Réponses enregistrées. Tu peux reprendre la mission.";
+          await loadMissionList();
+        } catch (error) {
+          missionStatus.textContent = error.message;
+          submit.disabled = false;
+        }
+      });
+      card.append(clarificationForm);
+    }
     missionSteps.append(card);
   });
 
   const terminal = ["completed", "failed", "cancelled"].includes(mission.status);
   const waiting = mission.status === "awaiting_approval" ||
-    mission.steps.some((step) => step.status === "awaiting_approval");
-  missionRunButton.hidden = terminal || waiting;
+    mission.status === "awaiting_input" ||
+    mission.steps.some((step) =>
+      step.status === "awaiting_approval" || step.status === "needs_input"
+    );
+  missionRunButton.hidden = terminal || mission.status === "awaiting_approval";
   missionRunButton.disabled = terminal || waiting;
   missionRunButton.textContent = mission.status === "running"
     ? "Continuer la mission"
     : "Valider le plan et lancer";
-  if (waiting) {
+  if (mission.status === "awaiting_approval" ||
+      mission.steps.some((step) => step.status === "awaiting_approval")) {
     missionStatus.textContent = "Cette mission contient une étape soumise à approbation. Elle ne sera pas exécutée automatiquement.";
+  } else if (waiting) {
+    missionStatus.textContent = "ANGUS attend tes précisions. Réponds aux questions pour reprendre la mission.";
   }
 }
 
@@ -1046,6 +1095,8 @@ missionRunButton.addEventListener("click", async () => {
       missionStatus.textContent = "Une étape nécessite une approbation avant toute action sensible.";
     } else if (result.outcome === "step_failed") {
       missionStatus.textContent = "Une étape a échoué. Consulte le détail avant toute reprise.";
+    } else if (result.outcome === "awaiting_input") {
+      missionStatus.textContent = "ANGUS a besoin de précisions. Réponds aux questions affichées pour poursuivre.";
     } else {
       missionStatus.textContent =
         `Traitement effectué · mode ${result.collaborationMode || "automatique"} · résultat : ${result.outcome || "en cours"}. Tu peux continuer la mission si des étapes restent à traiter.`;
