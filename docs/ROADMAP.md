@@ -1286,5 +1286,5 @@ PROCHAINE ÉTAPE TECHNIQUE
 
 En parallèle, préparer les études comparatives sur les fournisseurs IA gratuits, la recherche Web et les solutions de mémoire. Toute modification de code reste soumise à une présentation préalable et à l’approbation de l’utilisateur.
 
-Dernière revue de la roadmap : 21 décembre 2026. Les statuts doivent être actualisés après vérification des workflows et de l’environnement déployé.
+Dernière revue de la roadmap : 22 décembre 2026. Les statuts doivent être actualisés après vérification des workflows et de l’environnement déployé.
 <!-- Déclenchement du contrôle CI ANGUS -->
