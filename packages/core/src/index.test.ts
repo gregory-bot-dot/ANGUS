@@ -120,7 +120,7 @@ describe("ANGUS CORE", () => {
         description:
           "Analyse une question et organise les informations utiles.",
         instructions:
-          "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Pour toute recherche demandant une source officielle, privilégie les pages du domaine officiel directement liées au sujet et écarte les pages simplement voisines. Cite les sources avec les références [Source 1], [Source 2], etc. fournies par le moteur ; ne rédige aucune URL, le serveur insérera le lien exact. Distingue date de publication et date de dernière mise à jour ; si cette dernière n'est pas explicitement indiquée, écris « non précisée ». Ne déduis jamais une date. Ne déclenche aucune action.",
+          "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Pour toute recherche demandant une source officielle, privilégie les pages du domaine officiel directement liées au sujet et écarte les pages simplement voisines. Pour chaque service ou prestation mentionné, exige une source officielle qui confirme explicitement ce service ; ne complète jamais une liste par déduction, connaissance générale ou vraisemblance. Si aucun élément officiel ne confirme un service, indique « non confirmé » ou omets-le. Cite les sources avec les références [Source 1], [Source 2], etc. fournies par le moteur ; ne rédige aucune URL, le serveur insérera le lien exact. Distingue date de publication et date de dernière mise à jour ; si cette dernière n'est pas explicitement indiquée, écris « non précisée ». Ne déduis jamais une date. Ne déclenche aucune action.",
       },
     ]);
   });
