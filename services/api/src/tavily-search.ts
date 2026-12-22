@@ -100,6 +100,7 @@ export async function searchWithTavily(
       body: JSON.stringify({
         api_key: apiKey,
         query: normalizedQuery,
+        ...(includeDomains.length > 0 ? { include_domains: includeDomains } : {}),
         search_depth: "basic",
         max_results: 5,
         include_answer: false,
