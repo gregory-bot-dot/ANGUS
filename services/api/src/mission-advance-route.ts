@@ -240,11 +240,12 @@ export async function handleMissionAdvanceRequest(
             preparationOnly: true,
             verifyResult: true,
             reserved: true,
-            searchWeb: (query) => searchWithTavily(
+            searchWeb: (query, options) => searchWithTavily(
               env.DB,
               identity.userId,
               env,
-              query
+              query,
+              options
             ),
           }, provider!, fallbackProvider);
         }));
