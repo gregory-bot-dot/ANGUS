@@ -119,7 +119,7 @@ describe("ANGUS — Orchestration des missions", () => {
       missionId: input.missionId,
       stepId: input.stepId,
       result: {
-        content: `Analyse terminée : ${input.stepId}`,
+        content: "Analyse terminée.",
         provider: "groq",
         model: "test-model",
       },
