@@ -6,6 +6,20 @@ export function createDefaultToolRegistry(): ToolRegistry {
 
   const tools = [
     {
+      id: "web.search",
+      name: "Recherche Web",
+      description: "Effectue une recherche Internet en lecture seule et retourne des sources vérifiables.",
+      requiredPermissions: ["read"],
+      inputSchema: {
+        query: {
+          type: "string",
+          required: true,
+          description: "Question ou sujet à rechercher sur le Web.",
+          maxLength: 1000,
+        },
+      },
+    },
+    {
       id: "mission.pause",
       name: "Mettre une mission en pause",
       description: "Suspend une mission en cours.",
