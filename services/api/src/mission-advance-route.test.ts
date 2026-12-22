@@ -6,7 +6,9 @@ const mocks = vi.hoisted(() => ({
   buildAuthenticatedContext: vi.fn(),
   getMission: vi.fn(),
   executeMissionStepWithAI: vi.fn(),
-    createUserAIProviders: vi.fn(),
+  reserveReadyMissionSteps: vi.fn(),
+  transitionMissionStep: vi.fn(),
+  createUserAIProviders: vi.fn(),
 }));
 
 vi.mock("./auth.js", () => ({
@@ -23,6 +25,11 @@ vi.mock("./mission-store.js", () => ({
 
 vi.mock("./mission-step-ai-executor.js", () => ({
   executeMissionStepWithAI: mocks.executeMissionStepWithAI,
+}));
+
+vi.mock("./mission-step-store.js", () => ({
+  reserveReadyMissionSteps: mocks.reserveReadyMissionSteps,
+  transitionMissionStep: mocks.transitionMissionStep,
 }));
 
 vi.mock("./provider-registry.js", () => ({
@@ -95,8 +102,10 @@ describe("ANGUS — Orchestration des missions", () => {
     mocks.authenticateRequest.mockResolvedValue(identity);
     mocks.buildAuthenticatedContext.mockResolvedValue(context);
     mocks.getMission.mockResolvedValue(createMission());
+    mocks.reserveReadyMissionSteps.mockResolvedValue({ status: "reserved" });
+    mocks.transitionMissionStep.mockResolvedValue({ status: "updated" });
 
-        mocks.createUserAIProviders.mockResolvedValue({
+    mocks.createUserAIProviders.mockResolvedValue({
       primary: {
         id: "groq",
         model: "test-model",
@@ -925,6 +934,49 @@ describe("ANGUS — Orchestration des missions", () => {
 
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
     expect(mocks.getMission).toHaveBeenCalledTimes(2);
+  });
+
+  it("réserve et exécute en parallèle les étapes indépendantes", async () => {
+    const first = createMission().steps[0];
+    const second = {
+      ...first,
+      id: "step-002",
+      title: "Préparer les priorités",
+    };
+    const initialMission = createMission({ steps: [first, second] });
+    const completedMission = createMission({
+      status: "completed",
+      steps: [
+        { ...first, status: "completed", result: { content: "Résultat 1" } },
+        { ...second, status: "completed", result: { content: "Résultat 2" } },
+      ],
+    });
+    mocks.getMission
+      .mockResolvedValueOnce(initialMission)
+      .mockResolvedValueOnce(completedMission);
+    mocks.executeMissionStepWithAI.mockImplementation(async (_database, input) => ({
+      status: "completed",
+      missionId: input.missionId,
+      stepId: input.stepId,
+      result: { content: `Résultat ${input.stepId}`, provider: "groq", model: "test-model" },
+    }));
+
+    const response = await handleMissionAdvanceRequest(createRequest(), env);
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("mission_completed");
+    expect(result.processedStepIds).toEqual(["step-001", "step-002"]);
+    expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledWith(
+      env.DB,
+      { missionId: "mission-001", stepIds: ["step-001", "step-002"], userId: identity.userId }
+    );
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(2);
+    for (const call of mocks.executeMissionStepWithAI.mock.calls) {
+      expect(call[1].reserved).toBe(true);
+      expect(call[1].verifyResult).toBe(true);
+      expect(call[1].preparationOnly).toBe(true);
+    }
   });
 
   it("arrête l'enchaînement lorsqu'une étape suivante attend une approbation", async () => {
