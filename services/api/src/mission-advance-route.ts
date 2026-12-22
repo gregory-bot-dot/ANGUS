@@ -162,9 +162,10 @@ export async function handleMissionAdvanceRequest(
 
     const processedSteps: Array<{
       stepId: string;
-      status: "completed" | "failed";
+      status: "completed" | "failed" | "needs_input";
       result?: unknown;
       error?: string;
+      questions?: string[];
     }> = [];
 
     let lastExecution:
@@ -245,11 +246,17 @@ export async function handleMissionAdvanceRequest(
           const settled = executions[batchIndex];
           const stepId = batchIds[batchIndex];
           if (settled.status === "fulfilled" &&
-              (settled.value.status === "completed" || settled.value.status === "failed")) {
+              (settled.value.status === "completed" ||
+               settled.value.status === "failed" ||
+               settled.value.status === "needs_input")) {
             processedStepIds.push(stepId);
-            processedSteps.push(settled.value.status === "completed"
-              ? { stepId, status: "completed", result: settled.value.result }
-              : { stepId, status: "failed", error: settled.value.error });
+            if (settled.value.status === "completed") {
+              processedSteps.push({ stepId, status: "completed", result: settled.value.result });
+            } else if (settled.value.status === "failed") {
+              processedSteps.push({ stepId, status: "failed", error: settled.value.error });
+            } else {
+              processedSteps.push({ stepId, status: "needs_input", questions: settled.value.questions });
+            }
             continue;
           }
 
@@ -282,6 +289,10 @@ export async function handleMissionAdvanceRequest(
         }
         if (processedSteps.slice(-batchIds.length).some((step) => step.status === "failed")) {
           stopOutcome = "step_failed";
+          break;
+        }
+        if (processedSteps.slice(-batchIds.length).some((step) => step.status === "needs_input")) {
+          stopOutcome = "awaiting_input";
           break;
         }
         continue;
@@ -401,6 +412,12 @@ export async function handleMissionAdvanceRequest(
           status: "failed",
           error: execution.error,
         });
+      } else if (execution.status === "needs_input") {
+        processedSteps.push({
+          stepId: execution.stepId,
+          status: "needs_input",
+          questions: execution.questions,
+        });
       } else {
         processedSteps.push({
           stepId: execution.stepId,
@@ -427,6 +444,10 @@ export async function handleMissionAdvanceRequest(
         stopOutcome = "step_failed";
         break;
       }
+      if (execution.status === "needs_input") {
+        stopOutcome = "awaiting_input";
+        break;
+      }
     }
 
     const nextAction = selectNextMissionAction(mission);
@@ -444,8 +465,11 @@ export async function handleMissionAdvanceRequest(
 
     let outcome: string;
 
-    if (lastExecution?.status === "failed") {
+    if (lastExecution?.status === "failed" ||
+        processedSteps.some((step) => step.status === "failed")) {
       outcome = "step_failed";
+    } else if (processedSteps.some((step) => step.status === "needs_input")) {
+      outcome = "awaiting_input";
     } else if (nextAction.action === "completed") {
       outcome = "mission_completed";
     } else if (
