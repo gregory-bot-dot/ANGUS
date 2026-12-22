@@ -531,4 +531,28 @@ describe("Mission orchestrator", () => {
       expect(getReadyMissionStepIds(mission)).toEqual([]);
     });
   });
+  it("suspend la mission tant qu'une étape attend des précisions", () => {
+    const mission = createMission(
+      [createStep("step-001", "needs_input"), createStep("step-002", "ready")],
+      "awaiting_input"
+    );
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "awaiting_input",
+      stepId: "step-001",
+    });
+    expect(getReadyMissionStepIds(mission)).toEqual([]);
+  });
+
+  it("laisse terminer une étape parallèle mais ne lance rien de nouveau pendant une clarification", () => {
+    const mission = createMission(
+      [createStep("step-001", "needs_input"), createStep("step-002", "running")],
+      "running"
+    );
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "in_progress",
+      stepId: "step-002",
+    });
+    expect(getReadyMissionStepIds(mission)).toEqual([]);
+  });
+
 });
