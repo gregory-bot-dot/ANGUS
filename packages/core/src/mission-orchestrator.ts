@@ -246,6 +246,12 @@ export function getReadyMissionStepIds(
     return [];
   }
 
+  // Après un échec, aucune nouvelle étape ne démarre ;
+  // seules les étapes déjà running sont autorisées à terminer.
+  if (mission.steps.some((step) => step.status === "failed")) {
+    return [];
+  }
+
   return mission.steps
     .filter(
       (step) =>
