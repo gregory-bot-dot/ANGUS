@@ -389,11 +389,12 @@ export async function handleMissionAdvanceRequest(
           agentId: assignment.agentId,
           preparationOnly: true,
           verifyResult: true,
-          searchWeb: (query) => searchWithTavily(
+          searchWeb: (query, options) => searchWithTavily(
             env.DB,
             identity.userId,
             env,
-            query
+            query,
+            options
           ),
         },
         provider,
