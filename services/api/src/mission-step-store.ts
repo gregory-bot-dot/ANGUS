@@ -458,3 +458,174 @@ export async function transitionMissionStep(
     stepStatus: nextStepStatus,
   };
 }
+
+/**
+ * Réserve atomiquement plusieurs étapes indépendantes avant leur
+ * exécution concurrente. Seules les étapes read/prepare sont admises.
+ */
+export async function reserveReadyMissionSteps(
+  database: MissionStepDatabase,
+  input: {
+    missionId: string;
+    stepIds: string[];
+    userId: string;
+  },
+  now = new Date()
+): Promise<{
+  status: "reserved" | "not_found_or_conflict" | "dependency_not_completed";
+  stepIds?: string[];
+}> {
+  if (
+    !input ||
+    !Array.isArray(input.stepIds) ||
+    input.stepIds.length === 0 ||
+    input.stepIds.length > 5
+  ) {
+    throw new Error("Liste d'étapes invalide.");
+  }
+
+  validateIdentifier(input.missionId);
+  validateIdentifier(input.userId);
+
+  const uniqueIds = [...new Set(input.stepIds)];
+  if (uniqueIds.length !== input.stepIds.length) {
+    throw new Error("La liste contient des étapes en double.");
+  }
+  for (const stepId of uniqueIds) validateIdentifier(stepId);
+
+  const selected = await database
+    .prepare(
+      `SELECT mission_data
+       FROM missions
+       WHERE id = ?
+         AND user_id = ?
+       LIMIT 1`
+    )
+    .bind(input.missionId, input.userId)
+    .all<MissionStepRow>();
+
+  const row = selected.results?.[0];
+  if (!row) return { status: "not_found_or_conflict" };
+
+  const mission = parseMission(row.mission_data);
+  if (
+    mission.userId !== input.userId ||
+    (mission.status !== "planned" && mission.status !== "running")
+  ) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  const selectedSteps = uniqueIds.map((stepId) => {
+    const matches = mission.steps.filter((step) => step.id === stepId);
+    if (matches.length !== 1) return null;
+    const step = matches[0];
+    validateStep(step);
+    return step;
+  });
+
+  if (selectedSteps.some((step) => step === null)) {
+    return { status: "not_found_or_conflict" };
+  }
+
+  const steps = selectedSteps as MissionStep[];
+  for (const step of steps) {
+    if (
+      step.missionId !== input.missionId ||
+      step.status !== "ready" ||
+      step.requiredPermissions.some(
+        (permission) => permission === "modify" || permission === "sensitive"
+      )
+    ) {
+      return { status: "not_found_or_conflict" };
+    }
+    if (
+      !step.dependsOn.every((dependencyId) =>
+        mission.steps.some(
+          (dependency) =>
+            dependency.id === dependencyId &&
+            dependency.status === "completed"
+        )
+      )
+    ) {
+      return { status: "dependency_not_completed" };
+    }
+  }
+
+  // Les étapes réservées doivent être indépendantes entre elles.
+  const selectedSet = new Set(uniqueIds);
+  if (
+    steps.some((step) =>
+      step.dependsOn.some((dependencyId) => selectedSet.has(dependencyId))
+    )
+  ) {
+    return { status: "dependency_not_completed" };
+  }
+
+  const updatedAt = now.toISOString();
+  const updatedMission: Mission = {
+    ...mission,
+    status: "running",
+    updatedAt,
+    steps: mission.steps.map((step) =>
+      selectedSet.has(step.id)
+        ? { ...step, status: "running", result: undefined, error: undefined }
+        : step
+    ),
+  };
+
+  const update = database
+    .prepare(
+      `UPDATE missions
+       SET mission_data = ?,
+           status = ?,
+           updated_at = ?,
+           completed_at = NULL
+       WHERE id = ?
+         AND user_id = ?
+         AND mission_data = ?`
+    )
+    .bind(
+      JSON.stringify(updatedMission),
+      "running",
+      updatedAt,
+      input.missionId,
+      input.userId,
+      row.mission_data
+    );
+
+  const eventStatements = steps.map((step) =>
+    database
+      .prepare(
+        `INSERT INTO mission_step_events (
+           id, mission_id, step_id, user_id, actor_user_id,
+           event_type, from_status, to_status, created_at
+         )
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE changes() = 1`
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.missionId,
+        step.id,
+        input.userId,
+        input.userId,
+        "started",
+        "ready",
+        "running",
+        updatedAt
+      )
+  );
+
+  const results = await database.batch([update, ...eventStatements]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) {
+    return { status: "not_found_or_conflict" };
+  }
+  if (
+    results.slice(1).some((result) => (result?.meta?.changes ?? 0) !== 1)
+  ) {
+    throw new Error("Historique des réservations non enregistré.");
+  }
+
+  return { status: "reserved", stepIds: uniqueIds };
+}
+
