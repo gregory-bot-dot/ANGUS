@@ -181,7 +181,7 @@ function isMissionStateConsistent(mission: Mission): boolean {
     case "running":
       return (
         !hasApproval &&
-        !hasInputRequest &&
+        (!hasInputRequest || hasRunning) &&
         (!hasFailed || hasRunning) &&
         statuses.some(
           (status) =>
@@ -257,6 +257,12 @@ export function getReadyMissionStepIds(
   // Après un échec, aucune nouvelle étape ne démarre ;
   // seules les étapes déjà running sont autorisées à terminer.
   if (mission.steps.some((step) => step.status === "failed")) {
+    return [];
+  }
+
+  // Une clarification bloque tout nouveau travail, mais laisse les
+  // étapes parallèles déjà lancées terminer.
+  if (mission.steps.some((step) => step.status === "needs_input")) {
     return [];
   }
 
