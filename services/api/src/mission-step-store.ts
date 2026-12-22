@@ -129,7 +129,9 @@ function synchronizeMissionStatus(
   updatedAt: string
 ): void {
   if (transition === "request_input") {
-    mission.status = "awaiting_input";
+    mission.status = mission.steps.some((step) => step.status === "running")
+      ? "running"
+      : "awaiting_input";
     delete mission.completedAt;
     return;
   }
@@ -205,6 +207,13 @@ function synchronizeMissionStatus(
       )
     ) {
       mission.status = "awaiting_approval";
+      return;
+    }
+
+    if (mission.steps.some((step) => step.status === "needs_input")) {
+      mission.status = mission.steps.some((step) => step.status === "running")
+        ? "running"
+        : "awaiting_input";
       return;
     }
 
