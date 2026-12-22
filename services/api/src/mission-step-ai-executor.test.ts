@@ -533,6 +533,41 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
+  it("refuse une URL de recherche tronquée ou absente des sources Tavily", async () => {
+    const mock = createDatabase(
+      createMission({ toolIds: ["web.search"] })
+    );
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn().mockResolvedValue(
+        "Horaires publiés par la mairie. Source : https://www.quimper.bzh/603-contact.htm"
+      )
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Contacter la mairie",
+        url: "https://www.quimper.bzh/603-contact-coordonnees-ville-de-quimper.htm",
+        content: "Horaires de l'hôtel de ville.",
+        score: 0.99,
+        publishedDate: null,
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("URL absente des résultats Web"),
+    });
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].status).toBe("failed");
+  });
+
   it("bloque une étape nécessitant un outil externe non pris en charge", async () => {
     const mock = createDatabase(
       createMission({
