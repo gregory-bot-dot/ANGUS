@@ -493,6 +493,46 @@ describe("ANGUS — Mission step AI executor", () => {
     }
   );
 
+  it("exécute la recherche Web déclarée et transmet les sources à l'agent", async () => {
+    const mock = createDatabase(
+      createMission({ toolIds: ["web.search"] })
+    );
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn().mockResolvedValue("Synthèse fondée sur les sources.")
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Documentation officielle",
+        url: "https://example.com/docs",
+        content: "Information vérifiée issue de la documentation.",
+        score: 0.98,
+        publishedDate: "2026-12-20",
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: "Synthèse fondée sur les sources." },
+    });
+    expect(searchWeb).toHaveBeenCalledWith(
+      expect.stringContaining("Analyser la demande")
+    );
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining("https://example.com/docs"),
+      })
+    );
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
   it("bloque une étape nécessitant un outil externe non pris en charge", async () => {
     const mock = createDatabase(
       createMission({
