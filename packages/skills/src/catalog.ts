@@ -29,7 +29,7 @@ const DEFAULT_SKILLS: SkillManifest[] = [
     description: "Analyse une question et organise les informations utiles.",
     version: "1.0.0",
     instructions:
-      "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Pour toute recherche demandant une source officielle, privilégie les pages du domaine officiel directement liées au sujet et écarte les pages simplement voisines. Recopie chaque URL complète à l'identique depuis les résultats Web. Distingue date de publication et date de dernière mise à jour ; si cette dernière n'est pas explicitement indiquée, écris « non précisée ». Ne déduis jamais une date et ne complète jamais une URL de mémoire. Ne déclenche aucune action.",
+      "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Pour toute recherche demandant une source officielle, privilégie les pages du domaine officiel directement liées au sujet et écarte les pages simplement voisines. Cite les sources avec les références [Source 1], [Source 2], etc. fournies par le moteur ; ne rédige aucune URL, le serveur insérera le lien exact. Distingue date de publication et date de dernière mise à jour ; si cette dernière n'est pas explicitement indiquée, écris « non précisée ». Ne déduis jamais une date. Ne déclenche aucune action.",
     tools: ["web.search"],
     permissions: ["read"],
     tags: ["recherche", "analyse", "information"],
