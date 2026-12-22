@@ -84,7 +84,7 @@ function createDatabase(
 
     batch: vi.fn(async (batchStatements: any[]) => {
       const update = batchStatements[0];
-      const event = batchStatements[1];
+      const eventsToInsert = batchStatements.slice(1);
 
       const [
         newMissionData,
@@ -123,21 +123,23 @@ function createDatabase(
         completedAt ?? null
       );
 
-      events.push({
-        id: event.values[0],
-        mission_id: event.values[1],
-        step_id: event.values[2],
-        user_id: event.values[3],
-        actor_user_id: event.values[4],
-        event_type: event.values[5],
-        from_status: event.values[6],
-        to_status: event.values[7],
-        created_at: event.values[8],
-      });
+      for (const event of eventsToInsert) {
+        events.push({
+          id: event.values[0],
+          mission_id: event.values[1],
+          step_id: event.values[2],
+          user_id: event.values[3],
+          actor_user_id: event.values[4],
+          event_type: event.values[5],
+          from_status: event.values[6],
+          to_status: event.values[7],
+          created_at: event.values[8],
+        });
+      }
 
       return [
         { meta: { changes: 1 } },
-        { meta: { changes: 1 } },
+        ...eventsToInsert.map(() => ({ meta: { changes: 1 } })),
       ];
     }),
   };
@@ -749,4 +751,87 @@ describe("ANGUS — Mission step store", () => {
       "completed",
     ]);
   });
+
+  it("réserve atomiquement plusieurs étapes indépendantes", async () => {
+    const { reserveReadyMissionSteps } = await import("./mission-step-store.js");
+    const mission = createMission();
+    mission.steps.push({
+      id: "step-003",
+      missionId: "mission-001",
+      title: "Troisième étape",
+      description: "Autre étape indépendante",
+      status: "ready",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+    });
+    const mock = createDatabase(mission);
+
+    const result = await reserveReadyMissionSteps(
+      mock.database,
+      {
+        missionId: "mission-001",
+        userId: "user-001",
+        stepIds: ["step-001", "step-003"],
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "reserved",
+      stepIds: ["step-001", "step-003"],
+    });
+    expect(mock.getMission().steps[0].status).toBe("running");
+    expect(mock.getMission().steps[2].status).toBe("running");
+    expect(mock.getMission().steps[1].status).toBe("pending");
+    expect(mock.events).toHaveLength(2);
+    expect(mock.events.map((event) => event.step_id)).toEqual([
+      "step-001",
+      "step-003",
+    ]);
+  });
+
+  it("refuse de réserver ensemble des étapes dépendantes", async () => {
+    const { reserveReadyMissionSteps } = await import("./mission-step-store.js");
+    const mission = createMission();
+    mission.steps[1].status = "ready";
+    const mock = createDatabase(mission);
+
+    const result = await reserveReadyMissionSteps(
+      mock.database,
+      {
+        missionId: "mission-001",
+        userId: "user-001",
+        stepIds: ["step-001", "step-002"],
+      },
+      fixedDate
+    );
+
+    expect(result.status).toBe("dependency_not_completed");
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
+  it("ne réserve aucune étape sensible", async () => {
+    const { reserveReadyMissionSteps } = await import("./mission-step-store.js");
+    const mission = createMission();
+    mission.steps[0].requiredPermissions = ["prepare", "modify"];
+    const mock = createDatabase(mission);
+
+    const result = await reserveReadyMissionSteps(
+      mock.database,
+      {
+        missionId: "mission-001",
+        userId: "user-001",
+        stepIds: ["step-001"],
+      },
+      fixedDate
+    );
+
+    expect(result.status).toBe("not_found_or_conflict");
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
 });
