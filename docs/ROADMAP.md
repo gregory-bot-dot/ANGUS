@@ -37,6 +37,29 @@ ARCHITECTURE CIBLE ANGUS / AI HUB
 * La recherche Tavily reste dans ANGUS pendant cette première migration afin de préserver la recherche actuellement fonctionnelle. Son éventuelle centralisation fera l’objet d’une décision distincte.
 * Les permissions propres à ANGUS, les validations humaines et les autorisations d’actions sensibles restent sous le contrôle d’ANGUS.
 
+GESTION CENTRALISÉE DES SERVICES API NON-IA — AI HUB
+
+Objectif : AI HUB ne gère pas uniquement les modèles IA. Il doit aussi devenir le catalogue sécurisé des API et services externes gratuits utiles aux applications.
+
+Périmètre envisagé :
+* Fournisseurs IA : Gemini, Groq, OpenRouter et autres modèles strictement gratuits vérifiés.
+* Services de données : Open-Meteo, Open Food Facts, IGN/Géoplateforme, data.gouv.fr, transport.data.gouv.fr, Nager.Date et autres sources validées.
+* Chaque service possède une fiche : catégorie, endpoint officiel, mode d’authentification, gratuité, quotas, conditions d’usage, confidentialité, état, tests et applications autorisées.
+* Les clés et jetons sont stockés côté serveur dans AI HUB ; aucune clé n’est exposée au navigateur ou aux applications clientes.
+* Les applications ne consomment que les services explicitement autorisés ; ANGUS orchestre et vérifie les usages selon les permissions métier.
+* Aucune bascule vers une API payante, aucun dépassement volontaire d’un quota gratuit et aucune activation d’un service non vérifié.
+* Les offres gratuites, quotas et conditions sont revérifiés avant activation puis périodiquement.
+
+Ordre de réalisation :
+1. Finaliser l’intégration Gemini dans le gestionnaire IA AI HUB, avec chiffrement, test réel et liste blanche des seuls modèles dont le tarif gratuit est confirmé.
+2. Concevoir le catalogue distinct « Services API » sans mélanger ces services avec les fournisseurs IA.
+3. Intégrer en priorité les services publics et les API utiles aux applications : Open Food Facts, IGN/Géoplateforme, Open-Meteo et transport.data.gouv.fr.
+4. Définir un contrat sécurisé de consommation par ANGUS et par application.
+5. Ajouter tests, suivi des quotas, alertes de changement de conditions et désactivation contrôlée.
+6. Étendre progressivement à d’autres services après vérification officielle.
+
+Cette feuille de route décrit les évolutions à construire ; elle ne signifie pas que ces services sont déjà intégrés ou activés.
+
 ARCHITECTURE CIBLE DE L’ÉCOSYSTÈME APPLICATIF
 
 Objectif : faire d’ANGUS le point d’entrée intelligent commun des applications, et d’AI HUB le gestionnaire central des capacités et fournisseurs IA.
