@@ -30,6 +30,8 @@ describe("ANGUS SKILL CATALOG", () => {
         expect(skill.tools).toEqual([
           "github.file.update",
         ]);
+      } else if (skill.id === "recherche") {
+        expect(skill.tools).toEqual(["web.search"]);
       } else {
         expect(skill.tools).toEqual([]);
       }
