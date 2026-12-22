@@ -984,4 +984,44 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.events).toHaveLength(0);
   });
 
+
+  it("suspend une étape pour demander des précisions puis conserve les réponses", async () => {
+    const mock = createDatabase();
+    const waiting = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "request_input",
+        questions: ["Quelles dates ?", "Quel budget ?"],
+      },
+      fixedDate
+    );
+    expect(waiting).toEqual({ status: "updated", stepStatus: "needs_input" });
+    expect(mock.getMission().status).toBe("awaiting_input");
+
+    const resumed = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "provide_input",
+        answers: { "0": "Du 10 au 17 juillet", "1": "1500 euros" },
+      },
+      fixedDate
+    );
+    expect(resumed).toEqual({ status: "updated", stepStatus: "ready" });
+    expect(mock.getMission().status).toBe("running");
+    expect(mock.getMission().steps[0].inputAnswers).toEqual({
+      "0": "Du 10 au 17 juillet",
+      "1": "1500 euros",
+    });
+    expect(mock.events.map((event) => event.event_type)).toEqual([
+      "input_requested",
+      "input_provided",
+    ]);
+  });
+
 });
