@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   buildAuthenticatedContext: vi.fn(),
   getMission: vi.fn(),
   executeMissionStepWithAI: vi.fn(),
+  reserveReadyMissionSteps: vi.fn(),
+  transitionMissionStep: vi.fn(),
   createUserAIProviders: vi.fn(),
 }));
 
@@ -23,6 +25,11 @@ vi.mock("./mission-store.js", () => ({
 
 vi.mock("./mission-step-ai-executor.js", () => ({
   executeMissionStepWithAI: mocks.executeMissionStepWithAI,
+}));
+
+vi.mock("./mission-step-store.js", () => ({
+  reserveReadyMissionSteps: mocks.reserveReadyMissionSteps,
+  transitionMissionStep: mocks.transitionMissionStep,
 }));
 
 vi.mock("./provider-registry.js", () => ({
@@ -97,11 +104,11 @@ describe("ANGUS — Limite d'exécution des missions", () => {
     mocks.authenticateRequest.mockResolvedValue(identity);
     mocks.buildAuthenticatedContext.mockResolvedValue(context);
 
-    for (let completed = 0; completed <= 5; completed += 1) {
-      mocks.getMission.mockResolvedValueOnce(
-        createMission(completed)
-      );
-    }
+    mocks.getMission
+      .mockResolvedValueOnce(createMission(0))
+      .mockResolvedValueOnce(createMission(5));
+    mocks.reserveReadyMissionSteps.mockResolvedValue({ status: "reserved" });
+    mocks.transitionMissionStep.mockResolvedValue({ status: "updated" });
 
     mocks.createUserAIProviders.mockResolvedValue({
       primary: {
@@ -160,6 +167,17 @@ describe("ANGUS — Limite d'exécution des missions", () => {
     expect(result.mission.steps[5].status).toBe("ready");
 
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(5);
-    expect(mocks.getMission).toHaveBeenCalledTimes(6);
+    expect(mocks.getMission).toHaveBeenCalledTimes(2);
+    expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledWith(
+      env.DB,
+      {
+        missionId,
+        stepIds: ["step-001", "step-002", "step-003", "step-004", "step-005"],
+        userId: identity.userId,
+      }
+    );
+    for (const call of mocks.executeMissionStepWithAI.mock.calls) {
+      expect(call[1].reserved).toBe(true);
+    }
   });
 });
