@@ -137,11 +137,12 @@ export async function handleMissionStepAIPreparationRequest(
         userId: identity.userId,
         permissions: context.permissions,
         preparationOnly: true,
-        searchWeb: (query) => searchWithTavily(
+        searchWeb: (query, options) => searchWithTavily(
           env.DB,
           identity.userId,
           env,
-          query
+          query,
+          options
         ),
       },
       provider,
