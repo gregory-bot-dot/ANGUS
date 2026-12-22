@@ -161,6 +161,17 @@ describe("ANGUS API", () => {
     expect(handleGitHubRepositoryRequest).toHaveBeenCalledOnce();
   });
 
+  it("autorise POST pour la préparation des missions en CORS", async () => {
+    const response = await exports.default.fetch(
+      new Request("https://angus.local/api/v1/missions/plan", {
+        method: "OPTIONS",
+        headers: { Origin: "https://gregory-bot-dot.github.io" },
+      })
+    );
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Methods")).toBe("POST, OPTIONS");
+  });
+
   it("répond au contrôle de santé sans authentification", async () => {
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/health")
