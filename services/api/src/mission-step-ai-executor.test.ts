@@ -1065,4 +1065,33 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events.at(-1)?.event_type).toBe("failed");
   });
 
+
+  it("met une étape en attente lorsque des précisions utilisateur sont nécessaires", async () => {
+    const mock = createDatabase();
+    const provider = createProvider(
+      "groq",
+      "test-model",
+      vi.fn().mockResolvedValue(JSON.stringify({
+        angus_status: "needs_input",
+        questions: ["Quelles sont les dates ?", "Quel budget prévoir ?"],
+      }))
+    );
+
+    const result = await executeMissionStepWithAI(mock.database, input, provider);
+
+    expect(result).toEqual({
+      status: "needs_input",
+      missionId: input.missionId,
+      stepId: input.stepId,
+      questions: ["Quelles sont les dates ?", "Quel budget prévoir ?"],
+    });
+    expect(mock.getMission().status).toBe("awaiting_input");
+    expect(mock.getMission().steps[0].status).toBe("needs_input");
+    expect(mock.getMission().steps[0].questions).toEqual([
+      "Quelles sont les dates ?",
+      "Quel budget prévoir ?",
+    ]);
+    expect(mock.events.at(-1)?.event_type).toBe("input_requested");
+  });
+
 });
