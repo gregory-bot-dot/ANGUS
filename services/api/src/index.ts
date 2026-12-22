@@ -216,7 +216,7 @@ export default {
                       : isMissionAdvancePath || isMissionInputPath || isMissionPreparationPath || isMissionPlanPath
                         ? "POST, OPTIONS"
                         : isMissionReadPath
-                          ? "GET, OPTIONS"
+                          ? "GET, DELETE, OPTIONS"
                           : isApprovalListPath
                               ? "GET, POST, OPTIONS"
                               : "POST, OPTIONS",
