@@ -8,6 +8,33 @@ Document : référence principale de pilotage du projet.
 
 Les statuts décrivent ce qui est réellement présent dans le dépôt ou vérifié dans l’environnement. Une fonctionnalité envisagée n’est jamais considérée comme terminée.
 
+REVUE DE SUIVI — 22 DÉCEMBRE 2026
+
+Cette revue actualise les informations historiques ci-dessous. Elle distingue le code présent, les contrôles automatisés et les validations fonctionnelles réelles.
+
+* VALIDÉ — Socle API Cloudflare, authentification Firebase et permissions contrôlées côté serveur.
+* VALIDÉ — Connexions fournisseurs Groq et OpenRouter présentes ; gestion des connexions et stockage des secrets côté serveur dans ANGUS.
+* À TESTER — Bascule réelle Groq vers OpenRouter en situation de quota/erreur ; ne pas confondre mécanisme implémenté et scénario de secours validé.
+* VALIDÉ FONCTIONNELLEMENT — Recherche Web par Tavily : la recherche d’informations officielles sur Quimper a été testée avec succès. Préserver ce parcours.
+* EN PLACE — Mémoire : enregistrement, archivage et consultation ; la recherche sémantique et la récupération contextuelle automatique restent à développer.
+* EN PLACE — Missions : planification, stockage, historique, étapes, transitions et gestion des approbations.
+* VALIDÉ DANS LE CODE — Suppression de l’historique des missions, individuellement et globalement, en conservant les missions en cours (commit eeda768955e117e8d21e3ee534a5ba34f5d775c9).
+* EN PLACE — Agents : catalogue, manifestes, rôles, permissions, attribution initiale et planification des couches d’exécution.
+* EN COURS — Le planificateur détermine séquentiel, parallèle ou hybride, mais l’exécution réelle des missions reste séquentielle. Le parallèle et l’hybride ne sont pas validés de bout en bout.
+* EN COURS — Projets : stockage et relation technique avec les missions présents ; rattachement automatique à la création et filtrage complet des missions par projet à confirmer.
+* VALIDÉ — Sur le commit ca5e1309e99f1da6721f8d662d89726c7e3d6ebb, ANGUS CI et le déploiement Cloudflare sont réussis.
+
+ARCHITECTURE CIBLE ANGUS / AI HUB
+
+* ANGUS reste responsable du CORE, des missions, des agents, des compétences, de la mémoire, des permissions, de l’orchestration et de la vérification.
+* AI HUB devient la passerelle IA commune de l’écosystème : catalogue fournisseurs/modèles, clés API, tests, quotas, disponibilité, routage et secours.
+* Les nouveaux fournisseurs IA et leurs clés sont ajoutés dans AI HUB, pas directement dans ANGUS.
+* ANGUS appelle AI HUB au moyen d’un contrat serveur-à-serveur authentifié. Aucun secret fournisseur ne doit être transmis au navigateur ni exposé à ANGUS.
+* Migration progressive : auditer les appels actuels, définir le contrat, intégrer le client AI HUB, tester Groq/OpenRouter et le secours, puis seulement retirer les connexions directes ANGUS.
+* La recherche Tavily reste dans ANGUS pendant cette première migration afin de préserver la recherche actuellement fonctionnelle. Son éventuelle centralisation fera l’objet d’une décision distincte.
+* Les permissions propres à ANGUS, les validations humaines et les autorisations d’actions sensibles restent sous le contrôle d’ANGUS.
+
+
 ⸻
 
 1. VISION DU PROJET
@@ -133,7 +160,7 @@ L’orchestration complète d’une mission n’est pas encore disponible.
 
 État technique vérifié le 21 décembre 2026 : le planificateur d’agents sait valider un plan et attribuer des agents. Le moteur d’orchestration et la route d’avancement exécutent toutefois encore les étapes séquentiellement. La collaboration parallèle et hybride n’est donc pas opérationnelle de bout en bout.
 
-Le dernier état de CI et de déploiement contrôlé sur le commit a5aff6726c6688b9b4195f3baa26e05bc1010ef5 est en échec. La cause doit être diagnostiquée et les workflows doivent repasser avant de déclarer ce chantier validé.
+Mise à jour du 22 décembre 2026 : le commit a5aff6726c6688b9b4195f3baa26e05bc1010ef5 n’est plus la référence de validation. Sur le commit ca5e1309e99f1da6721f8d662d89726c7e3d6ebb, les workflows ANGUS CI et Déploiement Cloudflare sont réussis. Cela valide ces contrôles automatisés et ce déploiement, mais ne remplace pas les tests fonctionnels de bout en bout.
 
 APPROBATIONS
 
@@ -381,6 +408,19 @@ Fonctionnalités attendues :
 * [ ]	Enregistrer les erreurs et les consommations.
 * [ ]	Permettre l’activation et la désactivation des fournisseurs.
 
+Architecture cible — centralisation via AI HUB
+
+Le gestionnaire des fournisseurs et des clés devient une responsabilité partagée centralisée dans AI HUB. ANGUS conserve un adaptateur client léger et un contrat stable vers AI HUB ; il ne conserve pas durablement un second registre concurrent de clés fournisseurs.
+
+Étapes obligatoires :
+* [ ] Auditer tous les appels IA directs effectués par ANGUS.
+* [ ] Définir le contrat API sécurisé entre ANGUS et AI HUB.
+* [ ] Vérifier l’authentification de service, l’isolation des utilisateurs et les permissions.
+* [ ] Migrer progressivement les appels de génération et de planification.
+* [ ] Tester le fournisseur principal, le secours, les quotas et les erreurs.
+* [ ] Vérifier les journaux et la consommation sans exposer les secrets.
+* [ ] Retirer les connexions directes ANGUS uniquement après validation complète.
+
 Critère de fin : ANGUS peut utiliser plusieurs fournisseurs au moyen d’une interface commune sans modifier le fonctionnement du CORE.
 
 ⸻
@@ -424,6 +464,8 @@ Critère de fin : l’utilisateur peut comprendre quels services fonctionnent, l
 Priorité : élevée.
 
 Donner à ANGUS la capacité de rechercher, consulter, comparer et synthétiser des informations provenant d’Internet.
+
+État actuel : Tavily est déjà intégré directement dans ANGUS et le parcours de recherche officielle a été testé avec succès. Cette intégration doit rester inchangée pendant la migration initiale des fournisseurs IA vers AI HUB. Ne pas déplacer ni reconstruire la recherche sans validation séparée.
 
 APIs à étudier
 
@@ -1237,9 +1279,10 @@ Le fonctionnement quotidien sur iPhone, la vérification des résultats et le co
 
 PROCHAINE ÉTAPE TECHNIQUE
 
-1. Diagnostiquer les échecs des workflows CI et Cloudflare sur le commit a5aff6726c6688b9b4195f3baa26e05bc1010ef5 et rétablir une base vérifiée.
-2. Reprendre l’orchestration des missions : exécution séquentielle fiable, puis exécution parallèle et hybride avec sélection automatique du mode, contrôle des dépendances et vérification des résultats.
-3. Finaliser la supervision des fournisseurs et des APIs sans dupliquer les responsabilités d’AI Router et d’API Manager.
+1. Maintenir la base vérifiée : CI et déploiement Cloudflare réussis sur le dernier commit contrôlé ; refaire les vérifications après chaque évolution.
+2. Finaliser l’orchestration des missions : exécution séquentielle fiable, puis parallèle et hybride avec sélection automatique du mode, contrôle des dépendances, approbations et vérification des résultats.
+3. Auditer puis préparer la passerelle ANGUS → AI HUB pour centraliser les fournisseurs IA, les clés, les quotas et le secours, sans toucher à la recherche Tavily fonctionnelle.
+4. Reprendre ensuite la mémoire intelligente, les connexions d’applications et les autres chantiers selon les dépendances.
 
 En parallèle, préparer les études comparatives sur les fournisseurs IA gratuits, la recherche Web et les solutions de mémoire. Toute modification de code reste soumise à une présentation préalable et à l’approbation de l’utilisateur.
 
