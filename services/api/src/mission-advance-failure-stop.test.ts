@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   buildAuthenticatedContext: vi.fn(),
   getMission: vi.fn(),
   executeMissionStepWithAI: vi.fn(),
+  reserveReadyMissionSteps: vi.fn(),
+  transitionMissionStep: vi.fn(),
   createUserAIProviders: vi.fn(),
 }));
 
@@ -23,6 +25,11 @@ vi.mock("./mission-store.js", () => ({
 
 vi.mock("./mission-step-ai-executor.js", () => ({
   executeMissionStepWithAI: mocks.executeMissionStepWithAI,
+}));
+
+vi.mock("./mission-step-store.js", () => ({
+  reserveReadyMissionSteps: mocks.reserveReadyMissionSteps,
+  transitionMissionStep: mocks.transitionMissionStep,
 }));
 
 vi.mock("./provider-registry.js", () => ({
@@ -86,8 +93,13 @@ const failedMission = {
     {
       ...firstStep,
       status: "failed",
+      error: "Échec simulé du fournisseur IA.",
     },
-    secondStep,
+    {
+      ...secondStep,
+      status: "completed",
+      result: { content: "La tâche déjà lancée a terminé." },
+    },
   ],
 };
 
@@ -119,6 +131,8 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
     mocks.getMission
       .mockResolvedValueOnce(initialMission)
       .mockResolvedValueOnce(failedMission);
+    mocks.reserveReadyMissionSteps.mockResolvedValue({ status: "reserved" });
+    mocks.transitionMissionStep.mockResolvedValue({ status: "updated" });
 
     mocks.createUserAIProviders.mockResolvedValue({
       primary: {
@@ -129,12 +143,25 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
       fallback: null,
     });
 
-    mocks.executeMissionStepWithAI.mockResolvedValue({
-      status: "failed",
-      missionId,
-      stepId: "step-001",
-      error: "Échec simulé du fournisseur IA.",
-    });
+    mocks.executeMissionStepWithAI.mockImplementation(async (_database, input) => (
+      input.stepId === "step-001"
+        ? {
+            status: "failed",
+            missionId,
+            stepId: input.stepId,
+            error: "Échec simulé du fournisseur IA.",
+          }
+        : {
+            status: "completed",
+            missionId,
+            stepId: input.stepId,
+            result: {
+              content: "La tâche déjà lancée a terminé.",
+              provider: "groq",
+              model: "test-model",
+            },
+          }
+    ));
   });
 
   it("arrête la mission après un échec sans exécuter les étapes suivantes", async () => {
@@ -151,36 +178,31 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
 
     expect(result.processedStepIds).toEqual([
       "step-001",
+      "step-002",
     ]);
 
-    expect(result.processedStepIds).not.toContain(
-      "step-002"
-    );
-
-    expect(result.processedSteps).toHaveLength(1);
+    expect(result.processedSteps).toHaveLength(2);
     expect(result.processedSteps[0].status).toBe("failed");
     expect(result.processedSteps[0].error).toBe(
       "Échec simulé du fournisseur IA."
     );
+    expect(result.processedSteps[1].status).toBe("completed");
 
     expect(result.mission.status).toBe("failed");
-    expect(result.mission.steps[1].status).toBe("ready");
+    expect(result.mission.steps[1].status).toBe("completed");
 
-    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
-
-    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledWith(
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(2);
+    for (const call of mocks.executeMissionStepWithAI.mock.calls) {
+      expect(call[1].reserved).toBe(true);
+      expect(call[1].verifyResult).toBe(true);
+    }
+    expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledWith(
       env.DB,
       {
         missionId,
-        stepId: "step-001",
+        stepIds: ["step-001", "step-002"],
         userId: identity.userId,
-        permissions: ["read", "prepare"],
-        agentId: "planner",
-        preparationOnly: true,
-        verifyResult: true,
-      },
-      expect.any(Object),
-      null
+      }
     );
 
     expect(mocks.getMission).toHaveBeenCalledTimes(2);
