@@ -363,7 +363,7 @@ function parseClarificationQuestions(content: string): string[] | null {
 }
 
 function extractHttpUrls(content: string): string[] {
-  const matches = content.match(/https?:\\/\\/[^\\s<>()\\]\\}]+/g) ?? [];
+  const matches = content.match(/https?:\/\/[^\s<>()\]}]+/g) ?? [];
   return matches.map((value) => value.replace(/[.,;:!?]+$/, ""));
 }
 
