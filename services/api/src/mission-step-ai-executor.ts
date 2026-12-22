@@ -26,7 +26,7 @@ import {
   isConsumedApprovalProof,
   type ConsumedApprovalProof,
 } from "./action-approvals.js";
-import { TavilySearchError, type TavilySearchResult } from "./tavily-search.js";
+import { TavilySearchError, type TavilySearchOptions, type TavilySearchResult } from "./tavily-search.js";
 
 export type MissionStepAIExecutionResult =
   | {
@@ -90,7 +90,7 @@ export interface MissionStepAIExecutionInput {
   /** Étape déjà réservée atomiquement par l'orchestrateur serveur. */
   reserved?: boolean;
   /** Recherche Web en lecture seule, injectée par le serveur. */
-  searchWeb?: (query: string) => Promise<TavilySearchResult[]>;
+  searchWeb?: (query: string, options?: TavilySearchOptions) => Promise<TavilySearchResult[]>;
 
   /**
    * Preuve opaque créée par le circuit serveur
@@ -365,6 +365,47 @@ function parseClarificationQuestions(content: string): string[] | null {
 function extractHttpUrls(content: string): string[] {
   const matches = content.match(/https?:\/\/[^\s<>()\]}]+/g) ?? [];
   return matches.map((value) => value.replace(/[.,;:!?]+$/, ""));
+}
+
+function extractRequiredOfficialDomains(text: string): string[] {
+  if (!/officiel|officielle/i.test(text)) return [];
+  return [...new Set(
+    [...text.matchAll(/\*\.([a-z0-9.-]+\.[a-z]{2,})/gi)]
+      .map((match) => match[1].toLowerCase())
+  )];
+}
+
+function sourceMatchesOfficialDomain(
+  source: TavilySearchResult,
+  domains: string[]
+): boolean {
+  try {
+    const hostname = new URL(source.url).hostname.toLowerCase();
+    return domains.some((domain) =>
+      hostname === domain || hostname.endsWith("." + domain)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isOfficialHomepageRequest(text: string): boolean {
+  return /(?:url|adresse).{0,80}(?:site|page d'accueil)|(?:site officiel).{0,80}(?:url|adresse)/i.test(text);
+}
+
+function hasOfficialHomepageSource(
+  sources: TavilySearchResult[],
+  domains: string[]
+): boolean {
+  return sources.some((source) => {
+    if (!sourceMatchesOfficialDomain(source, domains)) return false;
+    try {
+      const url = new URL(source.url);
+      return url.pathname.replace(/\/+$/, "") === "" && !url.search;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function materializeSearchCitations(
@@ -710,14 +751,40 @@ export async function executeMissionStepWithAI(
       if (!input.searchWeb) {
         throw new Error("La recherche Web n'est pas configurée pour cette mission.");
       }
-      const query = [
+      const searchContext = [
         mission.objective,
         step.title,
         step.description,
+      ].join(" — ");
+      const requiredOfficialDomains = extractRequiredOfficialDomains(searchContext);
+      const query = [
+        ...(requiredOfficialDomains.length > 0
+          ? ["URL exacte de la page d'accueil du site officiel", ...requiredOfficialDomains]
+          : []),
+        searchContext,
       ].join(" — ").slice(0, 1000);
-      webSearchResults = await input.searchWeb(query);
+      const fetchedSources = await input.searchWeb(
+        query,
+        requiredOfficialDomains.length > 0
+          ? { includeDomains: requiredOfficialDomains }
+          : undefined
+      );
+      webSearchResults = requiredOfficialDomains.length > 0
+        ? fetchedSources.filter((source) =>
+            sourceMatchesOfficialDomain(source, requiredOfficialDomains)
+          )
+        : fetchedSources;
       if (webSearchResults.length === 0) {
-        throw new Error("La recherche Web n'a retourné aucune source exploitable.");
+        throw new Error(requiredOfficialDomains.length > 0
+          ? `Aucune source n'a été trouvée sur les domaines officiels demandés : ${requiredOfficialDomains.join(", ")}.`
+          : "La recherche Web n'a retourné aucune source exploitable.");
+      }
+      if (
+        requiredOfficialDomains.length > 0 &&
+        isOfficialHomepageRequest(searchContext) &&
+        !hasOfficialHomepageSource(webSearchResults, requiredOfficialDomains)
+      ) {
+        throw new Error("La recherche ciblée n'a pas retourné l'URL exacte de la page d'accueil officielle ; aucune adresse principale ne sera déduite d'une page secondaire.");
       }
     }
 
