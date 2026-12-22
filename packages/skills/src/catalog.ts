@@ -30,7 +30,7 @@ const DEFAULT_SKILLS: SkillManifest[] = [
     version: "1.0.0",
     instructions:
       "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Ne déclenche aucune action.",
-    tools: [],
+    tools: ["web.search"],
     permissions: ["read"],
     tags: ["recherche", "analyse", "information"],
     aliases: [
