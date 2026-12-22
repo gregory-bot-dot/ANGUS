@@ -439,11 +439,22 @@ button.repo-tree-item:active {
   color: #aab8cf;
   line-height: 1.5;
 }
+.mission-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
 .mission-list-button {
   display: block;
-  width: 100%;
-  margin: 8px 0;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   text-align: left;
+}
+.mission-delete-button {
+  flex: 0 0 auto;
+  padding: 8px 10px;
 }
 .mission-actions {
   display: flex;
@@ -611,7 +622,10 @@ button.repo-tree-item:active {
 
   <div class="section-title">
     <h3>Historique des missions</h3>
-    <button id="mission-list-refresh" type="button">Actualiser la liste</button>
+    <div class="mission-actions">
+      <button id="mission-list-refresh" type="button">Actualiser</button>
+      <button id="mission-list-clear" type="button">Vider l'historique</button>
+    </div>
   </div>
   <div id="mission-list" aria-live="polite"></div>
 </section>
@@ -874,6 +888,7 @@ const missionSteps = document.getElementById("mission-steps");
 const missionRunButton = document.getElementById("mission-run-button");
 const missionRefreshButton = document.getElementById("mission-refresh-button");
 const missionListRefresh = document.getElementById("mission-list-refresh");
+const missionListClear = document.getElementById("mission-list-clear");
 const missionList = document.getElementById("mission-list");
 let activeMissionId = null;
 let activeMission = null;
@@ -1029,11 +1044,34 @@ async function loadMissionList() {
       return;
     }
     result.missions.forEach((mission) => {
+      const row = missionElement("div", "mission-history-row");
       const button = missionElement("button", "mission-list-button",
         `${mission.title} — ${missionStatusLabels[mission.status] || mission.status}`);
       button.type = "button";
       button.addEventListener("click", () => loadMission(mission.id));
-      missionList.append(button);
+      const remove = missionElement("button", "mission-delete-button", "Supprimer");
+      remove.type = "button";
+      remove.disabled = mission.status === "running";
+      remove.title = remove.disabled ? "Mission en cours : suppression indisponible" : "Supprimer cette mission";
+      remove.addEventListener("click", async () => {
+        if (!confirm("Supprimer définitivement cette mission et son historique ?")) return;
+        remove.disabled = true;
+        try {
+          await missionRequest("/missions/" + encodeURIComponent(mission.id), { method: "DELETE" });
+          if (activeMissionId === mission.id) {
+            activeMissionId = null;
+            activeMission = null;
+            missionCurrent.hidden = true;
+          }
+          missionStatus.textContent = "Mission supprimée.";
+          await loadMissionList();
+        } catch (error) {
+          missionStatus.textContent = error.message;
+          remove.disabled = false;
+        }
+      });
+      row.append(button, remove);
+      missionList.append(row);
     });
   } catch (error) {
     missionList.textContent = error.message;
@@ -1112,6 +1150,25 @@ missionRunButton.addEventListener("click", async () => {
 missionRefreshButton.addEventListener("click", () => {
   if (activeMissionId) loadMission(activeMissionId);
 });
+missionListClear.addEventListener("click", async () => {
+  if (!confirm("Vider définitivement l'historique ? Les missions en cours seront conservées.")) return;
+  missionListClear.disabled = true;
+  try {
+    const result = await missionRequest("/missions", { method: "DELETE" });
+    if (activeMission && activeMission.status !== "running") {
+      activeMissionId = null;
+      activeMission = null;
+      missionCurrent.hidden = true;
+    }
+    missionStatus.textContent = `${result.deleted} mission(s) supprimée(s). ${result.retainedRunning} mission(s) en cours conservée(s).`;
+    await loadMissionList();
+  } catch (error) {
+    missionStatus.textContent = error.message;
+  } finally {
+    missionListClear.disabled = false;
+  }
+});
+
 missionListRefresh.addEventListener("click", loadMissionList);
 
 // FIN ANGUS — Missions
