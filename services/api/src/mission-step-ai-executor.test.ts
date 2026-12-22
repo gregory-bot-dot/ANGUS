@@ -581,7 +581,7 @@ describe("ANGUS — Mission step AI executor", () => {
 
     expect(searchWeb).toHaveBeenCalledWith(
       expect.stringContaining("URL exacte de la page d'accueil du site officiel"),
-      { includeDomains: ["quimper.bzh", "quimper.fr"] }
+      { includeDomains: ["quimper.bzh"] }
     );
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
