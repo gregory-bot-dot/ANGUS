@@ -611,7 +611,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result).toMatchObject({
       status: "completed",
       result: {
-        content: "Horaires publiés par la mairie. https://www.quimper.bzh/603-contact-coordonnees-ville-de-quimper.htm Source :",
+        content: "Horaires publiés par la mairie. https://www.quimper.bzh/603-contact-coordonnees-ville-de-quimper.htm Source : ",
       },
     });
     expect(result.status === "completed" ? result.result.content : "").not.toContain(
