@@ -339,6 +339,11 @@ export function selectNextMissionAction(
     };
   }
 
+  const inputStep = mission.steps.find((step) => step.status === "needs_input");
+  if (inputStep) {
+    return { action: "awaiting_input", stepId: inputStep.id };
+  }
+
   if (mission.status === "failed") {
     const failedStep = mission.steps.find(
       (step) => step.status === "failed"
