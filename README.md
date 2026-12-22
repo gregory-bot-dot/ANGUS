@@ -49,6 +49,14 @@ AI HUB a vocation à devenir la passerelle IA commune : fournisseurs et modèles
 
 Migration prévue progressivement, sans interrompre la recherche Web actuellement fonctionnelle. Les connexions directes existantes ne seront retirées qu’après validation de bout en bout du relais AI HUB.
 
+Écosystème applicatif cible
+
+Family Hub, O P'tites Mouettes, Repas2 et les futures applications autorisées auront vocation à transmettre leurs demandes à ANGUS. ANGUS restera le coordinateur : il comprend la demande, applique les compétences métier, contrôle les permissions, sollicite AI HUB pour les capacités IA nécessaires, vérifie le résultat et le renvoie à l'application.
+
+Chaque application conserve ses données, son interface et ses règles métier. Aucun accès global aux données n'est accordé à ANGUS : les échanges sont limités par application et par permission. Les clés des fournisseurs restent exclusivement côté serveur dans AI HUB.
+
+Cette intégration est progressive et n'est pas encore déployée dans les applications.
+
 Infrastructure cible
 
 * Dépôt privé GitHub : gregory-bot-dot/ANGUS
