@@ -47,6 +47,12 @@ export type MissionStepAIExecutionResult =
       };
     }
   | {
+      status: "needs_input";
+      missionId: string;
+      stepId: string;
+      questions: string[];
+    }
+  | {
       status: "not_found";
     }
   | {
@@ -332,6 +338,27 @@ function buildSkillInstructions(
   });
 }
 
+function parseClarificationQuestions(content: string): string[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || !("angus_status" in parsed) ||
+      parsed.angus_status !== "needs_input") {
+    return null;
+  }
+  if (!("questions" in parsed) || !Array.isArray(parsed.questions) ||
+      parsed.questions.length === 0 || parsed.questions.length > 12 ||
+      parsed.questions.some((question) =>
+        typeof question !== "string" || !question.trim() || question.length > 500
+      )) {
+    throw new Error("Format de clarification invalide.");
+  }
+  return parsed.questions.map((question) => question.trim());
+}
+
 function buildExecutionMessage(
   mission: Mission,
   step: MissionStep,
@@ -401,8 +428,10 @@ function buildExecutionMessage(
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
     "- N'invente pas de résultat ni d'action externe.",
-    "- Si une information manque, indique-le clairement.",
-    "- Fournis un résultat structuré et exploitable.",
+    "- Si des informations personnelles indispensables manquent, ne les invente pas.",
+    "- Dans ce cas, réponds uniquement avec le JSON {\"angus_status\":\"needs_input\",\"questions\":[\"question précise\"]}.",
+    "- Ne demande pas des informations que tu peux déduire du contexte déjà fourni.",
+    "- Sinon, fournis un résultat structuré et exploitable, sans enveloppe JSON obligatoire.",
   ].join("\n");
 }
 
@@ -624,6 +653,40 @@ export async function executeMissionStepWithAI(
       missionId: input.missionId,
       stepId: input.stepId,
       error: errorMessage,
+    };
+  }
+
+  let clarificationQuestions: string[] | null;
+  try {
+    clarificationQuestions = parseClarificationQuestions(content);
+  } catch {
+    const errorMessage = "Le moteur IA a retourné une demande de précisions invalide.";
+    await transitionMissionStep(database, {
+      missionId: input.missionId,
+      stepId: input.stepId,
+      userId: input.userId,
+      transition: "fail",
+      error: errorMessage,
+    });
+    return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+  }
+
+  if (clarificationQuestions) {
+    const waiting = await transitionMissionStep(database, {
+      missionId: input.missionId,
+      stepId: input.stepId,
+      userId: input.userId,
+      transition: "request_input",
+      questions: clarificationQuestions,
+    });
+    if (waiting.status !== "updated") {
+      throw new Error("Impossible d'enregistrer les précisions attendues.");
+    }
+    return {
+      status: "needs_input",
+      missionId: input.missionId,
+      stepId: input.stepId,
+      questions: clarificationQuestions,
     };
   }
 
