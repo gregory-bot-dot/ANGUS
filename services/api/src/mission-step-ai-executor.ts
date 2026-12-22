@@ -561,6 +561,8 @@ function buildExecutionMessage(
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
     "- Cite chaque source Web uniquement avec sa référence exacte, par exemple [Source 1] ou [Source 2].",
+    "- Si la consigne demande l'URL du site officiel et qu'un domaine officiel est indiqué, utilise la source correspondant à la page d'accueil exacte ; ne remplace jamais cette adresse par une page secondaire.",
+    "- Si aucune page d'accueil officielle n'est présente dans les sources, indique que l'adresse principale n'a pas pu être confirmée ; ne la déduis pas.",
     "- Ne rédige, ne recopie et ne reconstruis aucune URL : le serveur ajoutera automatiquement l'URL exacte associée à chaque référence.",
     "- N'invente aucune référence : utilise uniquement les références [Source N] présentes dans les sources fournies.",
     "- N'invente pas de résultat ni d'action externe.",
