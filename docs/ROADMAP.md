@@ -34,6 +34,23 @@ ARCHITECTURE CIBLE ANGUS / AI HUB
 * La recherche Tavily reste dans ANGUS pendant cette première migration afin de préserver la recherche actuellement fonctionnelle. Son éventuelle centralisation fera l’objet d’une décision distincte.
 * Les permissions propres à ANGUS, les validations humaines et les autorisations d’actions sensibles restent sous le contrôle d’ANGUS.
 
+ARCHITECTURE CIBLE DE L’ÉCOSYSTÈME APPLICATIF
+
+Objectif : faire d’ANGUS le point d’entrée intelligent commun des applications, et d’AI HUB le gestionnaire central des capacités et fournisseurs IA.
+
+* Applications concernées : Family Hub, O P’tites Mouettes, Repas2 et les futures applications autorisées.
+* Chaque application transmet ses demandes à ANGUS au moyen d’un contrat d’intégration commun et authentifié.
+* ANGUS comprend la demande, applique les compétences et règles métier adaptées, coordonne les agents, consulte uniquement les données explicitement autorisées par l’application, puis vérifie le résultat.
+* Lorsqu’une capacité IA est nécessaire, ANGUS sollicite AI HUB côté serveur. AI HUB choisit le fournisseur et le modèle, exécute l’appel et retourne le résultat à ANGUS.
+* ANGUS renvoie ensuite à l’application un résultat structuré adapté à son interface et à son domaine.
+* Chaque application conserve ses données, son interface, ses fonctions métier et ses règles d’accès. L’intégration à ANGUS ne crée aucun accès global implicite aux données.
+* Les autorisations sont limitées par application, utilisateur, opération et niveau de sensibilité. Les actions sensibles restent soumises à approbation.
+* Les applications ne reçoivent jamais les clés API des fournisseurs. Les secrets restent dans AI HUB et ne sont jamais exposés au navigateur.
+
+Ordre de migration : définir le contrat ANGUS ↔ AI HUB ; valider les appels IA d’ANGUS via AI HUB ; définir le contrat commun application ↔ ANGUS ; intégrer une application pilote ; tester l’isolation des données et les permissions ; étendre ensuite aux autres applications.
+
+Cette architecture est une cible progressive : elle ne signifie pas que les applications sont déjà connectées à ANGUS ni que les appels IA d’ANGUS passent déjà obligatoirement par AI HUB.
+
 
 ⸻
 
