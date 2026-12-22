@@ -777,16 +777,16 @@ export async function executeMissionStepWithAI(
           )
         : fetchedSources;
       if (webSearchResults.length === 0) {
-        throw new Error(requiredOfficialDomains.length > 0
+        throw new TavilySearchError(requiredOfficialDomains.length > 0
           ? `Aucune source n'a été trouvée sur les domaines officiels demandés : ${requiredOfficialDomains.join(", ")}.`
-          : "La recherche Web n'a retourné aucune source exploitable.");
+          : "La recherche Web n'a retourné aucune source exploitable.", "UPSTREAM_ERROR");
       }
       if (
         requiredOfficialDomains.length > 0 &&
         isOfficialHomepageRequest(searchContext) &&
         !hasOfficialHomepageSource(webSearchResults, requiredOfficialDomains)
       ) {
-        throw new Error("La recherche ciblée n'a pas retourné l'URL exacte de la page d'accueil officielle ; aucune adresse principale ne sera déduite d'une page secondaire.");
+        throw new TavilySearchError("La recherche ciblée n'a pas retourné l'URL exacte de la page d'accueil officielle ; aucune adresse principale ne sera déduite d'une page secondaire.", "UPSTREAM_ERROR");
       }
     }
 
