@@ -231,8 +231,8 @@ MISSIONS	Travaux confiés à ANGUS et résultats
 ACTIONS	Opérations préparées et approbations
 ACTIVITY	Chronologie globale des événements
 CONVERSATIONS	Historique et reprise des échanges
-AI ROUTER	Sélection des fournisseurs et modèles
-API MANAGER	Gestion des clés, quotas et disponibilités
+AI HUB CLIENT	Appels IA via la passerelle centrale AI HUB
+INTEGRATION MONITOR	État des connecteurs applicatifs autorisés (hors fournisseurs IA)
 AGENT MANAGER	Agents spécialisés
 TOOLS MANAGER	Outils et intégrations
 WEB RESEARCH	Recherche et analyse Internet
@@ -281,11 +281,13 @@ Critère de fin : une mission simple peut être exécutée de bout en bout, avec
 
 ⸻
 
-5. CHANTIER PRIORITAIRE — FOURNISSEURS IA
+5. CHANTIER PRIORITAIRE — PASSERELLE ANGUS → AI HUB
 
-Objectif : construire un gestionnaire centralisé et indépendant des fournisseurs.
+Objectif : faire d’AI HUB l’unique gestionnaire central des fournisseurs et modèles IA de l’écosystème. ANGUS conserve un client de passerelle et les règles de décision propres aux missions, mais ne maintient pas un second registre de fournisseurs ou de clés IA.
 
-5.1 Fournisseurs existants
+5.1 Fournisseurs déjà utilisés — gestion centralisée dans AI HUB
+
+Les connexions Groq et OpenRouter existent actuellement dans ANGUS. Elles constituent l’état de départ à migrer progressivement ; elles ne doivent pas être dupliquées durablement dans les deux systèmes.
 
 Groq
 
@@ -329,7 +331,9 @@ Travaux :
 
 Documentation : https://openrouter.ai/docs
 
-5.2 Nouveaux fournisseurs à étudier
+5.2 Nouveaux fournisseurs à étudier pour AI HUB
+
+Les évaluations et intégrations de fournisseurs ci-dessous relèvent du gestionnaire AI HUB. ANGUS ne doit pas intégrer directement ces fournisseurs.
 
 Google Gemini API
 
@@ -405,7 +409,9 @@ Source de découverte : https://www.aixploria.com/
 
 AIxploria sert à découvrir des outils et services. La présence d’un outil dans l’annuaire ne garantit ni l’existence d’une API ni sa gratuité.
 
-5.4 Gestionnaire intelligent des fournisseurs — AI ROUTER
+5.4 Gestionnaire intelligent des fournisseurs — AI HUB
+
+Responsabilité d’AI HUB, partagée par toutes les applications autorisées. ANGUS ne possède pas de gestionnaire fournisseur concurrent.
 
 Fonctionnalités attendues :
 
@@ -425,28 +431,34 @@ Fonctionnalités attendues :
 * [ ]	Enregistrer les erreurs et les consommations.
 * [ ]	Permettre l’activation et la désactivation des fournisseurs.
 
-Architecture cible — centralisation via AI HUB
+Architecture et responsabilités
 
-Le gestionnaire des fournisseurs et des clés devient une responsabilité partagée centralisée dans AI HUB. ANGUS conserve un adaptateur client léger et un contrat stable vers AI HUB ; il ne conserve pas durablement un second registre concurrent de clés fournisseurs.
+* AI HUB détient le registre des fournisseurs et modèles, les clés, les tests de connexion, les quotas, le routage, les règles de gratuité et les mécanismes de secours.
+* ANGUS transmet une demande IA à AI HUB avec le contexte strictement nécessaire, le type de tâche et les contraintes de modèle/coût autorisées.
+* AI HUB retourne un résultat normalisé, l’identification du modèle/fournisseur utilisé et les informations d’usage disponibles ; il ne retourne jamais les secrets.
+* Les secrets fournisseurs restent exclusivement côté serveur dans AI HUB. Aucun secret fournisseur n’est transmis au navigateur ni à ANGUS.
 
 Étapes obligatoires :
-* [ ] Auditer tous les appels IA directs effectués par ANGUS.
-* [ ] Définir le contrat API sécurisé entre ANGUS et AI HUB.
-* [ ] Vérifier l’authentification de service, l’isolation des utilisateurs et les permissions.
-* [ ] Migrer progressivement les appels de génération et de planification.
-* [ ] Tester le fournisseur principal, le secours, les quotas et les erreurs.
-* [ ] Vérifier les journaux et la consommation sans exposer les secrets.
-* [ ] Retirer les connexions directes ANGUS uniquement après validation complète.
+* [ ] Cartographier tous les appels IA directs effectués par ANGUS et leurs dépendances.
+* [ ] Définir le contrat stable de requête/réponse ANGUS ↔ AI HUB et sa version.
+* [ ] Définir une authentification serveur-à-serveur et une identité distincte par application cliente.
+* [ ] Limiter chaque identité aux opérations, modèles et quotas autorisés ; isoler les données et journaux par utilisateur/application.
+* [ ] Étudier une liaison Cloudflare Service Binding si les Workers sont compatibles et dans le même compte ; sinon utiliser une API HTTPS authentifiée.
+* [ ] Migrer d’abord un parcours non sensible, puis la génération et la planification.
+* [ ] Tester Groq, OpenRouter, les erreurs 429/5xx, les délais, les réponses invalides et le secours réel.
+* [ ] Vérifier les coûts/quota et interdire toute bascule automatique vers un fournisseur payant.
+* [ ] Vérifier les journaux, les limites et l’absence de secrets dans les réponses.
+* [ ] Retirer les connexions directes ANGUS seulement après validation fonctionnelle et sécurité.
 
-Critère de fin : ANGUS peut utiliser plusieurs fournisseurs au moyen d’une interface commune sans modifier le fonctionnement du CORE.
+Critère de fin : tous les appels IA concernés d’ANGUS passent par AI HUB, sans modifier le fonctionnement du CORE ni exposer les secrets.
 
 ⸻
 
-6. API MANAGER — SUPERVISION DES SERVICES
+6. SUPERVISION DES CONNECTEURS ET SERVICES
 
 Priorité : élevée.
 
-Créer un tableau de bord centralisé pour superviser les fournisseurs IA et les autres APIs.
+Séparer clairement les responsabilités : AI HUB supervise les fournisseurs et modèles IA ; ANGUS supervise les connexions aux applications et services métier. ANGUS peut afficher un état synthétique des capacités IA fourni par AI HUB, sans administrer les clés ni modifier le routage fournisseur.
 
 Fonctionnalités :
 
@@ -460,9 +472,10 @@ Fonctionnalités :
 * [ ]	Détection des limitations.
 * [ ]	Alertes de disponibilité.
 * [ ]	Estimation des coûts éventuels.
-* [ ]	Gestion des clés API.
-* [ ]	Activation et désactivation des connexions.
-* [ ]	Affichage des permissions associées.
+* [ ]	Affichage des permissions associées aux connecteurs applicatifs.
+* [ ]	Affichage en lecture seule de l’état IA remonté par AI HUB.
+
+La gestion, l’ajout, la rotation et la révocation des clés des fournisseurs IA restent exclusivement dans AI HUB.
 
 Règles :
 
@@ -879,7 +892,7 @@ Permettre à ANGUS de se connecter aux applications créées par l’utilisateur
 
 * [ ]	Enregistrer plusieurs connexions API.
 * [ ]	Distinguer les fournisseurs IA des applications connectées.
-* [ ]	Gérer les clés API, OAuth et jetons dédiés.
+* [ ]	Gérer les identifiants OAuth et jetons dédiés aux applications connectées ; les clés des fournisseurs IA relèvent exclusivement d’AI HUB.
 * [ ]	Chiffrer les secrets exclusivement côté serveur.
 * [ ]	Ajouter et modifier des connexions.
 * [ ]	Tester les connexions.
@@ -1143,7 +1156,7 @@ Cet ordre tient compte de l’existant et des dépendances techniques.
 Ordre	Chantier	Priorité
 1	Diagnostiquer les échecs CI et déploiement, puis stabiliser le socle	Critique
 2	Consolider le cycle de vie et l’orchestration des missions	Critique
-3	Finaliser AI Router et API Manager sans duplication	Critique
+3	Finaliser la passerelle ANGUS → AI HUB et la supervision des connecteurs sans duplication	Critique
 4	Développer la mémoire intelligente	Critique
 5	Développer et valider les outils métier et leurs contrôles	Élevée
 6	Intégrer la recherche Web	Élevée
@@ -1201,8 +1214,8 @@ Phase 4 — Construire une mémoire transversale
 
 Phase 5 — Connecter les IA et services utiles
 
-* Plusieurs fournisseurs et clés API.
-* Évaluation des capacités, quotas, coûts et confidentialité.
+* Plusieurs fournisseurs IA et clés gérés centralement dans AI HUB.
+* Évaluation des capacités, quotas, coûts et confidentialité par AI HUB ; ANGUS consomme les capacités autorisées.
 * Intégrations choisies pour leur utilité réelle.
 
 Phase 6 — Développer la coordination intelligente
@@ -1298,7 +1311,7 @@ PROCHAINE ÉTAPE TECHNIQUE
 
 1. Maintenir la base vérifiée : CI et déploiement Cloudflare réussis sur le dernier commit contrôlé ; refaire les vérifications après chaque évolution.
 2. Finaliser l’orchestration des missions : exécution séquentielle fiable, puis parallèle et hybride avec sélection automatique du mode, contrôle des dépendances, approbations et vérification des résultats.
-3. Auditer puis préparer la passerelle ANGUS → AI HUB pour centraliser les fournisseurs IA, les clés, les quotas et le secours, sans toucher à la recherche Tavily fonctionnelle.
+3. Auditer puis préparer la passerelle ANGUS → AI HUB : AI HUB gère les fournisseurs, clés, modèles, quotas et secours ; ANGUS ne conserve que son client d’accès et ses politiques de mission, sans toucher à la recherche Tavily fonctionnelle.
 4. Reprendre ensuite la mémoire intelligente, les connexions d’applications et les autres chantiers selon les dépendances.
 
 En parallèle, préparer les études comparatives sur les fournisseurs IA gratuits, la recherche Web et les solutions de mémoire. Toute modification de code reste soumise à une présentation préalable et à l’approbation de l’utilisateur.
