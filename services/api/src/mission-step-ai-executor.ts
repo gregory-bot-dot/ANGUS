@@ -367,6 +367,47 @@ function extractHttpUrls(content: string): string[] {
   return matches.map((value) => value.replace(/[.,;:!?]+$/, ""));
 }
 
+function materializeSearchCitations(
+  content: string,
+  sources: TavilySearchResult[]
+): { content: string; error: string | null } {
+  if (sources.length === 0) return { content, error: null };
+
+  let citationCount = 0;
+  let invalidReference = false;
+  const materialized = content.replace(
+    /\[Source\s+(\d+)\]/gi,
+    (_match, rawIndex: string) => {
+      const index = Number(rawIndex) - 1;
+      const source = Number.isInteger(index) ? sources[index] : undefined;
+      if (!source) {
+        invalidReference = true;
+        return _match;
+      }
+      citationCount += 1;
+      return source.url;
+    }
+  );
+
+  if (invalidReference) {
+    return {
+      content,
+      error: "Le résultat contient une référence de source inconnue.",
+    };
+  }
+  if (citationCount === 0) {
+    return {
+      content,
+      error: "Le résultat ne cite aucune source avec une référence [Source N].",
+    };
+  }
+
+  return {
+    content: materialized,
+    error: validateSearchCitations(materialized, sources),
+  };
+}
+
 function validateSearchCitations(
   content: string,
   sources: TavilySearchResult[]
@@ -460,8 +501,8 @@ function buildExecutionMessage(
           "",
           "SOURCES ISSUES DE LA RECHERCHE WEB (à citer dans le résultat) :",
           ...webSearchResults.flatMap((source, index) => [
-            `Source ${index + 1} : ${source.title}`,
-            `URL : ${source.url}`,
+            `Référence de citation : [Source ${index + 1}]`,
+            `Titre : ${source.title}`,
             `Date de publication : ${source.publishedDate ?? "Non précisée"}`,
             `Extrait : ${source.content.slice(0, 3000)}`,
           ]),
@@ -472,9 +513,9 @@ function buildExecutionMessage(
     "- Travaille uniquement sur cette étape.",
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
-    "- Pour chaque source Web, recopie l'URL complète exactement comme elle apparaît dans les résultats fournis, caractère par caractère.",
-    "- Ne raccourcis, ne corrige, ne reconstruis et ne devine jamais une URL.",
-    "- N'inclus aucune URL qui n'apparaît pas à l'identique dans les résultats Web fournis.",
+    "- Cite chaque source Web uniquement avec sa référence exacte, par exemple [Source 1] ou [Source 2].",
+    "- Ne rédige, ne recopie et ne reconstruis aucune URL : le serveur ajoutera automatiquement l'URL exacte associée à chaque référence.",
+    "- N'invente aucune référence : utilise uniquement les références [Source N] présentes dans les sources fournies.",
     "- N'invente pas de résultat ni d'action externe.",
     "- Si des informations personnelles indispensables manquent, ne les invente pas.",
     "- Dans ce cas, réponds uniquement avec le JSON {\"angus_status\":\"needs_input\",\"questions\":[\"question précise\"]}.",
@@ -762,6 +803,22 @@ export async function executeMissionStepWithAI(
     };
   }
 
+  const citationMaterialization = materializeSearchCitations(
+    content.trim(),
+    webSearchResults
+  );
+  if (citationMaterialization.error) {
+    const errorMessage = `Vérification refusée : ${citationMaterialization.error}`;
+    await transitionMissionStep(database, {
+      missionId: input.missionId,
+      stepId: input.stepId,
+      userId: input.userId,
+      transition: "fail",
+      error: errorMessage,
+    });
+    return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+  }
+
   const result: {
     content: string;
     provider: string;
@@ -775,7 +832,7 @@ export async function executeMissionStepWithAI(
       model: string;
     };
   } = {
-    content: content.trim(),
+    content: citationMaterialization.content,
     provider: activeProvider.id,
     model: activeProvider.model,
   };
