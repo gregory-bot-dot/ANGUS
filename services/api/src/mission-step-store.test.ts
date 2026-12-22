@@ -482,6 +482,47 @@ describe("ANGUS — Mission step store", () => {
     );
   });
 
+  it("conserve l'état échoué si une autre étape parallèle se termine ensuite", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "running";
+    mission.steps[1].status = "running";
+    mission.steps[1].dependsOn = [];
+
+    const mock = createDatabase(mission);
+
+    const failed = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "fail",
+        error: "Échec d'une étape parallèle",
+      },
+      fixedDate
+    );
+
+    expect(failed.status).toBe("updated");
+    expect(mock.getMission().status).toBe("failed");
+
+    const completed = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-002",
+        userId: "user-001",
+        transition: "complete",
+        result: { content: "Autre étape terminée" },
+      },
+      fixedDate
+    );
+
+    expect(completed.status).toBe("updated");
+    expect(mock.getMission().status).toBe("failed");
+    expect(mock.getMission().steps[0].status).toBe("failed");
+    expect(mock.getMission().steps[1].status).toBe("completed");
+  });
+
   it("enregistre l'échec et son motif", async () => {
     const mission = createMission();
     mission.steps[0].status = "running";
