@@ -5,10 +5,7 @@ import type { PermissionsDatabase } from "./permissions.js";
 import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
 import { searchWithTavily } from "./tavily-search.js";
 import type { MissionDatabase } from "./mission-store.js";
-import {
-  createAIProvider,
-  createFallbackProvider,
-} from "./providers/factory.js";
+import { createUserAIProviders } from "./provider-registry.js";
 import {
   executeMissionStepWithAI,
   type MissionStepAIExecutionDatabase,
@@ -126,8 +123,8 @@ export async function handleMissionStepAIPreparationRequest(
   }
 
   try {
-    const provider = createAIProvider(env);
-    const fallbackProvider = createFallbackProvider(env);
+    const { primary: provider, fallback: fallbackProvider } =
+      await createUserAIProviders(env.DB, identity.userId, env);
 
     const result = await executeMissionStepWithAI(
       env.DB,
