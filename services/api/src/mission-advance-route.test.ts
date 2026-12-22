@@ -953,6 +953,7 @@ describe("ANGUS — Orchestration des missions", () => {
 
     expect(response?.status).toBe(200);
     expect(result.outcome).toBe("mission_completed");
+    expect(result.collaborationMode).toBe("parallel");
     expect(result.processedStepIds).toEqual(["step-001", "step-002"]);
     expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledWith(
       env.DB,
@@ -964,6 +965,62 @@ describe("ANGUS — Orchestration des missions", () => {
       expect(call[1].verifyResult).toBe(true);
       expect(call[1].preparationOnly).toBe(true);
     }
+  });
+
+  it("exécute les couches hybrides en parallèle puis séquentiellement", async () => {
+    const first = createMission().steps[0];
+    const second = { ...first, id: "step-002", title: "Deuxième étape" };
+    const third = {
+      ...first,
+      id: "step-003",
+      title: "Étape dépendante",
+      status: "pending",
+      dependsOn: ["step-001"],
+    };
+    const initialMission = createMission({ steps: [first, second, third] });
+    const afterParallelLayer = createMission({
+      status: "running",
+      steps: [
+        { ...first, status: "completed", result: { content: "Résultat 1" } },
+        { ...second, status: "completed", result: { content: "Résultat 2" } },
+        { ...third, status: "ready" },
+      ],
+    });
+    const completedMission = createMission({
+      status: "completed",
+      steps: [
+        { ...first, status: "completed", result: { content: "Résultat 1" } },
+        { ...second, status: "completed", result: { content: "Résultat 2" } },
+        { ...third, status: "completed", result: { content: "Résultat 3" } },
+      ],
+    });
+    mocks.getMission
+      .mockResolvedValueOnce(initialMission)
+      .mockResolvedValueOnce(afterParallelLayer)
+      .mockResolvedValueOnce(completedMission);
+    mocks.executeMissionStepWithAI.mockImplementation(async (_database, input) => ({
+      status: "completed",
+      missionId: input.missionId,
+      stepId: input.stepId,
+      result: { content: `Résultat ${input.stepId}`, provider: "groq", model: "test-model" },
+    }));
+
+    const response = await handleMissionAdvanceRequest(createRequest(), env);
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("mission_completed");
+    expect(result.collaborationMode).toBe("hybrid");
+    expect(result.processedStepIds).toEqual(["step-001", "step-002", "step-003"]);
+    expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledTimes(1);
+    expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledWith(
+      env.DB,
+      { missionId: "mission-001", stepIds: ["step-001", "step-002"], userId: identity.userId }
+    );
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(3);
+    expect(mocks.executeMissionStepWithAI.mock.calls[0][1].reserved).toBe(true);
+    expect(mocks.executeMissionStepWithAI.mock.calls[1][1].reserved).toBe(true);
+    expect(mocks.executeMissionStepWithAI.mock.calls[2][1].reserved).toBeUndefined();
   });
 
   it("arrête l'enchaînement lorsqu'une étape suivante attend une approbation", async () => {
