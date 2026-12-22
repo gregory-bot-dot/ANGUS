@@ -46,8 +46,12 @@ export async function searchWithTavily(
   userId: string,
   env: TavilyEnvironment,
   query: string,
+  options: TavilySearchOptions = {},
 ): Promise<TavilySearchResult[]> {
   const normalizedQuery = query.trim();
+  const includeDomains = [...new Set((options.includeDomains ?? [])
+    .map((domain) => domain.trim().toLowerCase())
+    .filter((domain) => /^[a-z0-9.-]+$/.test(domain)))];
   if (!normalizedQuery || normalizedQuery.length > 1000) {
     throw new TavilySearchError(
       "La recherche doit contenir entre 1 et 1 000 caractères.",
