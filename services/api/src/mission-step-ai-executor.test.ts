@@ -544,7 +544,7 @@ describe("ANGUS — Mission step AI executor", () => {
   it("cible les domaines officiels et exige la page d'accueil exacte", async () => {
     const mission = createMission({ toolIds: ["web.search"] });
     mission.steps[0].description =
-      "Identifier l'URL du site officiel (*.quimper.bzh ou *.quimper.fr).";
+      "Identifier l'URL du site officiel quimper.bzh.";
     const mock = createDatabase(mission);
     const provider = createProvider(
       "groq",
@@ -587,6 +587,9 @@ describe("ANGUS — Mission step AI executor", () => {
       expect.objectContaining({
         message: expect.stringContaining("https://www.quimper.bzh/"),
       })
+    );
+    expect(vi.mocked(provider.generate).mock.calls[0][0].message).not.toContain(
+      "example.com/quimper"
     );
     expect(result).toMatchObject({
       status: "completed",
