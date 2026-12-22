@@ -535,7 +535,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining(
-          "cite chaque source Web uniquement avec sa référence exacte"
+          "Cite chaque source Web uniquement avec sa référence exacte"
         ),
       })
     );
