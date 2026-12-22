@@ -7,6 +7,7 @@ import type {
 export type MissionOrchestrationDecision =
   | { action: "execute"; stepId: string }
   | { action: "approval_required"; stepId: string }
+  | { action: "awaiting_input"; stepId: string }
   | { action: "retry_requires_approval"; stepId: string }
   | { action: "in_progress"; stepId: string }
   | { action: "waiting_dependencies"; stepIds: string[] }
@@ -31,6 +32,7 @@ function isValidMissionStructure(mission: Mission): boolean {
     "draft",
     "planned",
     "awaiting_approval",
+    "awaiting_input",
     "running",
     "paused",
     "completed",
@@ -42,6 +44,7 @@ function isValidMissionStructure(mission: Mission): boolean {
     "pending",
     "ready",
     "awaiting_approval",
+    "needs_input",
     "running",
     "completed",
     "failed",
@@ -152,6 +155,7 @@ function isMissionStateConsistent(mission: Mission): boolean {
   const hasRunning = statuses.includes("running");
   const hasFailed = statuses.includes("failed");
   const hasApproval = statuses.includes("awaiting_approval");
+  const hasInputRequest = statuses.includes("needs_input");
 
   switch (mission.status) {
     case "planned":
@@ -169,11 +173,15 @@ function isMissionStateConsistent(mission: Mission): boolean {
       );
 
     case "awaiting_approval":
-      return hasApproval && !hasRunning && !hasFailed;
+      return hasApproval && !hasRunning && !hasFailed && !hasInputRequest;
+
+    case "awaiting_input":
+      return hasInputRequest && !hasRunning && !hasFailed && !hasApproval;
 
     case "running":
       return (
         !hasApproval &&
+        !hasInputRequest &&
         (!hasFailed || hasRunning) &&
         statuses.some(
           (status) =>
@@ -292,6 +300,13 @@ export function selectNextMissionAction(
 
   if (mission.status === "draft") {
     return { action: "not_started" };
+  }
+
+  if (mission.status === "awaiting_input") {
+    const step = mission.steps.find((item) => item.status === "needs_input");
+    return step
+      ? { action: "awaiting_input", stepId: step.id }
+      : { action: "blocked", reason: "Précisions attendues sans étape correspondante." };
   }
 
   if (mission.status === "awaiting_approval") {
