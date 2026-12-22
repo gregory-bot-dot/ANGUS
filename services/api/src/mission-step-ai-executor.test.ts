@@ -581,9 +581,16 @@ describe("ANGUS — Mission step AI executor", () => {
     const provider = createProvider(
       "groq",
       "research-model",
-      vi.fn().mockResolvedValue(
-        "Horaires publiés par la mairie. [Source 1] Source : https://www.quimper.bzh/603-contact.htm"
-      )
+      vi.fn()
+        .mockResolvedValueOnce(
+          "Horaires publiés par la mairie. [Source 1] Source : https://www.quimper.bzh/603-contact.htm"
+        )
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            verdict: "pass",
+            feedback: "La source Tavily exacte est conservée et l'URL inventée a été retirée.",
+          })
+        )
     );
     const searchWeb = vi.fn().mockResolvedValue([
       {
