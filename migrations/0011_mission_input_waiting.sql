@@ -13,6 +13,7 @@ CREATE TABLE mission_step_events_new (
         'started',
         'completed',
         'failed',
+        'approved',
         'input_requested',
         'input_provided'
       )
@@ -21,6 +22,8 @@ CREATE TABLE mission_step_events_new (
   to_status TEXT NOT NULL
     CHECK (
       to_status IN (
+        'pending',
+        'ready',
         'running',
         'completed',
         'failed',
