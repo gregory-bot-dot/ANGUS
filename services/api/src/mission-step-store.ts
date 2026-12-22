@@ -572,6 +572,15 @@ export async function reserveReadyMissionSteps(
     return { status: "not_found_or_conflict" };
   }
 
+  // La limite porte sur toutes les étapes actives de la mission,
+  // pas seulement sur le lot demandé par cet appel.
+  const alreadyRunning = mission.steps.filter(
+    (step) => step.status === "running"
+  ).length;
+  if (alreadyRunning + uniqueIds.length > 5) {
+    return { status: "not_found_or_conflict" };
+  }
+
   const selectedSteps = uniqueIds.map((stepId) => {
     const matches = mission.steps.filter((step) => step.id === stepId);
     if (matches.length !== 1) return null;
