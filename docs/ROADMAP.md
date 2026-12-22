@@ -302,11 +302,9 @@ Utilisations envisagées :
 
 Travaux :
 
-* [ ]	Conserver l’intégration existante.
-* [ ]	Vérifier les modèles disponibles.
-* [ ]	Suivre les quotas.
-* [ ]	Gérer les erreurs 429.
-* [ ]	Optimiser le mécanisme de secours.
+* [ ]	Préserver les appels actuels pendant la migration.
+* [ ]	Reprendre dans AI HUB la gestion des modèles, quotas et erreurs 429.
+* [ ]	Valider le mécanisme de secours depuis AI HUB avant de retirer l’intégration directe d’ANGUS.
 
 Documentation : https://console.groq.com/docs
 
@@ -323,11 +321,10 @@ Utilisations envisagées :
 
 Travaux :
 
-* [ ]	Conserver l’intégration existante.
-* [ ]	Identifier les modèles gratuits disponibles.
-* [ ]	Gérer les modèles indisponibles.
-* [ ]	Surveiller les limites de requêtes.
-* [ ]	Empêcher l’utilisation automatique de modèles payants.
+* [ ]	Préserver l’intégration actuelle pendant la migration.
+* [ ]	Identifier dans AI HUB les modèles gratuits disponibles.
+* [ ]	Gérer les modèles indisponibles et les limites de requêtes dans AI HUB.
+* [ ]	Empêcher dans AI HUB toute utilisation ou bascule automatique vers un modèle payant.
 
 Documentation : https://openrouter.ai/docs
 
@@ -351,8 +348,8 @@ Travaux :
 * [ ]	Vérifier les quotas par modèle.
 * [ ]	Vérifier les conditions de confidentialité.
 * [ ]	Vérifier les restrictions d’utilisation.
-* [ ]	Tester la compatibilité avec ANGUS.
-* [ ]	Étudier le mécanisme de secours.
+* [ ]	Tester la compatibilité avec AI HUB et son contrat fournisseur.
+* [ ]	Étudier le mécanisme de secours dans AI HUB.
 
 Documentation : https://ai.google.dev/gemini-api/docs
 
@@ -372,7 +369,7 @@ Travaux :
 * [ ]	Vérifier les conditions du compte Cloudflare.
 * [ ]	Évaluer les performances.
 * [ ]	Comparer les coûts éventuels.
-* [ ]	Étudier l’intégration directe au Worker ANGUS.
+* [ ]	Étudier l’intégration au Worker AI HUB afin que les applications clientes n’appellent pas directement ce fournisseur.
 
 Documentation : https://developers.cloudflare.com/workers-ai/
 
@@ -396,7 +393,7 @@ Travaux :
 
 Documentation : https://docs.cohere.com/
 
-5.3 Autres fournisseurs à découvrir
+5.3 Autres fournisseurs à découvrir pour AI HUB
 
 * [ ]	Identifier de nouveaux fournisseurs IA.
 * [ ]	Étudier les APIs compatibles OpenAI.
@@ -460,20 +457,15 @@ Priorité : élevée.
 
 Séparer clairement les responsabilités : AI HUB supervise les fournisseurs et modèles IA ; ANGUS supervise les connexions aux applications et services métier. ANGUS peut afficher un état synthétique des capacités IA fourni par AI HUB, sans administrer les clés ni modifier le routage fournisseur.
 
-Fonctionnalités :
+Fonctionnalités côté ANGUS :
 
-* [ ]	Liste des fournisseurs et services connectés.
-* [ ]	État des connexions.
-* [ ]	Date du dernier test.
-* [ ]	Modèles disponibles.
-* [ ]	Quotas connus.
-* [ ]	Consommation.
-* [ ]	Historique des erreurs.
-* [ ]	Détection des limitations.
-* [ ]	Alertes de disponibilité.
-* [ ]	Estimation des coûts éventuels.
-* [ ]	Affichage des permissions associées aux connecteurs applicatifs.
-* [ ]	Affichage en lecture seule de l’état IA remonté par AI HUB.
+* [ ]	Liste des applications et services métier connectés.
+* [ ]	État des connexions et date du dernier test.
+* [ ]	Historique des erreurs et détection des indisponibilités.
+* [ ]	Affichage des permissions associées à chaque connecteur.
+* [ ]	Affichage en lecture seule de l’état des fournisseurs IA remonté par AI HUB (disponibilité, modèles autorisés, quotas et consommation lorsqu’ils sont fournis).
+
+Les clés, modèles, quotas, routages, erreurs fournisseurs et consommations IA sont administrés dans AI HUB, pas dans ANGUS.
 
 La gestion, l’ajout, la rotation et la révocation des clés des fournisseurs IA restent exclusivement dans AI HUB.
 
