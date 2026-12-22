@@ -413,6 +413,8 @@ AIxploria sert à découvrir des outils et services. La présence d’un outil d
 
 Responsabilité d’AI HUB, partagée par toutes les applications autorisées. ANGUS ne possède pas de gestionnaire fournisseur concurrent.
 
+Document de conception et d’audit : [0007 — Gestion centralisée des fournisseurs IA dans AI HUB](architecture/0007-ai-hub-provider-management.md). Il précise l’état actuel des deux dépôts, l’onglet de gestion à créer, les données à migrer, le contrat sécurisé et les étapes de bascule.
+
 Fonctionnalités attendues :
 
 * [ ]	Ajouter et supprimer des fournisseurs.
