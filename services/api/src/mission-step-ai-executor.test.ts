@@ -528,6 +528,13 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining("https://example.com/docs"),
+      }),
+    );
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          "recopie l'URL complète exactement comme elle apparaît"
+        ),
       })
     );
     expect(mock.getMission().steps[0].status).toBe("completed");
