@@ -124,7 +124,11 @@ function synchronizeMissionStatus(
   }
 
   if (transition === "fail") {
-    mission.status = "failed";
+    // Une étape échouée n'interrompt pas brutalement les autres
+    // étapes déjà réservées et en cours d'exécution.
+    mission.status = mission.steps.some(
+      (step) => step.status === "running"
+    ) ? "running" : "failed";
     delete mission.completedAt;
     return;
   }
@@ -161,9 +165,12 @@ function synchronizeMissionStatus(
       return;
     }
 
-    // Un échec parallèle reste terminal même si une autre étape
-    // se termine ensuite. Seule une reprise explicite le réactive.
-    if (mission.status === "failed") {
+    // Un échec reste mémorisé pendant que les autres étapes
+    // déjà lancées terminent. La mission devient failed ensuite.
+    if (mission.steps.some((step) => step.status === "failed")) {
+      mission.status = mission.steps.some(
+        (step) => step.status === "running"
+      ) ? "running" : "failed";
       return;
     }
 
