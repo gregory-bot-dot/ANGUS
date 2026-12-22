@@ -367,16 +367,20 @@ describe("Mission orchestrator", () => {
     expect(selectNextMissionAction(mission).action).toBe("blocked");
   });
 
-  it("bloque une mission failed avec une autre étape running", () => {
+  it("laisse terminer une étape déjà lancée après l'échec d'une sœur", () => {
     const mission = createMission(
       [
         createStep("step-001", "failed"),
         createStep("step-002", "running"),
+        createStep("step-003", "ready"),
       ],
-      "failed"
+      "running"
     );
 
-    expect(selectNextMissionAction(mission).action).toBe("blocked");
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "in_progress",
+      stepId: "step-002",
+    });
   });
 
   it("autorise la reprise d'une mission failed avec des étapes non exécutées", () => {
