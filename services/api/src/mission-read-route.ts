@@ -30,7 +30,7 @@ interface MissionReadEnvironment {
 }
 
 const BASE_PATH = "/api/v1/missions";
-const MISSION_PATH = /^\/api\/v1\/missions\/([^/]+)$/;
+const MISSION_PATH = /^\/api\/v1\/missions\/(?!plan$)([^/]+)$/;
 const MISSION_EVENTS_PATH =
   /^\/api\/v1\/missions\/([^/]+)\/events$/;
 
