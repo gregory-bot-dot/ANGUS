@@ -391,7 +391,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("failed");
 
     expect(mock.getMission().steps[0].error).toBe(
-      "Le moteur IA n'a pas pu terminer cette étape."
+      "Echec de generation chez le fournisseur IA openrouter (erreur non classee)."
     );
 
     expect(mock.events).toHaveLength(2);
