@@ -91,6 +91,7 @@ export type MissionStatus =
   | "draft"
   | "planned"
   | "awaiting_approval"
+  | "awaiting_input"
   | "running"
   | "paused"
   | "completed"
@@ -104,6 +105,7 @@ export type MissionStepStatus =
   | "pending"
   | "ready"
   | "awaiting_approval"
+  | "needs_input"
   | "running"
   | "completed"
   | "failed"
@@ -125,6 +127,8 @@ export interface MissionStep {
   dependsOn: string[];
   result?: unknown;
   error?: string;
+  questions?: string[];
+  inputAnswers?: Record<string, string>;
 }
 
 /**
