@@ -987,7 +987,7 @@ function renderMission(mission, details = {}) {
               encodeURIComponent(step.id) + "/answer",
             { method: "POST", body: JSON.stringify({ answers }) }
           );
-          renderMission(response.mission);
+          await loadMission(activeMissionId);
           missionStatus.textContent = "Réponses enregistrées. Tu peux reprendre la mission.";
           await loadMissionList();
         } catch (error) {
