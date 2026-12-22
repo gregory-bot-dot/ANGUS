@@ -44,9 +44,11 @@ function createMission(): Mission {
 
 function createDatabase(
   initialMission = createMission(),
-  updateChanges = 1
+  updateChanges = 1,
+  beforeFirstBatch?: (mission: Mission) => Mission
 ) {
   let storedMission = JSON.stringify(initialMission);
+  let simulatedConcurrentWrite = false;
 
   const events: Array<Record<string, unknown>> = [];
   const statements: Array<{
@@ -83,6 +85,14 @@ function createDatabase(
     }),
 
     batch: vi.fn(async (batchStatements: any[]) => {
+      if (beforeFirstBatch && !simulatedConcurrentWrite) {
+        simulatedConcurrentWrite = true;
+        const concurrentMission = beforeFirstBatch(
+          JSON.parse(storedMission) as Mission
+        );
+        storedMission = JSON.stringify(concurrentMission);
+      }
+
       const update = batchStatements[0];
       const eventsToInsert = batchStatements.slice(1);
 
@@ -358,6 +368,65 @@ describe("ANGUS — Mission step store", () => {
     });
     expect(mock.batch).not.toHaveBeenCalled();
     expect(mock.getMission().steps[1].status).toBe("failed");
+  });
+
+  it("réessaie une écriture en conflit sans écraser le résultat d'une autre étape", async () => {
+    const mission = createMission();
+    mission.steps[0].status = "running";
+    mission.steps.push({
+      id: "step-003",
+      missionId: "mission-001",
+      title: "Étape parallèle",
+      description: "Résultat enregistré par un autre agent",
+      status: "running",
+      skillIds: [],
+      toolIds: [],
+      requiredPermissions: ["prepare"],
+      dependsOn: [],
+      result: undefined,
+    });
+
+    const mock = createDatabase(mission, 1, (current) => ({
+      ...current,
+      updatedAt: "2026-12-13T21:00:01.000Z",
+      steps: current.steps.map((step) =>
+        step.id === "step-003"
+          ? {
+              ...step,
+              status: "completed",
+              result: { content: "Résultat parallèle conservé" },
+            }
+          : step
+      ),
+    }));
+
+    const result = await transitionMissionStep(
+      mock.database,
+      {
+        missionId: "mission-001",
+        stepId: "step-001",
+        userId: "user-001",
+        transition: "complete",
+        result: { content: "Premier résultat" },
+      },
+      fixedDate
+    );
+
+    expect(result).toEqual({
+      status: "updated",
+      stepStatus: "completed",
+    });
+    expect(mock.batch).toHaveBeenCalledTimes(2);
+    expect(mock.getMission().steps[0]).toMatchObject({
+      status: "completed",
+      result: { content: "Premier résultat" },
+    });
+    expect(mock.getMission().steps[2]).toMatchObject({
+      status: "completed",
+      result: { content: "Résultat parallèle conservé" },
+    });
+    expect(mock.events).toHaveLength(1);
+    expect(mock.events[0].step_id).toBe("step-001");
   });
 
   it("termine une étape et conserve son résultat", async () => {
