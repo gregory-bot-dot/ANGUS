@@ -2,6 +2,8 @@
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
+import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
+import { searchWithTavily } from "./tavily-search.js";
 import type { MissionDatabase } from "./mission-store.js";
 import {
   createAIProvider,
@@ -16,7 +18,9 @@ interface MissionStepAIPreparationEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase
     & MissionDatabase
-    & MissionStepAIExecutionDatabase;
+    & MissionStepAIExecutionDatabase
+    & ProviderConnectionDatabase;
+  AI_PROVIDER_ENCRYPTION_KEY?: string;
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
@@ -133,6 +137,12 @@ export async function handleMissionStepAIPreparationRequest(
         userId: identity.userId,
         permissions: context.permissions,
         preparationOnly: true,
+        searchWeb: (query) => searchWithTavily(
+          env.DB,
+          identity.userId,
+          env,
+          query
+        ),
       },
       provider,
       fallbackProvider
