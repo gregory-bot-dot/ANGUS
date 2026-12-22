@@ -949,4 +949,39 @@ describe("ANGUS — Mission step store", () => {
     expect(mock.events).toHaveLength(0);
   });
 
+  it("respecte la limite globale de cinq étapes concurrentes", async () => {
+    const { reserveReadyMissionSteps } = await import("./mission-step-store.js");
+    const mission = createMission();
+    mission.steps[0].status = "running";
+    mission.steps[1].status = "running";
+    for (const id of ["step-003", "step-004", "step-005", "step-006"]) {
+      mission.steps.push({
+        id,
+        missionId: "mission-001",
+        title: `Étape ${id}`,
+        description: "Étape de test",
+        status: id === "step-006" ? "ready" : "running",
+        skillIds: [],
+        toolIds: [],
+        requiredPermissions: ["prepare"],
+        dependsOn: [],
+      });
+    }
+    const mock = createDatabase(mission);
+
+    const result = await reserveReadyMissionSteps(
+      mock.database,
+      {
+        missionId: "mission-001",
+        userId: "user-001",
+        stepIds: ["step-006"],
+      },
+      fixedDate
+    );
+
+    expect(result.status).toBe("not_found_or_conflict");
+    expect(mock.batch).not.toHaveBeenCalled();
+    expect(mock.events).toHaveLength(0);
+  });
+
 });
