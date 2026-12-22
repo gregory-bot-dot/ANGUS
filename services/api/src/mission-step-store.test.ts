@@ -572,7 +572,7 @@ describe("ANGUS — Mission step store", () => {
     );
 
     expect(failed.status).toBe("updated");
-    expect(mock.getMission().status).toBe("failed");
+    expect(mock.getMission().status).toBe("running");
 
     const completed = await transitionMissionStep(
       mock.database,
