@@ -180,7 +180,7 @@ function synchronizeMissionStatus(
   }
 }
 
-export async function transitionMissionStep(
+async function transitionMissionStepOnce(
   database: MissionStepDatabase,
   input: {
     missionId: string;
@@ -463,6 +463,50 @@ export async function transitionMissionStep(
     status: "updated",
     stepStatus: nextStepStatus,
   };
+}
+
+
+/**
+ * Réessaie une transition après un conflit de comparaison-échange.
+ * Cela permet à plusieurs étapes indépendantes de persister leurs
+ * résultats sans écraser les mises à jour déjà enregistrées.
+ */
+export async function transitionMissionStep(
+  database: MissionStepDatabase,
+  input: {
+    missionId: string;
+    stepId: string;
+    userId: string;
+    transition: MissionStepTransition;
+    result?: unknown;
+    error?: string;
+  },
+  now = new Date()
+): Promise<{
+  status:
+    | "updated"
+    | "not_found_or_conflict"
+    | "dependency_not_completed";
+  stepStatus?: MissionStepStatus;
+}> {
+  const maxAttempts = 5;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const result = await transitionMissionStepOnce(
+      database,
+      input,
+      now
+    );
+
+    if (
+      result.status !== "not_found_or_conflict" ||
+      attempt === maxAttempts - 1
+    ) {
+      return result;
+    }
+  }
+
+  return { status: "not_found_or_conflict" };
 }
 
 /**
