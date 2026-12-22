@@ -574,7 +574,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("failed");
   });
 
-  it("refuse une URL de recherche tronquée ou absente des sources Tavily", async () => {
+  it("remplace les URL inventées ou tronquées par les URL exactes des sources Tavily", async () => {
     const mock = createDatabase(
       createMission({ toolIds: ["web.search"] })
     );
@@ -602,11 +602,16 @@ describe("ANGUS — Mission step AI executor", () => {
     );
 
     expect(result).toMatchObject({
-      status: "failed",
-      error: expect.stringContaining("URL absente des résultats Web"),
+      status: "completed",
+      result: {
+        content: "Horaires publiés par la mairie. https://www.quimper.bzh/603-contact-coordonnees-ville-de-quimper.htm Source :",
+      },
     });
+    expect(result.status === "completed" ? result.result.content : "").not.toContain(
+      "603-contact.htm"
+    );
     expect(provider.generate).toHaveBeenCalledTimes(1);
-    expect(mock.getMission().steps[0].status).toBe("failed");
+    expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
   it("bloque une étape nécessitant un outil externe non pris en charge", async () => {
