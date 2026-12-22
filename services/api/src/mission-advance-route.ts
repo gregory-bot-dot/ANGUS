@@ -4,6 +4,7 @@ import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
 import { createUserAIProviders } from "./provider-registry.js";
+import { searchWithTavily } from "./tavily-search.js";
 import {
   getMission,
   type MissionDatabase,
@@ -239,6 +240,12 @@ export async function handleMissionAdvanceRequest(
             preparationOnly: true,
             verifyResult: true,
             reserved: true,
+            searchWeb: (query) => searchWithTavily(
+              env.DB,
+              identity.userId,
+              env,
+              query
+            ),
           }, provider!, fallbackProvider);
         }));
 
@@ -381,6 +388,12 @@ export async function handleMissionAdvanceRequest(
           agentId: assignment.agentId,
           preparationOnly: true,
           verifyResult: true,
+          searchWeb: (query) => searchWithTavily(
+            env.DB,
+            identity.userId,
+            env,
+            query
+          ),
         },
         provider,
         fallbackProvider
