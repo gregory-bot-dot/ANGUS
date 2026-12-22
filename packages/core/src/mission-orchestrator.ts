@@ -221,11 +221,13 @@ function dependenciesCompleted(
 }
 
 /**
- * Retourne les étapes prêtes à être exécutées.
+ * Retourne toutes les étapes prêtes dont les dépendances
+ * sont terminées. Plusieurs étapes indépendantes peuvent
+ * donc être sélectionnées même si une autre est déjà en cours.
  *
- * L'orchestration reste séquentielle :
- * aucune nouvelle étape ne démarre lorsqu'une autre
- * est déjà en cours.
+ * Cette fonction prépare la sélection parallèle ; la route
+ * d'exécution reste séquentielle tant que le moteur parallèle
+ * sécurisé n'est pas activé.
  */
 export function getReadyMissionStepIds(
   mission: Mission
@@ -240,14 +242,6 @@ export function getReadyMissionStepIds(
   if (
     mission.status !== "planned" &&
     mission.status !== "running"
-  ) {
-    return [];
-  }
-
-  if (
-    mission.steps.some(
-      (step) => step.status === "running"
-    )
   ) {
     return [];
   }
