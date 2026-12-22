@@ -617,7 +617,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result.status === "completed" ? result.result.content : "").not.toContain(
       "603-contact.htm"
     );
-    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(provider.generate).toHaveBeenCalledTimes(2);
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
