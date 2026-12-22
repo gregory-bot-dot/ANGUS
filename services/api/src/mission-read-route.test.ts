@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   buildAuthenticatedContext: vi.fn(),
   getMission: vi.fn(),
   listMissions: vi.fn(),
+  deleteMission: vi.fn(),
+  deleteAllMissions: vi.fn(),
   listMissionEvents: vi.fn(),
   listMissionStepEvents: vi.fn(),
 }));
@@ -21,6 +23,8 @@ vi.mock("./context.js", () => ({
 vi.mock("./mission-store.js", () => ({
   getMission: mocks.getMission,
   listMissions: mocks.listMissions,
+  deleteMission: mocks.deleteMission,
+  deleteAllMissions: mocks.deleteAllMissions,
 }));
 
 vi.mock("./mission-event-store.js", () => ({
@@ -41,7 +45,7 @@ const identity = {
 
 const context = {
   identity,
-  permissions: ["read", "prepare"],
+  permissions: ["read", "prepare", "modify"],
 };
 
 const mission = {
@@ -114,6 +118,8 @@ describe("ANGUS API — Consultation des missions", () => {
     mocks.authenticateRequest.mockResolvedValue(identity);
     mocks.buildAuthenticatedContext.mockResolvedValue(context);
     mocks.listMissions.mockResolvedValue([mission]);
+    mocks.deleteMission.mockResolvedValue("deleted");
+    mocks.deleteAllMissions.mockResolvedValue({ deleted: 2, retainedRunning: 1 });
     mocks.getMission.mockResolvedValue(mission);
     mocks.listMissionEvents.mockResolvedValue(events);
     mocks.listMissionStepEvents.mockResolvedValue([
@@ -651,4 +657,50 @@ describe("ANGUS API — Consultation des missions", () => {
     expect(response?.status).toBe(503);
     expect(result.code).toBe("MISSION_STORAGE_UNAVAILABLE");
   });
+  it("supprime une mission individuelle avec l'identité authentifiée", async () => {
+    const response = await handleMissionReadRequest(
+      new Request("https://angus.test/api/v1/missions/mission-001", {
+        method: "DELETE", headers: { Authorization: "Bearer test-token" },
+      }), env
+    );
+    const result = await response?.json();
+    expect(response?.status).toBe(200);
+    expect(result.deleted).toBe(1);
+    expect(mocks.deleteMission).toHaveBeenCalledWith(env.DB, "user-verified", "mission-001");
+  });
+
+  it("refuse la suppression si la permission modify manque", async () => {
+    mocks.buildAuthenticatedContext.mockResolvedValue({ identity, permissions: ["read"] });
+    const response = await handleMissionReadRequest(
+      new Request("https://angus.test/api/v1/missions", {
+        method: "DELETE", headers: { Authorization: "Bearer test-token" },
+      }), env
+    );
+    expect(response?.status).toBe(403);
+    expect(mocks.deleteAllMissions).not.toHaveBeenCalled();
+  });
+
+  it("vide l'historique du compte et retourne les missions en cours conservées", async () => {
+    const response = await handleMissionReadRequest(
+      new Request("https://angus.test/api/v1/missions", {
+        method: "DELETE", headers: { Authorization: "Bearer test-token" },
+      }), env
+    );
+    const result = await response?.json();
+    expect(response?.status).toBe(200);
+    expect(result.deleted).toBe(2);
+    expect(result.retainedRunning).toBe(1);
+    expect(mocks.deleteAllMissions).toHaveBeenCalledWith(env.DB, "user-verified");
+  });
+
+  it("refuse la suppression d'une mission en cours", async () => {
+    mocks.deleteMission.mockResolvedValue("running");
+    const response = await handleMissionReadRequest(
+      new Request("https://angus.test/api/v1/missions/mission-001", {
+        method: "DELETE", headers: { Authorization: "Bearer test-token" },
+      }), env
+    );
+    expect(response?.status).toBe(409);
+  });
+
 });
