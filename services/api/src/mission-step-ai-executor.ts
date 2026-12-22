@@ -26,7 +26,7 @@ import {
   isConsumedApprovalProof,
   type ConsumedApprovalProof,
 } from "./action-approvals.js";
-import type { TavilySearchResult } from "./tavily-search.js";
+import { TavilySearchError, type TavilySearchResult } from "./tavily-search.js";
 
 export type MissionStepAIExecutionResult =
   | {
@@ -679,9 +679,10 @@ export async function executeMissionStepWithAI(
         "Le fournisseur IA a retourné un résultat vide."
       );
     }
-  } catch {
-    const errorMessage =
-      "Le moteur IA n'a pas pu terminer cette étape.";
+  } catch (error) {
+    const errorMessage = error instanceof TavilySearchError
+      ? error.message
+      : "Le moteur IA n'a pas pu terminer cette étape.";
 
     await transitionMissionStep(
       database,
