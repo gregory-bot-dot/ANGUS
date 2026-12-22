@@ -76,6 +76,7 @@ describe("tavily-search", () => {
       "user-1",
       environment,
       "  Recherche ANGUS  ",
+      { includeDomains: ["quimper.bzh", "quimper.fr"] },
     );
 
     expect(results).toEqual([
@@ -96,6 +97,7 @@ describe("tavily-search", () => {
 
     expect(request.api_key).toBe("tavily-test-api-key");
     expect(request.query).toBe("Recherche ANGUS");
+    expect(request.include_domains).toEqual(["quimper.bzh", "quimper.fr"]);
     expect(request.search_depth).toBe("basic");
     expect(request.max_results).toBe(5);
   });
