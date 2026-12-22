@@ -436,6 +436,7 @@ export async function handleMissionAdvanceRequest(
         status: "success",
         outcome: stopOutcome ?? nextAction.action,
         missionId,
+        collaborationMode: agentPlan.mode,
         nextAction: stopAction ?? nextAction,
         progress: calculateMissionProgress(mission),
       });
@@ -467,6 +468,7 @@ export async function handleMissionAdvanceRequest(
       status: "success",
       outcome,
       missionId,
+      collaborationMode: agentPlan.mode,
       processedSteps,
       processedStepIds,
       mission,
