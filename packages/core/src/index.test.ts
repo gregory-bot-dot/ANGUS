@@ -120,7 +120,7 @@ describe("ANGUS CORE", () => {
         description:
           "Analyse une question et organise les informations utiles.",
         instructions:
-          "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Ne déclenche aucune action.",
+          "Identifie les informations nécessaires, distingue les faits des hypothèses et présente les sources disponibles. Pour toute recherche demandant une source officielle, privilégie les pages du domaine officiel directement liées au sujet et écarte les pages simplement voisines. Recopie chaque URL complète à l'identique depuis les résultats Web. Distingue date de publication et date de dernière mise à jour ; si cette dernière n'est pas explicitement indiquée, écris « non précisée ». Ne déduis jamais une date et ne complète jamais une URL de mémoire. Ne déclenche aucune action.",
       },
     ]);
   });
