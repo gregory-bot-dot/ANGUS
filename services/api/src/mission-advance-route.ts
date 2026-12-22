@@ -10,9 +10,14 @@ import {
 } from "./mission-store.js";
 import {
   selectNextMissionAction,
+  getReadyMissionStepIds,
   calculateMissionProgress,
   planMissionAgents,
 } from "../../../packages/core/src/index.js";
+import {
+  reserveReadyMissionSteps,
+  transitionMissionStep,
+} from "./mission-step-store.js";
 import {
   executeMissionStepWithAI,
   type MissionStepAIExecutionDatabase,
@@ -180,7 +185,98 @@ export async function handleMissionAdvanceRequest(
       index < MAX_STEPS_PER_ADVANCE;
       index += 1
     ) {
-      const decision = selectNextMissionAction(mission);
+      const readyIds = getReadyMissionStepIds(mission);
+      const safeReadyIds = readyIds.filter((stepId) => {
+        const readyStep = mission.steps.find((item) => item.id === stepId);
+        return readyStep && !readyStep.requiredPermissions.some(
+          (permission) => permission === "modify" || permission === "sensitive"
+        );
+      });
+      const remainingCapacity = MAX_STEPS_PER_ADVANCE - processedSteps.length;
+      const batchIds = safeReadyIds.slice(0, Math.max(0, Math.min(
+        remainingCapacity,
+        MAX_STEPS_PER_ADVANCE - mission.steps.filter((step) => step.status === "running").length
+      )));
+
+      if (batchIds.length > 1) {
+        const assignments = new Map(
+          (agentPlan.assignments ?? []).map((item) => [item.stepId, item.agentId])
+        );
+        if (!provider) {
+          const selectedProviders = await createUserAIProviders(env.DB, identity.userId, env);
+          provider = selectedProviders.primary;
+          fallbackProvider = selectedProviders.fallback;
+        }
+
+        const reservation = await reserveReadyMissionSteps(env.DB, {
+          missionId,
+          stepIds: batchIds,
+          userId: identity.userId,
+        });
+        if (reservation.status !== "reserved") {
+          stopOutcome = "in_progress";
+          stopAction = { action: "in_progress", reason: "Les étapes prêtes ont changé d'état ou la capacité concurrente est atteinte." };
+          break;
+        }
+
+        const executions = await Promise.allSettled(batchIds.map(async (stepId) => {
+          const agentId = assignments.get(stepId);
+          if (!agentId) throw new Error("Aucun agent autorisé n'est affecté à cette étape.");
+          return executeMissionStepWithAI(env.DB, {
+            missionId,
+            stepId,
+            userId: identity.userId,
+            permissions: context.permissions,
+            agentId,
+            preparationOnly: true,
+            verifyResult: true,
+            reserved: true,
+          }, provider!, fallbackProvider);
+        }));
+
+        for (let batchIndex = 0; batchIndex < executions.length; batchIndex += 1) {
+          const settled = executions[batchIndex];
+          const stepId = batchIds[batchIndex];
+          if (settled.status === "fulfilled" &&
+              (settled.value.status === "completed" || settled.value.status === "failed")) {
+            processedStepIds.push(stepId);
+            processedSteps.push(settled.value.status === "completed"
+              ? { stepId, status: "completed", result: settled.value.result }
+              : { stepId, status: "failed", error: settled.value.error });
+            continue;
+          }
+
+          const errorMessage = settled.status === "rejected"
+            ? "L'exécution concurrente a échoué de manière inattendue."
+            : settled.value.status === "not_ready"
+              ? settled.value.reason
+              : "L'étape réservée est devenue introuvable.";
+          await transitionMissionStep(env.DB, {
+            missionId,
+            stepId,
+            userId: identity.userId,
+            transition: "fail",
+            error: errorMessage,
+          });
+          processedStepIds.push(stepId);
+          processedSteps.push({ stepId, status: "failed", error: errorMessage });
+        }
+
+        mission = await getMission(env.DB, identity.userId, missionId);
+        if (!mission) {
+          return jsonError("NOT_FOUND", "Mission introuvable après exécution parallèle.", 404);
+        }
+        if (processedSteps.slice(-batchIds.length).some((step) => step.status === "failed")) {
+          stopOutcome = "step_failed";
+          break;
+        }
+        continue;
+      }
+
+      let decision = selectNextMissionAction(mission);
+      if (batchIds.length === 1) {
+        decision = { action: "execute", stepId: batchIds[0] };
+      }
 
       if (decision.action !== "execute") {
         stopOutcome = decision.action;
