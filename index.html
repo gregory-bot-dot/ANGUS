@@ -1560,7 +1560,7 @@ aiHubPreviewTestButton.addEventListener("click", async () => {
     if (!user) throw new Error("Connexion Google requise.");
     stage = "récupération du jeton Firebase";
     const token = await user.getIdToken();
-    const previewUrl = "https://c5dd275f-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services";
+    const previewUrl = "https://b0c6a70a-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services";
     stage = "test de la prérequête CORS (OPTIONS)";
     const optionsResponse = await fetch(previewUrl, { method: "OPTIONS" });
     const optionsBody = await optionsResponse.text();
