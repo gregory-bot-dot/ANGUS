@@ -8,6 +8,11 @@
   "GITHUB_APP_ID": "6262912",
   "GITHUB_INSTALLATION_ID": "193978668"
 },
+  "previews": {
+    "vars": {
+      "AI_HUB_SERVICES_URL": "https://feature-services-api-manager-ai-hub-proxy.pasquet-gregory.workers.dev/api/v1/apps/angus/services"
+    }
+  },
   "observability": {
     "enabled": true
   },
