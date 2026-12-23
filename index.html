@@ -1565,12 +1565,25 @@ aiHubPreviewTestButton.addEventListener("click", async () => {
       "https://feature-ai-hub-service-connection-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services",
       { headers: { Authorization: `Bearer ${token}` } }
     );
-    stage = "lecture de la réponse du Worker";
-    const result = await response.json();
+    stage = "lecture brute de la réponse du Worker";
+    const contentType = response.headers.get("content-type") || "non précisé";
+    const rawBody = await response.text();
+    const previewBody = rawBody.slice(0, 1200) || "(réponse vide)";
+    let result;
+    try {
+      result = rawBody ? JSON.parse(rawBody) : {};
+    } catch (parseError) {
+      aiHubPreviewStatus.textContent =
+        "Réponse Preview non JSON — HTTP " + response.status +
+        " — Content-Type : " + contentType +
+        " — Corps : " + previewBody;
+      return;
+    }
     aiHubPreviewStatus.textContent = response.ok
-      ? "AI HUB Preview répond : " + JSON.stringify(result)
-      : "Erreur Preview (" + response.status + ") : " +
-        (result.message || result.code || "Erreur inconnue");
+      ? "AI HUB Preview répond (HTTP " + response.status + ") : " +
+        JSON.stringify(result)
+      : "Erreur Preview (HTTP " + response.status + ") : " +
+        (result.message || result.code || previewBody);
   } catch (error) {
     aiHubPreviewStatus.textContent =
       "Échec à l’étape « " + stage + " » : " +
