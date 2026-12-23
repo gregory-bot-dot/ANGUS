@@ -12,7 +12,7 @@
   "previews": {
     "vars": {
       "ANGUS_FIREBASE_PROJECT_ID": "angus-55e6d",
-      "AI_HUB_SERVICES_URL": "https://dbd1cbd5-ai-hub-proxy.pasquet-gregory.workers.dev/api/v1/apps/angus/services"
+      "AI_HUB_SERVICES_URL": "https://feature-services-api-manager-ai-hub-proxy.pasquet-gregory.workers.dev/api/v1/apps/angus/services"
     }
   },
   "observability": {
