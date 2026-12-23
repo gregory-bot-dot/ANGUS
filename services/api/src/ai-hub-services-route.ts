@@ -11,12 +11,12 @@ export async function handleAiHubServicesRequest(
   env: AiHubServicesEnvironment
 ): Promise<Response | null> {
   const url = new URL(request.url);
+  const listPath = "/api/v1/integrations/ai-hub/services";
+  const executePath = listPath + "/execute";
   if (
-    request.method !== "GET" ||
-    url.pathname !== "/api/v1/integrations/ai-hub/services"
-  ) {
-    return null;
-  }
+    !((request.method === "GET" && url.pathname === listPath) ||
+      (request.method === "POST" && url.pathname === executePath))
+  ) return null;
 
   if (!(await authenticateRequest(request, env))) {
     return Response.json(
@@ -36,16 +36,27 @@ export async function handleAiHubServicesRequest(
 
   try {
     const target = new URL(serviceUrl);
-    if (target.protocol !== "https:") {
-      throw new Error("AI HUB URL must use HTTPS");
+    if (target.protocol !== "https:" || !target.pathname.endsWith("/api/v1/apps/angus/services")) {
+      throw new Error("AI HUB URL invalide");
     }
-    const upstream = await fetch(target, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-      },
-    });
+    if (request.method === "POST") target.pathname += "/execute";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    let upstream: Response;
+    try {
+      upstream = await fetch(target, {
+        method: request.method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          ...(request.method === "POST" ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(request.method === "POST" ? { body: await request.text() } : {}),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
     return new Response(await upstream.text(), {
       status: upstream.status,
       headers: {
