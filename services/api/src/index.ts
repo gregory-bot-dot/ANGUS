@@ -151,8 +151,11 @@ export default {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
     const pathname = url.pathname;
+    const isAiHubServicesExecutePath =
+      pathname === `${API_PREFIX}/integrations/ai-hub/services/execute`;
     const isAiHubServicesPath =
-      pathname === `${API_PREFIX}/integrations/ai-hub/services`;
+      pathname === `${API_PREFIX}/integrations/ai-hub/services` ||
+      isAiHubServicesExecutePath;
     const isMemoryPath =
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
@@ -211,8 +214,10 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods":
-              (isAiHubServicesPath || isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
-                ? "GET, OPTIONS"
+              isAiHubServicesExecutePath
+                ? "POST, OPTIONS"
+                : (isAiHubServicesPath || isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
+                  ? "GET, OPTIONS"
                 : isProviderConnectionPath
                   ? "GET, POST, PATCH, DELETE, OPTIONS"
                   : isMemoryPath
