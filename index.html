@@ -1552,22 +1552,29 @@ apiTestButton.addEventListener("click", async () => {
 
 
 aiHubPreviewTestButton.addEventListener("click", async () => {
+  let stage = "initialisation";
   aiHubPreviewStatus.textContent = "Test du Worker Preview en cours…";
   try {
+    stage = "vérification de la session Firebase";
     const user = auth.currentUser;
     if (!user) throw new Error("Connexion Google requise.");
+    stage = "récupération du jeton Firebase";
     const token = await user.getIdToken();
+    stage = "appel du Worker Preview";
     const response = await fetch(
       "https://feature-ai-hub-service-connection-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services",
       { headers: { Authorization: `Bearer ${token}` } }
     );
+    stage = "lecture de la réponse du Worker";
     const result = await response.json();
     aiHubPreviewStatus.textContent = response.ok
       ? "AI HUB Preview répond : " + JSON.stringify(result)
       : "Erreur Preview (" + response.status + ") : " +
         (result.message || result.code || "Erreur inconnue");
   } catch (error) {
-    aiHubPreviewStatus.textContent = "Échec du test Preview : " + error.message;
+    aiHubPreviewStatus.textContent =
+      "Échec à l’étape « " + stage + " » : " +
+      (error.name || "Erreur") + " — " + (error.message || String(error));
   }
 });
 
