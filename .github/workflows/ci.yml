@@ -1,10 +1,10 @@
-
 name: ANGUS CI
 
 on:
   push:
     branches:
       - main
+      - feature/ai-hub-service-connection
   pull_request:
     branches:
       - main
