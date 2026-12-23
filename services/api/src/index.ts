@@ -12,6 +12,7 @@ import { shouldSearchWeb } from "./web-search-intent.js";
 import { searchWithTavily } from "./tavily-search.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
+import { handleAiHubServicesRequest } from "./ai-hub-services-route.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import type { ApprovalDatabase } from "./action-approvals.js";
@@ -113,6 +114,8 @@ interface ApiEnvironment {
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_TARGET_BRANCH?: string;
+  AI_HUB_SERVICES_URL?: string;
+  AI_HUB_SERVICE_TOKEN?: string;
 }
 function errorResponse(
   code: string,
@@ -148,6 +151,8 @@ export default {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
     const pathname = url.pathname;
+    const isAiHubServicesPath =
+      pathname === `${API_PREFIX}/integrations/ai-hub/services`;
     const isMemoryPath =
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
@@ -183,6 +188,7 @@ export default {
       request.method === "OPTIONS" &&
       (
         pathname === `${API_PREFIX}/requests` ||
+        isAiHubServicesPath ||
         isMemoryPath ||
         isProjectPath ||
         isProviderConnectionPath ||
@@ -205,7 +211,7 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods":
-              (isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
+              (isAiHubServicesPath || isGitHubRepositoriesPath || isGitHubRepositoryTreePath || isGitHubRepositoryFilePath)
                 ? "GET, OPTIONS"
                 : isProviderConnectionPath
                   ? "GET, POST, PATCH, DELETE, OPTIONS"
@@ -575,6 +581,10 @@ export default {
         }),
         origin
       );
+    }
+    const aiHubServicesResponse = await handleAiHubServicesRequest(request, env);
+    if (aiHubServicesResponse) {
+      return withCors(aiHubServicesResponse, origin);
     }
     const providerConnectionResponse =
       await handleProviderConnectionRequest(request, env);
