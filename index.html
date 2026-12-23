@@ -1560,11 +1560,26 @@ aiHubPreviewTestButton.addEventListener("click", async () => {
     if (!user) throw new Error("Connexion Google requise.");
     stage = "récupération du jeton Firebase";
     const token = await user.getIdToken();
-    stage = "appel du Worker Preview";
-    const response = await fetch(
-      "https://c5dd275f-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services",
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
+    const previewUrl = "https://c5dd275f-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services";
+    stage = "test de la prérequête CORS (OPTIONS)";
+    const optionsResponse = await fetch(previewUrl, { method: "OPTIONS" });
+    const optionsBody = await optionsResponse.text();
+    const allowOrigin = optionsResponse.headers.get("access-control-allow-origin") || "absent";
+    const allowMethods = optionsResponse.headers.get("access-control-allow-methods") || "absent";
+    const allowHeaders = optionsResponse.headers.get("access-control-allow-headers") || "absent";
+    if (!optionsResponse.ok) {
+      aiHubPreviewStatus.textContent =
+        "Échec CORS — HTTP " + optionsResponse.status +
+        " — Allow-Origin : " + allowOrigin +
+        " — Allow-Methods : " + allowMethods +
+        " — Allow-Headers : " + allowHeaders +
+        " — Corps : " + (optionsBody.slice(0, 500) || "(vide)");
+      return;
+    }
+    stage = "appel GET authentifié du Worker Preview";
+    const response = await fetch(previewUrl, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
     stage = "lecture brute de la réponse du Worker";
     const contentType = response.headers.get("content-type") || "non précisé";
     const rawBody = await response.text();
