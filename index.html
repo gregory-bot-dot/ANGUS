@@ -550,6 +550,8 @@ button.repo-tree-item:active {
   <button id="google-login" type="button">Continuer avec Google</button>
   <button id="logout" type="button" hidden>Se déconnecter</button>
   <button id="api-test" type="button" hidden>Tester la connexion ANGUS</button>
+  <button id="ai-hub-preview-test" type="button" hidden>Tester AI HUB Preview</button>
+  <p id="ai-hub-preview-status"></p>
   <p id="api-status"></p>
 </section>
 <nav id="main-navigation" class="main-navigation" hidden>
@@ -814,6 +816,8 @@ const form = document.getElementById("login-form");
 const googleButton = document.getElementById("google-login");
 const logoutButton = document.getElementById("logout");
 const apiTestButton = document.getElementById("api-test");
+const aiHubPreviewTestButton = document.getElementById("ai-hub-preview-test");
+const aiHubPreviewStatus = document.getElementById("ai-hub-preview-status");
 const apiStatus = document.getElementById("api-status");
 const chatPanel = document.getElementById("chat-panel");
 
@@ -1543,6 +1547,27 @@ apiTestButton.addEventListener("click", async () => {
         (result.message || result.code || "Erreur inconnue");
   } catch (error) {
     apiStatus.textContent = "Erreur de connexion : " + error.message;
+  }
+});
+
+
+aiHubPreviewTestButton.addEventListener("click", async () => {
+  aiHubPreviewStatus.textContent = "Test du Worker Preview en cours…";
+  try {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Connexion Google requise.");
+    const token = await user.getIdToken();
+    const response = await fetch(
+      "https://feature-ai-hub-service-connection-angus-api.pasquet-gregory.workers.dev/api/v1/integrations/ai-hub/services",
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const result = await response.json();
+    aiHubPreviewStatus.textContent = response.ok
+      ? "AI HUB Preview répond : " + JSON.stringify(result)
+      : "Erreur Preview (" + response.status + ") : " +
+        (result.message || result.code || "Erreur inconnue");
+  } catch (error) {
+    aiHubPreviewStatus.textContent = "Échec du test Preview : " + error.message;
   }
 });
 
@@ -2461,6 +2486,7 @@ onAuthStateChanged(auth, (user) => {
     googleButton.hidden = true;
     logoutButton.hidden = false;
     apiTestButton.hidden = false;
+    aiHubPreviewTestButton.hidden = false;
     loadProviderConnections();
     apiStatus.textContent = "";
     loadMemories();
@@ -2474,6 +2500,8 @@ onAuthStateChanged(auth, (user) => {
     googleButton.hidden = false;
     logoutButton.hidden = true;
     apiTestButton.hidden = true;
+    aiHubPreviewTestButton.hidden = true;
+    aiHubPreviewStatus.textContent = "";
     memoryPanel.hidden = true;
     githubPanel.hidden = true;
     providerPanel.hidden = true;
