@@ -33,7 +33,7 @@ export async function buildAIHubServiceContext(
   env: AIHubServiceEnvironment
 ): Promise<string> {
   if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) return "";
-  const weatherIntent = /météo|temps qu'il fait|prévisions?|température|pleuv(r|oir)/i.test(message);
+  const weatherIntent = /météo|temps qu[’\']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
   const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message);
   const geoIntent = /coordonnées GPS|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
   if (!weatherIntent && !foodIntent && !geoIntent) return "";
