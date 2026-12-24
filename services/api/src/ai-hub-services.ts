@@ -10,7 +10,7 @@ async function callAIHubService(
   payload: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   const response = await fetch(
-    baseUrl.replace(/\\/$/, "") + "/api/v1/apps/angus/services/execute",
+    baseUrl.replace(/\/$/, "") + "/api/v1/apps/angus/services/execute",
     {
       method: "POST",
       headers: {
@@ -25,7 +25,7 @@ async function callAIHubService(
   return await response.json() as Record<string, unknown>;
 }
 function extractServiceLocation(message: string): string {
-  const match = message.match(/\\b(?:à|dans|vers|près de)\\s+([^,.?!;]+)/i);
+  const match = message.match(/\b(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
   return match?.[1]?.trim().slice(0, 120) ?? "";
 }
 export async function buildAIHubServiceContext(
@@ -40,7 +40,7 @@ export async function buildAIHubServiceContext(
   try {
     const headers = { Authorization: "Bearer " + env.AI_HUB_SERVICE_TOKEN };
     const listResponse = await fetch(
-      env.AI_HUB_API_URL.replace(/\\/$/, "") + "/api/v1/apps/angus/services",
+      env.AI_HUB_API_URL.replace(/\/$/, "") + "/api/v1/apps/angus/services",
       { headers, signal: AbortSignal.timeout(8000) }
     );
     if (!listResponse.ok) return "";
@@ -74,14 +74,14 @@ export async function buildAIHubServiceContext(
     if (foodIntent) {
       const food = find("open food facts") ?? find("openfoodfacts");
       if (food) {
-        const barcode = message.match(/\\b\\d{8,14}\\b/)?.[0];
+        const barcode = message.match(/\b\d{8,14}\b/)?.[0];
         const result = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, food.id,
           barcode ? { barcode } : { query: message.slice(0, 120) });
         parts.push("INFORMATIONS OPEN FOOD FACTS: " + JSON.stringify(result));
       }
     }
     return parts.length
-      ? "Données récupérées via les services autorisés d'AI HUB. Utilise-les comme sources factuelles et signale si une donnée manque.\\n" + parts.join("\\n")
+      ? "Données récupérées via les services autorisés d'AI HUB. Utilise-les comme sources factuelles et signale si une donnée manque.\n" + parts.join("\n")
       : "";
   } catch {
     return "Un service externe d'AI HUB n'a pas répondu. N'invente aucune donnée issue de ce service.";
