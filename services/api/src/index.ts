@@ -10,6 +10,7 @@ import {
 import { createUserAIProviders } from "./provider-registry.js";
 import { shouldSearchWeb } from "./web-search-intent.js";
 import { searchWithTavily } from "./tavily-search.js";
+import { buildAIHubServiceContext } from "./ai-hub-services.js";
 import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
@@ -109,6 +110,8 @@ interface ApiEnvironment {
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
   AI_PROVIDER_ENCRYPTION_KEY?: string;
+  AI_HUB_API_URL?: string;
+  AI_HUB_SERVICE_TOKEN?: string;
   GITHUB_APP_ID?: string;
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
@@ -420,6 +423,15 @@ export default {
                 "La recherche Internet n'a pas pu aboutir. " +
                 "Ne prétends pas avoir consulté des sources récentes.";
             }
+          }
+          const externalServiceContext = await buildAIHubServiceContext(
+            coreRequest.message,
+            env,
+          );
+          if (externalServiceContext) {
+            webSearchContext = [webSearchContext, externalServiceContext]
+              .filter(Boolean)
+              .join("\n\n");
           }
           const providerRequest = {
             message: coreRequest.message,
