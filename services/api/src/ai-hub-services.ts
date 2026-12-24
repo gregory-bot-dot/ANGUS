@@ -26,14 +26,14 @@ async function callAIHubService(
 }
 function extractServiceLocation(message: string): string {
   const match = message.match(/\b(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
-  return match?.[1]?.trim().replace(/\\s+(?:demain|aujourd'hui|aujourd’hui|ce\\s+soir|cette\\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").slice(0, 120) ?? "";
+  return match?.[1]?.trim().replace(/\s+(?:demain|aujourd'hui|aujourd’hui|ce\s+soir|cette\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").slice(0, 120) ?? "";
 }
 export async function buildAIHubServiceContext(
   message: string,
   env: AIHubServiceEnvironment
 ): Promise<string> {
   if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) return "";
-  const weatherIntent = /météo|temps qu[’\']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
+  const weatherIntent = /météo|temps qu[’']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
   const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message);
   const geoIntent = /coordonnées GPS|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
   if (!weatherIntent && !foodIntent && !geoIntent) return "";
