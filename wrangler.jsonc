@@ -4,10 +4,10 @@
   "main": "services/api/src/index.ts",
   "compatibility_date": "2026-12-10",
   "vars": {
-  "ANGUS_FIREBASE_PROJECT_ID": "angus-55e6d",
-  "GITHUB_APP_ID": "6262912",
-  "GITHUB_INSTALLATION_ID": "193978668"
-},
+    "ANGUS_FIREBASE_PROJECT_ID": "angus-55e6d",
+    "GITHUB_APP_ID": "6262912",
+    "GITHUB_INSTALLATION_ID": "193978668"
+  },
   "observability": {
     "enabled": true
   },
@@ -18,5 +18,6 @@
       "database_id": "6d57a20d-a3d6-4975-af46-801d1a16380d",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "keep_vars": true
 }
