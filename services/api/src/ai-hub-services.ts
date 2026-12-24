@@ -21,6 +21,7 @@ async function callAIHubService(
       signal: AbortSignal.timeout(12000),
     }
   );
+  console.info("[AI_HUB_SERVICES] execute", { serviceId, status: response.status });
   if (!response.ok) throw new Error("AI_HUB_SERVICE_" + response.status);
   return await response.json() as Record<string, unknown>;
 }
@@ -32,7 +33,13 @@ export async function buildAIHubServiceContext(
   message: string,
   env: AIHubServiceEnvironment
 ): Promise<string> {
-  if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) return "";
+  if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) {
+    console.error("[AI_HUB_SERVICES] configuration missing", {
+      apiUrlConfigured: Boolean(env.AI_HUB_API_URL),
+      tokenConfigured: Boolean(env.AI_HUB_SERVICE_TOKEN),
+    });
+    return "DIAGNOSTIC SERVICE AI HUB : configuration ANGUS incomplète (URL ou jeton absent).";
+  }
   const weatherIntent = /météo|temps qu[’']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
   const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message);
   const geoIntent = /coordonnées GPS|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
@@ -43,9 +50,14 @@ export async function buildAIHubServiceContext(
       env.AI_HUB_API_URL.replace(/\/$/, "") + "/api/v1/apps/angus/services",
       { headers, signal: AbortSignal.timeout(8000) }
     );
+    console.info("[AI_HUB_SERVICES] service list", { status: listResponse.status });
     if (!listResponse.ok) return "DIAGNOSTIC MÉTÉO : AI HUB refuse la liste des services (HTTP " + listResponse.status + ").";
     const listed = await listResponse.json() as { services?: AIHubService[] };
     const services = listed.services ?? [];
+    console.info("[AI_HUB_SERVICES] authorized services", {
+      count: services.length,
+      names: services.map(service => service.name),
+    });
     const find = (part: string) => services.find(service =>
       service.name.toLowerCase().includes(part)
     );
@@ -56,6 +68,7 @@ export async function buildAIHubServiceContext(
     }
     const ign = find("géoplateforme") ?? find("geoplateforme") ?? find("ign");
     const location = extractServiceLocation(message);
+    console.info("[AI_HUB_SERVICES] weather request", { weatherIntent, location });
     if ((weatherIntent || geoIntent) && ign && location) {
       const place = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, ign.id, { query: location });
       if (weatherIntent) {
@@ -91,6 +104,7 @@ export async function buildAIHubServiceContext(
       : "";
   } catch (error) {
     const reason = error instanceof Error ? error.message : "erreur inconnue";
+    console.error("[AI_HUB_SERVICES] request failed", { reason });
     return "DIAGNOSTIC SERVICE AI HUB : l'appel a échoué (" + reason + "). N'invente aucune donnée issue de ce service.";
   }
 }
