@@ -26,7 +26,7 @@ async function callAIHubService(
 }
 function extractServiceLocation(message: string): string {
   const match = message.match(/\b(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
-  return match?.[1]?.trim().slice(0, 120) ?? "";
+  return match?.[1]?.trim().replace(/\\s+(?:demain|aujourd'hui|aujourd’hui|ce\\s+soir|cette\\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").slice(0, 120) ?? "";
 }
 export async function buildAIHubServiceContext(
   message: string,
@@ -43,13 +43,17 @@ export async function buildAIHubServiceContext(
       env.AI_HUB_API_URL.replace(/\/$/, "") + "/api/v1/apps/angus/services",
       { headers, signal: AbortSignal.timeout(8000) }
     );
-    if (!listResponse.ok) return "";
+    if (!listResponse.ok) return "DIAGNOSTIC MÉTÉO : AI HUB refuse la liste des services (HTTP " + listResponse.status + ").";
     const listed = await listResponse.json() as { services?: AIHubService[] };
     const services = listed.services ?? [];
     const find = (part: string) => services.find(service =>
       service.name.toLowerCase().includes(part)
     );
     const parts: string[] = [];
+    if (weatherIntent) {
+      const missing = [!find("géoplateforme") && !find("geoplateforme") && !find("ign") ? "IGN" : "", !find("open-meteo") && !find("open meteo") ? "Open-Meteo" : ""].filter(Boolean);
+      if (missing.length) return "DIAGNOSTIC MÉTÉO : service(s) non autorisé(s) ou non listé(s) dans AI HUB : " + missing.join(", ") + ".";
+    }
     const ign = find("géoplateforme") ?? find("geoplateforme") ?? find("ign");
     const location = extractServiceLocation(message);
     if ((weatherIntent || geoIntent) && ign && location) {
@@ -64,12 +68,14 @@ export async function buildAIHubServiceContext(
             forecast_days: 3,
           });
           parts.push("DONNÉES MÉTÉO OPEN-METEO POUR " + String(match.label ?? location) + ": " + JSON.stringify(forecast));
-        } else if (geoIntent) {
-          parts.push("RÉSULTAT DE GÉOCODAGE IGN: " + JSON.stringify(place));
+        } else {
+          parts.push("DIAGNOSTIC MÉTÉO : IGN n'a retourné aucune coordonnée exploitable pour « " + location + " ». Réponse IGN : " + JSON.stringify(place));
         }
       } else {
         parts.push("RÉSULTAT DE GÉOCODAGE IGN: " + JSON.stringify(place));
       }
+    } else if (weatherIntent) {
+      parts.push("DIAGNOSTIC MÉTÉO : impossible d'extraire la ville depuis la question. Lieu extrait : « " + location + " ».");
     }
     if (foodIntent) {
       const food = find("open food facts") ?? find("openfoodfacts");
@@ -83,7 +89,8 @@ export async function buildAIHubServiceContext(
     return parts.length
       ? "Données récupérées via les services autorisés d'AI HUB. Utilise-les comme sources factuelles et signale si une donnée manque.\n" + parts.join("\n")
       : "";
-  } catch {
-    return "Un service externe d'AI HUB n'a pas répondu. N'invente aucune donnée issue de ce service.";
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "erreur inconnue";
+    return "DIAGNOSTIC SERVICE AI HUB : l'appel a échoué (" + reason + "). N'invente aucune donnée issue de ce service.";
   }
 }
