@@ -31,11 +31,11 @@ export async function buildAIHubMissionPlanningContext(
   if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) {
     return defaults.concat([
       "REGISTRE AI HUB : indisponible (configuration absente). Ne prétends pas qu'un service externe est autorisé.",
-    ]).join("\\n");
+    ]).join("\n");
   }
   try {
     const response = await fetch(
-      env.AI_HUB_API_URL.replace(/\\/$/, "") + "/api/v1/apps/angus/services",
+      env.AI_HUB_API_URL.replace(/\/+$/, "") + "/api/v1/apps/angus/services",
       {
         headers: { Authorization: "Bearer " + env.AI_HUB_SERVICE_TOKEN },
         signal: AbortSignal.timeout(8000),
@@ -44,7 +44,7 @@ export async function buildAIHubMissionPlanningContext(
     if (!response.ok) {
       return defaults.concat([
         "REGISTRE AI HUB : non vérifié (HTTP " + response.status + "). N'invente ni service autorisé ni schéma d'entrée.",
-      ]).join("\\n");
+      ]).join("\n");
     }
     const listed = await response.json() as { services?: AIHubService[] };
     const services = listed.services ?? [];
@@ -79,17 +79,17 @@ export async function buildAIHubMissionPlanningContext(
     }
     return defaults.concat([
       "SERVICES AI HUB AUTORISÉS POUR ANGUS :",
-      descriptions.length ? descriptions.join("\\n") : "Aucun service n'est actuellement autorisé.",
+      descriptions.length ? descriptions.join("\n") : "Aucun service n'est actuellement autorisé.",
       "CONTRATS DE SERVICE CONNUS :",
-      contracts.length ? contracts.join("\\n") : "Aucun contrat spécifique connu. N'invente pas les paramètres d'une API ; suis uniquement le schéma fourni par le registre.",
+      contracts.length ? contracts.join("\n") : "Aucun contrat spécifique connu. N'invente pas les paramètres d'une API ; suis uniquement le schéma fourni par le registre.",
       "Planifie l'utilisation des services autorisés directement dans les étapes pertinentes. Ne demande pas à l'utilisateur de choisir le service ou de fournir des paramètres techniques.",
-    ]).join("\\n");
+    ]).join("\n");
   } catch (error) {
     const reason = error instanceof Error ? error.message : "erreur inconnue";
     console.error("[AI_HUB_SERVICES] mission planning context failed", { reason });
     return defaults.concat([
       "REGISTRE AI HUB : impossible à consulter. Ne prétends pas avoir vérifié les autorisations ou les schémas.",
-    ]).join("\\n");
+    ]).join("\n");
   }
 }
 async function callAIHubService(
