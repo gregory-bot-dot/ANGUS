@@ -28,7 +28,7 @@ async function callAIHubService(
 function extractServiceLocation(message: string): string {
   const townHall = message.match(/(?:mairie|hôtel de ville|hotel de ville)\s+(?:de|du|d')\s+(?:la ville de\s+)?([^,.?!;]+)/i);
   const match = townHall ?? message.match(/(?:^|\s)(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
-  return match?.[1]?.trim().replace(/\s+(?:via|avec|en\s+utilisant|en\s+passant\s+par)\b.*$/i, "").replace(/\s+(?:demain|aujourd'hui|aujourd’hui|ce\s+soir|cette\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").trim().slice(0, 120) ?? "";
+  return match?.[1]?.trim().replace(/\s*[\[(].*$/, "").replace(/\s+(?:via|avec|en\s+utilisant|en\s+passant\s+par|en\s+citant)\b.*$/i, "").replace(/\s+(?:demain|aujourd'hui|aujourd’hui|ce\s+soir|cette\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").trim().slice(0, 120) ?? "";
 }
 export async function buildAIHubServiceContext(
   message: string,
