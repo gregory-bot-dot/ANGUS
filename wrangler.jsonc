@@ -3,6 +3,7 @@
   "name": "angus-api",
   "main": "services/api/src/index.ts",
   "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "vars": {
     "ANGUS_FIREBASE_PROJECT_ID": "angus-55e6d",
     "GITHUB_APP_ID": "6262912",
