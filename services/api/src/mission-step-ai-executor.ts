@@ -92,6 +92,8 @@ export interface MissionStepAIExecutionInput {
   reserved?: boolean;
   /** Recherche Web en lecture seule, injectée par le serveur. */
   searchWeb?: (query: string, options?: TavilySearchOptions) => Promise<TavilySearchResult[]>;
+  /** Services externes autorisés via AI Hub, injectés par le serveur. */
+  loadAIHubServiceContext?: (message: string) => Promise<string>;
 
   /**
    * Preuve opaque créée par le circuit serveur
@@ -489,7 +491,8 @@ function buildExecutionMessage(
   mission: Mission,
   step: MissionStep,
   agent?: ExecutionAgent,
-  webSearchResults: TavilySearchResult[] = []
+  webSearchResults: TavilySearchResult[] = [],
+  serviceContext = ""
 ): string {
   const dependencyResults = step.dependsOn.flatMap(
     (dependencyId) => {
@@ -542,6 +545,7 @@ function buildExecutionMessage(
     "",
     `Étape : ${step.title}`,
     `Description : ${step.description}`,
+    ...(serviceContext ? ["", "DONNÉES DES SERVICES AUTORISÉS AI HUB :", serviceContext] : []),
     ...(step.inputAnswers && Object.keys(step.inputAnswers).length > 0
       ? [
           "",
@@ -755,13 +759,20 @@ export async function executeMissionStepWithAI(
   let content: string;
   let activeProvider = provider;
   let webSearchResults: TavilySearchResult[] = [];
+  let serviceContext = "";
 
   try {
-    const requiresWebSearch =
+    if (input.loadAIHubServiceContext) {
+      serviceContext = await input.loadAIHubServiceContext(
+        [mission.objective, step.title, step.description, ...Object.values(step.inputAnswers ?? {})].join(" — ")
+      );
+      if (serviceContext.startsWith("DIAGNOSTIC")) throw new Error(serviceContext);
+    }
+    const requiresWebSearch = !serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
-      );
+      ));
 
     if (requiresWebSearch) {
       if (!input.searchWeb) {
@@ -809,7 +820,8 @@ export async function executeMissionStepWithAI(
         mission,
         step,
         assignedAgent ?? undefined,
-        webSearchResults
+        webSearchResults,
+        serviceContext
       ),
       mode: "conversation" as const,
       skills: buildSkillInstructions(step),
@@ -961,8 +973,19 @@ export async function executeMissionStepWithAI(
         "Évalue sa conformité à l'objectif et à la consigne. Repère les erreurs, oublis, contradictions et affirmations non justifiées.",
         "Pour une recherche Web, contrôle chaque source : elle doit être directement pertinente pour la demande et provenir du domaine officiel explicitement demandé lorsque la mission exige une source officielle.",
         "Pour une fiche de mairie, vérifie séparément l'adresse, le téléphone, le courriel, les horaires, les services et le site officiel. Chaque service ou prestation cité doit être explicitement étayé par une page officielle pertinente. N'exige pas une liste exhaustive des services : les services non documentés doivent être omis ou signalés comme « non confirmés », et leur absence ne constitue pas un motif d'échec si les limites sont clairement indiquées. Refuse toute affirmation de service générique, déduite ou sans preuve.",
-        "Pour chaque donnée factuelle, exige la référence littérale [Source n] immédiatement après l'affirmation, la ligne de tableau ou l'élément de liste. La référence doit être conservée visiblement à côté de l'URL exacte correspondante. Une URL seule sans marqueur [Source n] ne satisfait pas la consigne.",
-        "Compare chaque marqueur [Source n] et l'URL affichée à côté aux résultats Web fournis. Une référence absente, inconnue, mal numérotée, une URL absente, modifiée, tronquée ou attribuée à une page sans rapport impose verdict=fail.",
+        ...(webSearchResults.length > 0
+          ? [
+              "Pour chaque donnée issue du Web, exige la référence littérale [Source n] immédiatement après l’affirmation et compare chaque référence et URL aux résultats Web fournis.",
+              "Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée impose verdict=fail.",
+            ]
+          : serviceContext
+            ? [
+                "Pour chaque donnée issue d’un service AI Hub, compare précisément la valeur au retour brut fourni dans DONNÉES DES SERVICES AUTORISÉS AI HUB.",
+                "Identifie explicitement le service source dans le résultat. N’exige pas de marqueur [Source n] pour une réponse API ; n’invente aucune valeur ni URL absente des données fournies.",
+              ]
+            : [
+                "Pour chaque donnée factuelle, exige la référence littérale [Source n] immédiatement après l’affirmation et compare les références aux résultats disponibles.",
+              ]),
         "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
         "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
         "Les informations horaires doivent être directement visibles dans une source pertinente ; ne valide pas une page qui mentionne seulement le nom d'un élu ou un sujet voisin.",
@@ -971,6 +994,7 @@ export async function executeMissionStepWithAI(
         `Objectif de mission : ${mission.objective}`,
         `Étape : ${step.title}`,
         `Consigne : ${step.description}`,
+        ...(serviceContext ? [`Données brutes AI Hub à contrôler : ${serviceContext}`] : []),
         `Résultat à vérifier : ${JSON.stringify(result)}`,
         `Résultats Web disponibles : ${JSON.stringify(webSearchResults.map((source) => ({ title: source.title, url: source.url, publishedDate: source.publishedDate, excerpt: source.content.slice(0, 1200) })))}`,
         `Instructions de vérification : ${verifier.instructions}`,
