@@ -31,6 +31,18 @@ const identity = {
 describe("ANGUS — cycle de vie d'une mission avec D1", () => {
   beforeAll(async () => {
     await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `).run();
+
+    await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS missions (
         id TEXT PRIMARY KEY NOT NULL,
         user_id TEXT NOT NULL,
