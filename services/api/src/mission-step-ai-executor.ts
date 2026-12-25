@@ -545,7 +545,12 @@ function buildExecutionMessage(
     "",
     `Étape : ${step.title}`,
     `Description : ${step.description}`,
-    ...(serviceContext ? ["", "DONNÉES DES SERVICES AUTORISÉS AI HUB :", serviceContext] : []),
+    ...(serviceContext ? [
+      "",
+      "DONNÉES DES SERVICES AUTORISÉS AI HUB :",
+      serviceContext,
+      ...(serviceContext.toLowerCase().includes("open-meteo") ? ["Source officielle Open-Meteo : https://open-meteo.com/"] : []),
+    ] : []),
     ...(step.inputAnswers && Object.keys(step.inputAnswers).length > 0
       ? [
           "",
@@ -849,7 +854,9 @@ export async function executeMissionStepWithAI(
   } catch (error) {
     const errorMessage = error instanceof TavilySearchError
       ? error.message
-      : describeProviderFailure(error, activeProvider.id);
+      : error instanceof Error && error.message.startsWith("DIAGNOSTIC")
+        ? error.message
+        : describeProviderFailure(error, activeProvider.id);
 
     await transitionMissionStep(
       database,
