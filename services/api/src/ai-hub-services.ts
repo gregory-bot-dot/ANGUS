@@ -2,7 +2,96 @@ interface AIHubServiceEnvironment {
   AI_HUB_API_URL?: string;
   AI_HUB_SERVICE_TOKEN?: string;
 }
-type AIHubService = { id: string; name: string };
+type AIHubService = {
+  id: string;
+  name: string;
+  description?: string;
+  category?: string;
+  input_schema?: unknown;
+  parameters?: unknown;
+  documentation_url?: string;
+};
+
+export async function buildAIHubMissionPlanningContext(
+  message: string,
+  env: AIHubServiceEnvironment
+): Promise<string> {
+  const localNow = new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "full",
+    timeStyle: "long",
+    timeZone: "Europe/Paris",
+  }).format(new Date());
+  const defaults = [
+    "DATE ET HEURE DE RÉFÉRENCE : " + localNow + " (Europe/Paris).",
+    "Interprète « aujourd'hui », « demain » et les jours relatifs avec cette date locale.",
+    "Pour une ville nommée, utilise le géocodage disponible : ne demande pas ses coordonnées GPS.",
+    "Par défaut, températures en °C et vent en km/h ; respecte toute unité explicitement demandée.",
+    "Ne demande une précision que si elle est réellement indispensable et impossible à déduire.",
+  ];
+  if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) {
+    return defaults.concat([
+      "REGISTRE AI HUB : indisponible (configuration absente). Ne prétends pas qu'un service externe est autorisé.",
+    ]).join("\\n");
+  }
+  try {
+    const response = await fetch(
+      env.AI_HUB_API_URL.replace(/\\/$/, "") + "/api/v1/apps/angus/services",
+      {
+        headers: { Authorization: "Bearer " + env.AI_HUB_SERVICE_TOKEN },
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!response.ok) {
+      return defaults.concat([
+        "REGISTRE AI HUB : non vérifié (HTTP " + response.status + "). N'invente ni service autorisé ni schéma d'entrée.",
+      ]).join("\\n");
+    }
+    const listed = await response.json() as { services?: AIHubService[] };
+    const services = listed.services ?? [];
+    const descriptions = services.map((service) => {
+      const details = [
+        service.description,
+        service.category ? "Catégorie : " + service.category : "",
+        service.input_schema ? "Schéma d'entrée : " + JSON.stringify(service.input_schema).slice(0, 2500) : "",
+        service.parameters ? "Paramètres : " + JSON.stringify(service.parameters).slice(0, 2500) : "",
+        service.documentation_url ? "Documentation : " + service.documentation_url : "",
+      ].filter(Boolean);
+      return "- " + service.name + (details.length ? " — " + details.join(" ; ") : "");
+    });
+    const has = (part: string) => services.some((service) =>
+      service.name.toLowerCase().includes(part)
+    );
+    const contracts: string[] = [];
+    if (has("open-meteo") || has("open meteo")) {
+      contracts.push(
+        "Open-Meteo (autorisé) : prévisions journalières. Champs officiels à exploiter : temperature_2m_min, temperature_2m_max, precipitation_probability_max, weather_code, wind_speed_10m_max. Pour une date précise, sélectionner la ligne correspondant exactement à cette date ; ne pas confondre les champs journaliers avec les champs horaires."
+      );
+    }
+    if (has("géoplateforme") || has("geoplateforme") || has("ign")) {
+      contracts.push(
+        "Géoplateforme IGN (autorisé) : géocoder une ville/adresse avec query et index=address ; rechercher un point d'intérêt avec query, index=poi et category (ex. mairie). Une ville seule suffit pour obtenir ses coordonnées."
+      );
+    }
+    if (has("open food facts") || has("openfoodfacts")) {
+      contracts.push(
+        "Open Food Facts (autorisé) : utiliser barcode pour un code-barres numérique ; sinon utiliser query pour rechercher un produit."
+      );
+    }
+    return defaults.concat([
+      "SERVICES AI HUB AUTORISÉS POUR ANGUS :",
+      descriptions.length ? descriptions.join("\\n") : "Aucun service n'est actuellement autorisé.",
+      "CONTRATS DE SERVICE CONNUS :",
+      contracts.length ? contracts.join("\\n") : "Aucun contrat spécifique connu. N'invente pas les paramètres d'une API ; suis uniquement le schéma fourni par le registre.",
+      "Planifie l'utilisation des services autorisés directement dans les étapes pertinentes. Ne demande pas à l'utilisateur de choisir le service ou de fournir des paramètres techniques.",
+    ]).join("\\n");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "erreur inconnue";
+    console.error("[AI_HUB_SERVICES] mission planning context failed", { reason });
+    return defaults.concat([
+      "REGISTRE AI HUB : impossible à consulter. Ne prétends pas avoir vérifié les autorisations ou les schémas.",
+    ]).join("\\n");
+  }
+}
 async function callAIHubService(
   baseUrl: string,
   token: string,
