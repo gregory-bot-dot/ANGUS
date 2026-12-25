@@ -26,7 +26,7 @@ async function callAIHubService(
   return await response.json() as Record<string, unknown>;
 }
 function extractServiceLocation(message: string): string {
-  const match = message.match(/\b(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
+  const match = message.match(/(?:^|\s)(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
   return match?.[1]?.trim().replace(/\s+(?:demain|aujourd'hui|aujourd’hui|ce\s+soir|cette\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").slice(0, 120) ?? "";
 }
 export async function buildAIHubServiceContext(
