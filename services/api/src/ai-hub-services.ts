@@ -78,8 +78,13 @@ export async function buildAIHubServiceContext(
     const ign = find("géoplateforme") ?? find("geoplateforme") ?? find("ign");
     const location = extractServiceLocation(message);
     console.info("[AI_HUB_SERVICES] weather request", { weatherIntent, location });
+    const poiCategory = /mairie/i.test(message) ? "mairie" : "";
     if ((weatherIntent || geoIntent) && ign && location) {
-      const place = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, ign.id, { query: location });
+      const ignPayload = poiCategory
+        ? { query: location, index: "poi", category: poiCategory }
+        : { query: location, index: "address" };
+      console.info("[AI_HUB_SERVICES] IGN search", { location, index: poiCategory ? "poi" : "address", category: poiCategory || null });
+      const place = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, ign.id, ignPayload);
       if (weatherIntent) {
         const match = (place.results as Array<Record<string, unknown>> | undefined)?.[0];
         const weather = find("open-meteo") ?? find("open meteo");
