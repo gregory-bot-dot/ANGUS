@@ -26,7 +26,8 @@ async function callAIHubService(
   return await response.json() as Record<string, unknown>;
 }
 function extractServiceLocation(message: string): string {
-  const match = message.match(/(?:^|\s)(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
+  const townHall = message.match(/(?:mairie|hôtel de ville|hotel de ville)\s+(?:de|du|d')\s+(?:la ville de\s+)?([^,.?!;]+)/i);
+  const match = townHall ?? message.match(/(?:^|\s)(?:à|dans|vers|près de)\s+([^,.?!;]+)/i);
   return match?.[1]?.trim().replace(/\s+(?:demain|aujourd'hui|aujourd’hui|ce\s+soir|cette\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").slice(0, 120) ?? "";
 }
 export async function buildAIHubServiceContext(
@@ -42,7 +43,7 @@ export async function buildAIHubServiceContext(
   }
   const weatherIntent = /météo|temps qu[’']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
   const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message);
-  const geoIntent = /coordonnées GPS|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
+  const geoIntent = /coordonnées(?:\s+GPS)?|coordonnees(?:\s+GPS)?|latitude|longitude|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
   if (!weatherIntent && !foodIntent && !geoIntent) return "";
   try {
     const headers = { Authorization: "Bearer " + env.AI_HUB_SERVICE_TOKEN };
@@ -78,12 +79,13 @@ export async function buildAIHubServiceContext(
     const ign = find("géoplateforme") ?? find("geoplateforme") ?? find("ign");
     const location = extractServiceLocation(message);
     console.info("[AI_HUB_SERVICES] weather request", { weatherIntent, location });
-    const poiCategory = /mairie/i.test(message) ? "mairie" : "";
+    const poiCategory = /mairie|hôtel de ville|hotel de ville/i.test(message) ? "mairie" : "";
     if ((weatherIntent || geoIntent) && ign && location) {
+      const ignQuery = poiCategory ? "mairie " + location : location;
       const ignPayload = poiCategory
-        ? { query: location, index: "poi", category: poiCategory }
+        ? { query: ignQuery, index: "poi", category: poiCategory }
         : { query: location, index: "address" };
-      console.info("[AI_HUB_SERVICES] IGN search", { location, index: poiCategory ? "poi" : "address", category: poiCategory || null });
+      console.info("[AI_HUB_SERVICES] IGN search", { query: poiCategory ? ignQuery : location, location, index: poiCategory ? "poi" : "address", category: poiCategory || null });
       const place = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, ign.id, ignPayload);
       if (weatherIntent) {
         const match = (place.results as Array<Record<string, unknown>> | undefined)?.[0];
