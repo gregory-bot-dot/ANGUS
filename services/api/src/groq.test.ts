@@ -54,6 +54,19 @@ describe("ANGUS — Groq et compétences", () => {
     expect(prompt).toContain("Rédige un brouillon.");
   });
 
+  it("impose la prudence factuelle sur les données externes", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: "Réponse." } }] }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await generateGroqResponse("Analyse ce produit", "test-api-key");
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    const prompt = body.messages[0].content;
+    expect(prompt).toContain("ne les complète pas par des suppositions");
+    expect(prompt).toContain("Un préfixe de code-barres ne permet pas");
+    expect(prompt).toContain("sans données nutritionnelles suffisantes");
+  });
+
   it("ne transmet pas de compétence non sélectionnée", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
