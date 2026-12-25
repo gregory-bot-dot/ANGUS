@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   buildMissionPlanInput: vi.fn(),
   saveMission: vi.fn(),
   getProject: vi.fn(),
+  buildAIHubMissionPlanningContext: vi.fn(),
 }));
 
 vi.mock("../../../packages/core/src/index.js", () => ({
@@ -54,6 +55,10 @@ vi.mock("./mission-store.js", () => ({
 
 vi.mock("./project-store.js", () => ({
   getProject: mocks.getProject,
+}));
+
+vi.mock("./ai-hub-services.js", () => ({
+  buildAIHubMissionPlanningContext: mocks.buildAIHubMissionPlanningContext,
 }));
 
 import { handleMissionPlanRequest } from "./mission-plan-route.js";
@@ -142,6 +147,8 @@ const expectedProgress = {
 const env = {
   ANGUS_FIREBASE_PROJECT_ID: "angus-55e6d",
   DB: {} as never,
+  AI_HUB_API_URL: "https://ai-hub.test",
+  AI_HUB_SERVICE_TOKEN: "test-service-token",
 } as Parameters<typeof handleMissionPlanRequest>[1];
 
 function createRequest(
@@ -189,6 +196,7 @@ describe("ANGUS API — Préparation des missions", () => {
     mocks.prepareMission.mockReturnValue(mission);
 
     mocks.getProject.mockResolvedValue(project);
+    mocks.buildAIHubMissionPlanningContext.mockResolvedValue("Services autorisés : Open-Meteo, IGN.");
 
     mocks.saveMission.mockResolvedValue({
       id: "mission-001",
@@ -468,9 +476,15 @@ describe("ANGUS API — Préparation des missions", () => {
       context.permissions
     );
 
+    expect(mocks.buildAIHubMissionPlanningContext).toHaveBeenCalledWith(
+      "Organise ma semaine",
+      env
+    );
+
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "mission_plan",
+        webSearchContext: "Services autorisés : Open-Meteo, IGN.",
         skills: expect.arrayContaining([
           expect.objectContaining({
             id: "organisation",
