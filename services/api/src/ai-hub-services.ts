@@ -46,8 +46,10 @@ export async function buildAIHubServiceContext(
   if (!weatherIntent && !foodIntent && !geoIntent) return "";
   try {
     const headers = { Authorization: "Bearer " + env.AI_HUB_SERVICE_TOKEN };
+    const serviceListUrl = env.AI_HUB_API_URL.replace(/\/$/, "") + "/api/v1/apps/angus/services";
+    console.info("[AI_HUB_SERVICES] service list request", { url: serviceListUrl });
     const listResponse = await fetch(
-      env.AI_HUB_API_URL.replace(/\/$/, "") + "/api/v1/apps/angus/services",
+      serviceListUrl,
       { headers, signal: AbortSignal.timeout(8000) }
     );
     console.info("[AI_HUB_SERVICES] service list", { status: listResponse.status });
