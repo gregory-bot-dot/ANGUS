@@ -64,6 +64,10 @@ describe("ANGUS — Groq et compétences", () => {
     const prompt = body.messages[0].content;
     expect(prompt).toContain("ne les complète pas par des suppositions");
     expect(prompt).toContain("Un préfixe de code-barres ne permet pas");
+    expect(prompt).toContain("300–379 correspond à GS1 France");
+    expect(prompt).toContain("400–440 correspond à GS1 Germany");
+    expect(prompt).toContain("Le préfixe 304 relève donc de GS1 France");
+    expect(prompt).toContain("sans source fiable qui la confirme");
     expect(prompt).toContain("sans données nutritionnelles suffisantes");
   });
 
