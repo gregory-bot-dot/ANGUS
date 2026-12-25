@@ -5,6 +5,7 @@ import type { PermissionsDatabase } from "./permissions.js";
 import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
 import { createUserAIProviders } from "./provider-registry.js";
 import { searchWithTavily } from "./tavily-search.js";
+import { buildAIHubServiceContext } from "./ai-hub-services.js";
 import {
   getMission,
   type MissionDatabase,
@@ -31,6 +32,8 @@ interface MissionAdvanceEnvironment {
     & MissionStepAIExecutionDatabase
     & ProviderConnectionDatabase;
   AI_PROVIDER_ENCRYPTION_KEY?: string;
+  AI_HUB_API_URL?: string;
+  AI_HUB_SERVICE_TOKEN?: string;
 }
 
 const ROUTE_PATTERN =
@@ -247,6 +250,7 @@ export async function handleMissionAdvanceRequest(
               query,
               options
             ),
+            loadAIHubServiceContext: (message) => buildAIHubServiceContext(message, env),
           }, provider!, fallbackProvider);
         }));
 
@@ -396,6 +400,7 @@ export async function handleMissionAdvanceRequest(
             query,
             options
           ),
+          loadAIHubServiceContext: (message) => buildAIHubServiceContext(message, env),
         },
         provider,
         fallbackProvider
