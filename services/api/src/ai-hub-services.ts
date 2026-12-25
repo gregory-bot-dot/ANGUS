@@ -180,13 +180,20 @@ export async function buildAIHubServiceContext(
       if (weatherIntent) {
         const match = (place.results as Array<Record<string, unknown>> | undefined)?.[0];
         const weather = find("open-meteo") ?? find("open meteo");
+        parts.push(
+          "PREUVE DE GÉOCODAGE — SOURCE EXCLUSIVE GÉOPLATEFORME IGN (index=address), requête « " +
+          location + " » : " + JSON.stringify(place)
+        );
         if (match && weather && typeof match.latitude === "number" && typeof match.longitude === "number") {
           const forecast = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, weather.id, {
             latitude: match.latitude,
             longitude: match.longitude,
             forecast_days: 3,
           });
-          parts.push("DONNÉES MÉTÉO OPEN-METEO POUR " + String(match.label ?? location) + ": " + JSON.stringify(forecast));
+          parts.push(
+            "PRÉVISIONS — SOURCE OPEN-METEO, coordonnées d'entrée issues du résultat IGN ci-dessus (" +
+            match.latitude + ", " + match.longitude + ") : " + JSON.stringify(forecast)
+          );
         } else {
           parts.push("DIAGNOSTIC MÉTÉO : IGN n'a retourné aucune coordonnée exploitable pour « " + location + " ». Réponse IGN : " + JSON.stringify(place));
         }
