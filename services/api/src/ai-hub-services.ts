@@ -36,7 +36,7 @@ export async function buildAIHubServiceContext(
 ): Promise<string> {
   const weatherIntent = /météo|temps qu[’']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
   const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message) || /\b\d{8,14}\b/.test(message);
-  const geoIntent = /coordonnées(?:\s+GPS)?|coordonnees(?:\s+GPS)?|latitude|longitude|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
+  const geoIntent = /mairie|hôtel de ville|hotel de ville|coordonnées(?:\s+GPS)?|coordonnees(?:\s+GPS)?|latitude|longitude|géocode|géolocalise|adresse(?: exacte)?|où se trouve/i.test(message);
   if (!weatherIntent && !foodIntent && !geoIntent) return "";
   if (!env.AI_HUB_API_URL || !env.AI_HUB_SERVICE_TOKEN) {
     console.error("[AI_HUB_SERVICES] configuration missing", {
