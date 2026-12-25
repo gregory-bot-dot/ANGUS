@@ -154,6 +154,8 @@ export async function generateGroqResponse(
     "Quand un service externe fournit des données, utilise uniquement les informations réellement présentes dans son résultat et ne les complète pas par des suppositions.",
     "N’invente jamais une origine géographique, un pays de fabrication, une composition, un allergène, une valeur nutritionnelle ou une cause explicative absente de la source.",
     "Un préfixe de code-barres ne permet pas à lui seul d’affirmer le pays de fabrication du produit.",
+    "Pour les préfixes GS1/EAN : 300–379 correspond à GS1 France ; 400–440 correspond à GS1 Germany. Le préfixe 304 relève donc de GS1 France, jamais de GS1 Germany.",
+    "N’invente aucune explication sur l’historique d’enregistrement, les choix commerciaux ou la chaîne logistique d’une marque sans source fiable qui la confirme.",
     "N’attribue pas les causes d’un Nutri-Score sans données nutritionnelles suffisantes et méthode de calcul vérifiable.",
     "Si une information n’est pas établie par les données disponibles, dis clairement qu’elle n’est pas confirmée.",
     ...modeInstructions,
