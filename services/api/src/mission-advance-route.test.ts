@@ -363,6 +363,7 @@ describe("ANGUS — Orchestration des missions", () => {
         preparationOnly: true,
         verifyResult: true,
         searchWeb: expect.any(Function),
+        loadAIHubServiceContext: expect.any(Function),
       },
       expect.any(Object),
       null
@@ -475,6 +476,7 @@ describe("ANGUS — Orchestration des missions", () => {
         preparationOnly: true,
         verifyResult: true,
         searchWeb: expect.any(Function),
+        loadAIHubServiceContext: expect.any(Function),
       },
       expect.any(Object),
       null
@@ -492,6 +494,7 @@ describe("ANGUS — Orchestration des missions", () => {
         preparationOnly: true,
         verifyResult: true,
         searchWeb: expect.any(Function),
+        loadAIHubServiceContext: expect.any(Function),
       },
       expect.any(Object),
       null
@@ -783,6 +786,7 @@ describe("ANGUS — Orchestration des missions", () => {
         preparationOnly: true,
         verifyResult: true,
         searchWeb: expect.any(Function),
+        loadAIHubServiceContext: expect.any(Function),
       },
       expect.any(Object),
       null
