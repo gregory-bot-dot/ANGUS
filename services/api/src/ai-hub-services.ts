@@ -22,6 +22,7 @@ export async function buildAIHubMissionPlanningContext(
     timeZone: "Europe/Paris",
   }).format(new Date());
   const defaults = [
+    "OBJECTIF ORIGINAL : " + message.trim().slice(0, 2000),
     "DATE ET HEURE DE RÉFÉRENCE : " + localNow + " (Europe/Paris).",
     "Interprète « aujourd'hui », « demain » et les jours relatifs avec cette date locale.",
     "Pour une ville nommée, utilise le géocodage disponible : ne demande pas ses coordonnées GPS.",
