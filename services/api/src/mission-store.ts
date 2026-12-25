@@ -32,6 +32,7 @@ const VALID_STATUSES: MissionStatus[] = [
   "draft",
   "planned",
   "awaiting_approval",
+  "awaiting_input",
   "running",
   "paused",
   "completed",
