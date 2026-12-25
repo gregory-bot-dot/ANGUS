@@ -188,6 +188,7 @@ describe("ANGUS — Arrêt de l'orchestration pour approbation", () => {
         preparationOnly: true,
         verifyResult: true,
         searchWeb: expect.any(Function),
+        loadAIHubServiceContext: expect.any(Function),
       },
       expect.any(Object),
       null
