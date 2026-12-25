@@ -42,7 +42,7 @@ export async function buildAIHubServiceContext(
     return "DIAGNOSTIC SERVICE AI HUB : configuration ANGUS incomplète (URL ou jeton absent).";
   }
   const weatherIntent = /météo|temps qu[’']il fait|prévisions?|température|pleuv(r|oir)|quel\s+temps|temps\s+(?:fera|prévu)/i.test(message);
-  const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message);
+  const foodIntent = /nutri.?score|code.?barres|composition|ingrédients|allergènes|valeurs nutritionnelles/i.test(message) || /\b\d{8,14}\b/.test(message);
   const geoIntent = /coordonnées(?:\s+GPS)?|coordonnees(?:\s+GPS)?|latitude|longitude|géocode|géolocalise|adresse exacte|où se trouve/i.test(message);
   if (!weatherIntent && !foodIntent && !geoIntent) return "";
   try {
