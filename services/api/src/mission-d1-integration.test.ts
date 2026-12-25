@@ -40,7 +40,7 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
         objective TEXT NOT NULL,
         status TEXT NOT NULL CHECK (
           status IN (
-            'draft', 'planned', 'awaiting_approval',
+            'draft', 'planned', 'awaiting_approval', 'awaiting_input',
             'running', 'paused', 'completed',
             'failed', 'cancelled'
           )
@@ -83,11 +83,16 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
         user_id TEXT NOT NULL,
         actor_user_id TEXT NOT NULL,
         event_type TEXT NOT NULL CHECK (
-          event_type IN ('started', 'completed', 'failed', 'approved')
+          event_type IN (
+            'started', 'completed', 'failed', 'approved',
+            'input_requested', 'input_provided'
+          )
         ),
         from_status TEXT NOT NULL,
         to_status TEXT NOT NULL CHECK (
-          to_status IN ('pending', 'ready', 'running', 'completed', 'failed')
+          to_status IN (
+            'pending', 'ready', 'running', 'completed', 'failed', 'needs_input'
+          )
         ),
         created_at TEXT NOT NULL
       )
@@ -102,6 +107,63 @@ describe("ANGUS — Intégration réelle des missions avec D1", () => {
       CREATE INDEX IF NOT EXISTS idx_mission_step_events_step
       ON mission_step_events (mission_id, step_id, created_at DESC)
     `).run();
+  });
+
+  it("persiste une mission en attente de précisions dans D1", async () => {
+    const suffix = crypto.randomUUID();
+    const userId = `d1-input-user-${suffix}`;
+    const missionId = `d1-input-mission-${suffix}`;
+    const stepId = `d1-input-step-${suffix}`;
+
+    const mission: Mission = {
+      id: missionId,
+      userId,
+      title: "Attente de précisions",
+      objective: "Vérifier le statut awaiting_input.",
+      status: "running",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      steps: [
+        {
+          id: stepId,
+          missionId,
+          title: "Préciser la demande",
+          description: "Demander les informations manquantes.",
+          status: "running",
+          skillIds: [],
+          toolIds: [],
+          requiredPermissions: ["prepare"],
+          dependsOn: [],
+        },
+      ],
+    };
+
+    try {
+      await saveMission(env.DB, userId, mission);
+      const transition = await transitionMissionStep(env.DB, {
+        missionId,
+        stepId,
+        userId,
+        transition: "request_input",
+        questions: ["Quelle période souhaitez-vous ?"],
+      });
+
+      expect(transition).toEqual({
+        status: "updated",
+        stepStatus: "needs_input",
+      });
+
+      const stored = await getMission(env.DB, userId, missionId);
+      expect(stored?.status).toBe("awaiting_input");
+      expect(stored?.steps[0].status).toBe("needs_input");
+    } finally {
+      await env.DB.prepare(
+        "DELETE FROM mission_step_events WHERE user_id = ? AND mission_id = ?"
+      ).bind(userId, missionId).run();
+      await env.DB.prepare(
+        "DELETE FROM missions WHERE id = ? AND user_id = ?"
+      ).bind(missionId, userId).run();
+    }
   });
 
   it("persiste une mission, applique les dépendances et conserve son historique", async () => {
