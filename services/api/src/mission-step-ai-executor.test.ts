@@ -222,6 +222,57 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events[1].event_type).toBe("completed");
   });
 
+  it("utilise les données AI Hub et les transmet au vérificateur sans lancer Tavily", async () => {
+    const mock = createDatabase(
+      createMission({
+        status: "running",
+        stepStatus: "running",
+        toolIds: ["web.search"],
+      })
+    );
+    const serviceContext = "DONNÉES MÉTÉO OPEN-METEO : température minimale 7 °C, maximale 12 °C.";
+    const loadAIHubServiceContext = vi.fn().mockResolvedValue(serviceContext);
+    const searchWeb = vi.fn();
+    const provider = createProvider(
+      "groq",
+      "mission-model",
+      vi.fn()
+        .mockResolvedValueOnce("Prévision : minimum 7 °C, maximum 12 °C. Source : Open-Meteo.")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les valeurs correspondent aux données API fournies.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        preparationOnly: true,
+        reserved: true,
+        verifyResult: true,
+        loadAIHubServiceContext,
+        searchWeb,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { verification: { status: "passed" } },
+    });
+    expect(loadAIHubServiceContext).toHaveBeenCalledTimes(1);
+    expect(loadAIHubServiceContext).toHaveBeenCalledWith(
+      expect.stringContaining("Objectif général") 
+    );
+    expect(searchWeb).not.toHaveBeenCalled();
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(provider.generate.mock.calls[0][0].message).toContain(serviceContext);
+    expect(provider.generate.mock.calls[0][0].message).toContain("https://open-meteo.com/");
+    expect(provider.generate.mock.calls[1][0].message).toContain(serviceContext);
+    expect(provider.generate.mock.calls[1][0].message).toContain("N’exige pas de marqueur [Source n]");
+  });
+
   it("exécute une étape déjà réservée sans la démarrer une seconde fois", async () => {
     const mock = createDatabase(
       createMission({
