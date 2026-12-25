@@ -263,7 +263,7 @@ describe("ANGUS — Mission step AI executor", () => {
     });
     expect(loadAIHubServiceContext).toHaveBeenCalledTimes(1);
     expect(loadAIHubServiceContext).toHaveBeenCalledWith(
-      expect.stringContaining("Objectif général") 
+      expect.stringContaining("Tester l'exécution intelligente.")
     );
     expect(searchWeb).not.toHaveBeenCalled();
     expect(provider.generate).toHaveBeenCalledTimes(2);
