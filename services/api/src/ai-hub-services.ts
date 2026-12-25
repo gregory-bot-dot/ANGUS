@@ -53,7 +53,14 @@ export async function buildAIHubServiceContext(
       { headers, signal: AbortSignal.timeout(8000) }
     );
     console.info("[AI_HUB_SERVICES] service list", { status: listResponse.status });
-    if (!listResponse.ok) return "DIAGNOSTIC MÉTÉO : AI HUB refuse la liste des services (HTTP " + listResponse.status + ").";
+    if (!listResponse.ok) {
+      const errorBody = (await listResponse.text()).slice(0, 500);
+      console.error("[AI_HUB_SERVICES] service list error body", {
+        status: listResponse.status,
+        body: errorBody,
+      });
+      return "DIAGNOSTIC MÉTÉO : AI HUB refuse la liste des services (HTTP " + listResponse.status + "). " + errorBody;
+    }
     const listed = await listResponse.json() as { services?: AIHubService[] };
     const services = listed.services ?? [];
     console.info("[AI_HUB_SERVICES] authorized services", {
