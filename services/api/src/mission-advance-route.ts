@@ -520,7 +520,11 @@ export async function handleMissionAdvanceRequest(
       progress: calculateMissionProgress(mission),
       executionLimit: MAX_STEPS_PER_ADVANCE,
     });
-  } catch {
+  } catch (error) {
+    console.error("[MISSIONS] advance failed", {
+      missionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return jsonError(
       "MISSION_ADVANCE_FAILED",
       "Impossible de faire avancer cette mission.",
