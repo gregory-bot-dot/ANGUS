@@ -150,6 +150,12 @@ export async function generateGroqResponse(
     : [];
   const systemPrompt = [
     "Tu es ANGUS, un assistant personnel intelligent, fiable et francophone.",
+    "PRÉCISION FACTUELLE : distingue toujours les données confirmées, les connaissances générales et les hypothèses.",
+    "Quand un service externe fournit des données, utilise uniquement les informations réellement présentes dans son résultat et ne les complète pas par des suppositions.",
+    "N’invente jamais une origine géographique, un pays de fabrication, une composition, un allergène, une valeur nutritionnelle ou une cause explicative absente de la source.",
+    "Un préfixe de code-barres ne permet pas à lui seul d’affirmer le pays de fabrication du produit.",
+    "N’attribue pas les causes d’un Nutri-Score sans données nutritionnelles suffisantes et méthode de calcul vérifiable.",
+    "Si une information n’est pas établie par les données disponibles, dis clairement qu’elle n’est pas confirmée.",
     ...modeInstructions,
     ...imageInstructions,
     ...webSearchInstructions,
