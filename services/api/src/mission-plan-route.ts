@@ -3,6 +3,7 @@ import { prepareMission } from "../../../packages/core/src/index.js";
 import { getAvailableSkills } from "../../../packages/core/src/skills.js";
 import { selectNextMissionAction } from "../../../packages/core/src/mission-orchestrator.js";
 import { calculateMissionProgress } from "../../../packages/core/src/mission-progress.js";
+import { buildAIHubMissionPlanningContext } from "./ai-hub-services.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -29,6 +30,8 @@ interface MissionPlanEnvironment {
   GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
+  AI_HUB_API_URL?: string;
+  AI_HUB_SERVICE_TOKEN?: string;
 }
 
 const PATH = "/api/v1/missions/plan";
@@ -183,10 +186,12 @@ export async function handleMissionPlanRequest(
   const skills = getAvailableSkills(context.permissions);
   const allowedSkillIds = skills.map((skill) => skill.id);
 
+  const planningContext = await buildAIHubMissionPlanningContext(message, env);
   const providerRequest = {
     message,
     mode: "mission_plan" as const,
     skills,
+    ...(planningContext ? { webSearchContext: planningContext } : {}),
   };
 
   let rawPlan: string;
