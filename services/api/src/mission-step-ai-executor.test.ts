@@ -177,6 +177,53 @@ const input = {
 };
 
 describe("ANGUS — Mission step AI executor", () => {
+  it("utilise les coordonnées IGN déjà fournies sans demander de précisions", async () => {
+    const mock = createDatabase(
+      createMission({
+        status: "running",
+        stepStatus: "running",
+      })
+    );
+    const serviceContext = [
+      "PREUVE DE GÉOCODAGE — SOURCE EXCLUSIVE GÉOPLATEFORME IGN (index=address), requête « Rennes » :",
+      JSON.stringify({ results: [{ latitude: 48.1113, longitude: -1.6800 }] }),
+    ].join("\\n");
+    const loadAIHubServiceContext = vi.fn().mockResolvedValue(serviceContext);
+    const provider = createProvider(
+      "groq",
+      "mission-model",
+      vi.fn()
+        .mockResolvedValueOnce("Rennes : latitude 48.1113, longitude -1.6800. Source : Géoplateforme IGN (index=address).")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les coordonnées correspondent à la réponse IGN fournie.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      {
+        ...input,
+        preparationOnly: true,
+        reserved: true,
+        verifyResult: true,
+        loadAIHubServiceContext,
+      },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: expect.stringContaining("48.1113"), verification: { status: "passed" } },
+    });
+    const executionPrompt = provider.generate.mock.calls[0][0].message;
+    expect(executionPrompt).toContain(serviceContext);
+    expect(executionPrompt).toContain("Ne demande jamais à l'utilisateur de fournir une donnée déjà présente");
+    expect(executionPrompt).toContain("RÈGLE GÉOCODAGE IGN");
+    expect(executionPrompt).toContain("index=address");
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
   it("exécute une étape et enregistre son résultat", async () => {
     const mock = createDatabase();
 
