@@ -549,6 +549,12 @@ function buildExecutionMessage(
       "",
       "DONNÉES DES SERVICES AUTORISÉS AI HUB :",
       serviceContext,
+      "RÈGLE PRIORITAIRE : ces données proviennent de services externes autorisés déjà interrogés par ANGUS. Lis les réponses brutes et utilise directement toute valeur qui répond à la consigne de cette étape. Ne demande jamais à l'utilisateur de fournir une donnée déjà présente dans ces réponses.",
+      ...(serviceContext.toLowerCase().includes("géoplateforme ign") || serviceContext.toLowerCase().includes("source exclusive géoplateforme ign")
+        ? [
+            "RÈGLE GÉOCODAGE IGN : si cette étape demande les coordonnées d'une ville et que les données ci-dessus contiennent une réponse Géoplateforme IGN (index=address), extrais latitude et longitude de cette réponse, indique explicitement Géoplateforme IGN comme source et termine l'étape. Ne demande pas à l'utilisateur de fournir ou confirmer ces coordonnées. N'utilise pas les coordonnées d'une autre source à la place du résultat IGN.",
+          ]
+        : []),
       ...(serviceContext.toLowerCase().includes("open-meteo") ? ["Source officielle Open-Meteo : https://open-meteo.com/"] : []),
     ] : []),
     ...(step.inputAnswers && Object.keys(step.inputAnswers).length > 0
