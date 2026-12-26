@@ -120,6 +120,26 @@ function extractServiceLocation(message: string): string {
   const match = townHall ?? message.match(/(?:^|\s)(?:à|dans|vers|près de|pour)\s+(?:(?:la|le)\s+ville\s+de\s+)?([^,.?!;]+)/i);
   return match?.[1]?.trim().replace(/\s*[\[(].*$/, "").replace(/\s+(?:via|avec|en\s+utilisant|en\s+passant\s+par|en\s+citant)\b.*$/i, "").replace(/\s+(?:demain|aujourd'hui|aujourd’hui|ce\s+soir|cette\s+nuit|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche).*$/i, "").trim().slice(0, 120) ?? "";
 }
+function normalizePlaceName(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function findMatchingCityResult(
+  results: Array<Record<string, unknown>>,
+  location: string
+): Record<string, unknown> | undefined {
+  const expected = normalizePlaceName(location);
+  return results.find((result) => {
+    const rawCities = Array.isArray(result.city) ? result.city : [result.city];
+    const cityMatches = rawCities.some((city) =>
+      typeof city === "string" && normalizePlaceName(city) === expected
+    );
+    return cityMatches &&
+      typeof result.latitude === "number" &&
+      typeof result.longitude === "number" &&
+      result.latitude >= -90 && result.latitude <= 90 &&
+      result.longitude >= -180 && result.longitude <= 180;
+  });
+}
 export async function buildAIHubServiceContext(
   message: string,
   env: AIHubServiceEnvironment
@@ -178,8 +198,16 @@ export async function buildAIHubServiceContext(
       console.info("[AI_HUB_SERVICES] IGN search", { query: poiCategory ? ignQuery : location, location, index: poiCategory ? "poi" : "address", category: poiCategory || null });
       const place = await callAIHubService(env.AI_HUB_API_URL, env.AI_HUB_SERVICE_TOKEN, ign.id, ignPayload);
       if (weatherIntent) {
-        const match = (place.results as Array<Record<string, unknown>> | undefined)?.[0];
+        const results = Array.isArray(place.results)
+          ? place.results as Array<Record<string, unknown>>
+          : [];
+        const match = findMatchingCityResult(results, location);
         const weather = find("open-meteo") ?? find("open meteo");
+        console.info("[AI_HUB_SERVICES] IGN city match", {
+          requestedCity: location,
+          matched: Boolean(match),
+          candidateCount: results.length,
+        });
         parts.push(
           "PREUVE DE GÉOCODAGE — SOURCE EXCLUSIVE GÉOPLATEFORME IGN (index=address), requête « " +
           location + " » : " + JSON.stringify(place)
@@ -195,7 +223,7 @@ export async function buildAIHubServiceContext(
             match.latitude + ", " + match.longitude + ") : " + JSON.stringify(forecast)
           );
         } else {
-          parts.push("DIAGNOSTIC MÉTÉO : IGN n'a retourné aucune coordonnée exploitable pour « " + location + " ». Réponse IGN : " + JSON.stringify(place));
+          parts.push("DIAGNOSTIC MÉTÉO : aucun résultat IGN avec une commune exactement égale à « " + location + " » et des coordonnées valides. Aucun appel Open-Meteo n'a été effectué. Réponse IGN : " + JSON.stringify(place));
         }
       } else {
         parts.push("RÉSULTAT DE GÉOCODAGE IGN: " + JSON.stringify(place));
