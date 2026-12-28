@@ -461,7 +461,7 @@ function isDocumentaryResearchStep(step: MissionStep): boolean {
 }
 
 function isReferenceRequestStep(step: MissionStep): boolean {
-  return /sources?|références?|publications?|recommandations?|guides?|études?/i.test(
+  return /sources?|références?|publications?|recommandations?|guides?|études?|licences?|droits? d.?utilisation/i.test(
     `${step.title} ${step.description}`
   );
 }
@@ -1105,7 +1105,7 @@ export async function executeMissionStepWithAI(
   const citationMaterialization = materializeSearchCitations(
     content.trim(),
     webSearchResults,
-    researchScopeStep  );
+    researchScopeStep || isEditorialDecisionStep(step)  );
   if (citationMaterialization.error) {
     const errorMessage = `Vérification refusée : ${citationMaterialization.error}`;
     await transitionMissionStep(database, {
@@ -1137,7 +1137,7 @@ export async function executeMissionStepWithAI(
   };
 
   if (input.verifyResult === true) {
-    const citationError = researchScopeStep && !/\[Source\s+\d+\]/i.test(result.content)
+    const citationError = (researchScopeStep || isEditorialDecisionStep(step)) && !/\[Source\s+\d+\]/i.test(result.content)
       ? null
       : validateSearchCitations(result.content, webSearchResults);
     if (citationError) {
@@ -1189,6 +1189,13 @@ export async function executeMissionStepWithAI(
                 "Vérifie que le périmètre couvre les thèmes utiles, que chaque question est précise, complète et se termine par un point d'interrogation, et que la réponse ne dépasse pas 8 questions.",
                 "L'absence de la section de critères ou l'absence de l'une des trois catégories de sources impose verdict=fail. Une question tronquée, inachevée ou un fait non sourcé impose également verdict=fail. N'échoue jamais uniquement parce que les thèmes, critères ou questions de recherche ne portent pas de citations bibliographiques.",
               ]
+            : isEditorialDecisionStep(step)
+            ? [
+                "Cette étape relève de la direction artistique et des choix de réalisation. N'exige aucune citation pour les décisions créatives ou subjectives : animation, live-action ou mix, palette, ambiance, style visuel, rythme, ton, narration, montage et composition.",
+                "En revanche, toute affirmation factuelle ou vérifiable doit être étayée par une référence littérale [Source n] exacte. Cela inclut impérativement les licences, droits d'utilisation, conditions, restrictions et autorisations concernant les images ou contenus NASA, ESA ou d'autres organismes.",
+                "Ne valide jamais une licence ou un droit d'utilisation sur la seule base d'un choix artistique ou d'une supposition. Si les conditions officielles ne sont pas établies par les sources fournies, le résultat doit le dire explicitement et recommander de ne pas utiliser le contenu concerné avant vérification.",
+                "Les recommandations officielles et statistiques présentées comme des faits doivent également être sourcées. Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée pour une affirmation factuelle impose verdict=fail.",
+              ]
             : [
                 "Pour chaque donnée issue du Web, exige la référence littérale [Source n] immédiatement après l’affirmation et compare chaque référence et URL aux résultats Web fournis.",
                 "Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée impose verdict=fail.",
@@ -1201,13 +1208,17 @@ export async function executeMissionStepWithAI(
             : [
                 "Pour chaque donnée factuelle, exige la référence littérale [Source n] immédiatement après l’affirmation et compare les références aux résultats disponibles.",
               ]),
-        ...(!researchScopeStep
+        ...(!researchScopeStep && !isEditorialDecisionStep(step)
           ? [
               "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
               "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
               "Les informations horaires doivent être directement visibles dans une source pertinente ; ne valide pas une page qui mentionne seulement le nom d'un élu ou un sujet voisin.",
             ]
-          : []),
+          : isEditorialDecisionStep(step)
+            ? [
+                "N'exige aucune date pour les choix créatifs. Pour les sources qui étayent un fait, une recommandation officielle ou une licence, indique la date de publication si elle est fournie ; si elle est absente, précise « date non précisée » sans l'inventer ni refuser le choix artistique pour ce seul motif.",
+              ]
+            : []),
         "Réponds uniquement en JSON valide, sans bloc Markdown, avec exactement : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
         "N'utilise verdict=pass que si le résultat répond réellement à la demande et que les preuves fournies le soutiennent. En cas de doute, information manquante ou résultat insuffisant, utilise fail.",
         `Objectif de mission : ${mission.objective}`,
