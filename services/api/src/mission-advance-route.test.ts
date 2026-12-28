@@ -711,7 +711,7 @@ describe("ANGUS — Orchestration des missions", () => {
       title: "Lister les axes de recherche",
       status: "failed",
       dependsOn: ["step-001"],
-      error: "Fournisseur IA ai-hub : provider temporarily unavailable (HTTP 429).",
+      error: "Fournisseur IA ai-hub : quota or rate limit reached (HTTP 429).",
     };
     const nextStep = {
       ...first,
