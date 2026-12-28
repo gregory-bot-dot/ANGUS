@@ -225,7 +225,19 @@ export function planMissionAgents(
         agent.role !== "orchestrator" &&
         agent.role !== "verifier" &&
         canHandleStep(agent, step)
-    );
+    ).sort((a, b) => {
+      const needsResearch = step.skillIds.includes("recherche");
+      const needsOrganisation = step.skillIds.includes("organisation");
+      const preferredRole = needsResearch && needsOrganisation
+        ? "planner"
+        : needsResearch
+          ? "researcher"
+          : needsOrganisation
+            ? "planner"
+            : null;
+      if (!preferredRole) return 0;
+      return Number(b.role === preferredRole) - Number(a.role === preferredRole);
+    });
 
     if (candidates.length === 0) {
       errors.push(
