@@ -425,7 +425,7 @@ function hasOfficialHomepageSource(
 
 function isResearchScopeStep(step: MissionStep): boolean {
   const scopeText = `${step.title} ${step.description}`;
-  return /périmètre.{0,40}recherche|recherche.{0,40}périmètre|cadrage.{0,40}recherche|questions précises à.{0,30}répondre/i.test(scopeText);
+  return /périmètre.{0,60}(recherche|axes|thématiques)|axes.{0,40}thématiques|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre/i.test(scopeText);
 }
 
 function isDocumentaryResearchStep(step: MissionStep): boolean {
@@ -962,8 +962,9 @@ export async function executeMissionStepWithAI(
     return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
   }
 
-  if (clarificationQuestions && isDocumentaryResearchStep(step)) {
-    const errorMessage = "ANGUS a demandé des références documentaires à l'utilisateur au lieu de les rechercher lui-même. Relance l'étape : ANGUS doit exploiter les résultats Web disponibles et signaler les sources manquantes sans demander à l'utilisateur de les fournir.";
+  const researchScopeStep = isResearchScopeStep(step);
+  if (clarificationQuestions && (isDocumentaryResearchStep(step) || researchScopeStep)) {
+    const errorMessage = "ANGUS a demandé des références documentaires ou des précisions de cadrage à l'utilisateur au lieu d'exploiter le sujet et les résultats Web disponibles. Relance l'étape : ANGUS doit définir lui-même le périmètre et rechercher les sources nécessaires.";
     await transitionMissionStep(database, {
       missionId: input.missionId,
       stepId: input.stepId,
@@ -993,7 +994,6 @@ export async function executeMissionStepWithAI(
     };
   }
 
-  const researchScopeStep = isResearchScopeStep(step);
   const citationMaterialization = materializeSearchCitations(
     content.trim(),
     webSearchResults,
