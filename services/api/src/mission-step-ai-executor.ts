@@ -449,7 +449,7 @@ function buildResearchSearchQueries(mission: Mission, step: MissionStep): string
     `${subject} sources officielles NASA ESA agences institutionnelles ${details}`,
     `${subject} publications scientifiques évaluées par les pairs articles DOI revues ${details}`,
     `${subject} rapports techniques NASA NTRS ESA études expérimentales données scientifiques ${details}`,
-  ].map((query) => query.replace(/\\s+/g, " ").trim().slice(0, 1000));
+  ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
 }
 
 function materializeSearchCitations(
