@@ -112,7 +112,11 @@ describe("ANGUS — cycle de vie d'une mission avec D1", () => {
       identity,
       permissions: ["read", "prepare"],
     });
-    mocks.AIHubProvider.mockImplementation(() => provider);
+    mocks.AIHubProvider.mockImplementation(class {
+      id = provider.id;
+      model = provider.model;
+      generate = provider.generate;
+    });
 
     try {
       await saveMission(env.DB, userId, mission);
