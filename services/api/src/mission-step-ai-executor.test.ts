@@ -1807,7 +1807,7 @@ describe("ANGUS — Mission step AI executor", () => {
       provider
     );
 
-    expect(searchWeb).toHaveBeenCalled();
+    expect(searchWeb).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       status: "failed",
       error: expect.stringContaining("ANGUS a encore demandé une intervention utilisateur"),
@@ -1884,12 +1884,9 @@ describe("ANGUS — Mission step AI executor", () => {
       provider
     );
 
-    expect(searchWeb).toHaveBeenCalledTimes(5);
-    const queries = searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ");
-    for (const theme of ["marées", "rotation terrestre", "éclairage nocturne", "biodiversité", "culture"]) {
-      expect(queries).toContain(theme);
-    }
+    expect(searchWeb).not.toHaveBeenCalled();
     expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(provider.generate.mock.calls[0][0].message).toContain("cadrage");
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION OBLIGATOIRE — AUTONOMIE ANGUS");
     expect(result).toMatchObject({
       status: "completed",
