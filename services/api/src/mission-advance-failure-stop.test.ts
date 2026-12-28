@@ -134,11 +134,11 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
     mocks.reserveReadyMissionSteps.mockResolvedValue({ status: "reserved" });
     mocks.transitionMissionStep.mockResolvedValue({ status: "updated" });
 
-    mocks.AIHubProvider.mockImplementation(() => ({
-      id: "ai-hub",
-      model: "managed-by-ai-hub",
-      generate: vi.fn(),
-    }));
+    mocks.AIHubProvider.mockImplementation(class {
+      id = "ai-hub";
+      model = "managed-by-ai-hub";
+      generate = vi.fn();
+    });
 
     mocks.executeMissionStepWithAI.mockImplementation(async (_database, input) => (
       input.stepId === "step-001"
