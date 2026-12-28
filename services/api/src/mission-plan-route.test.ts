@@ -6,9 +6,7 @@ const mocks = vi.hoisted(() => ({
   getAvailableSkills: vi.fn(),
   authenticateRequest: vi.fn(),
   buildAuthenticatedContext: vi.fn(),
-  createAIProvider: vi.fn(),
-  createFallbackProvider: vi.fn(),
-  isFallbackEligible: vi.fn(),
+  AIHubProvider: vi.fn(),
   parseAIPlannedMission: vi.fn(),
   buildMissionPlanInput: vi.fn(),
   saveMission: vi.fn(),
@@ -32,13 +30,8 @@ vi.mock("./context.js", () => ({
   buildAuthenticatedContext: mocks.buildAuthenticatedContext,
 }));
 
-vi.mock("./providers/factory.js", () => ({
-  createAIProvider: mocks.createAIProvider,
-  createFallbackProvider: mocks.createFallbackProvider,
-}));
-
-vi.mock("./providers/provider-error.js", () => ({
-  isFallbackEligible: mocks.isFallbackEligible,
+vi.mock("./providers/ai-hub.js", () => ({
+  AIHubProvider: mocks.AIHubProvider,
 }));
 
 vi.mock("./mission-plan-parser.js", () => ({
@@ -75,8 +68,8 @@ const context = {
 };
 
 const provider = {
-  id: "groq",
-  model: "openai/gpt-oss-120b",
+  id: "ai-hub",
+  model: "managed-by-ai-hub",
   generate: vi.fn(),
 };
 
@@ -193,9 +186,7 @@ describe("ANGUS API — Préparation des missions", () => {
       },
     ]);
 
-    mocks.createAIProvider.mockReturnValue(provider);
-    mocks.createFallbackProvider.mockReturnValue(null);
-    mocks.isFallbackEligible.mockReturnValue(false);
+    mocks.AIHubProvider.mockImplementation(() => provider);
 
     mocks.parseAIPlannedMission.mockReturnValue({
       status: "ready",
@@ -242,7 +233,7 @@ describe("ANGUS API — Préparation des missions", () => {
     );
 
     expect(response?.status).toBe(401);
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
   });
 
   it("refuse un utilisateur sans permission prepare", async () => {
@@ -257,7 +248,7 @@ describe("ANGUS API — Préparation des missions", () => {
     );
 
     expect(response?.status).toBe(403);
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
   });
 
   it("refuse un utilisateur sans permission read", async () => {
@@ -272,7 +263,7 @@ describe("ANGUS API — Préparation des missions", () => {
     );
 
     expect(response?.status).toBe(403);
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
   });
 
   it("refuse un objectif vide ou invalide", async () => {
@@ -282,7 +273,7 @@ describe("ANGUS API — Préparation des missions", () => {
     );
 
     expect(response?.status).toBe(400);
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
   });
 
   it("refuse une requête trop volumineuse", async () => {
@@ -294,7 +285,7 @@ describe("ANGUS API — Préparation des missions", () => {
     );
 
     expect(response?.status).toBe(413);
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
   });
 
   it("prépare et enregistre une mission sans exécuter ses actions", async () => {
@@ -379,7 +370,7 @@ describe("ANGUS API — Préparation des missions", () => {
 
     expect(response?.status).toBe(404);
     expect(result.code).toBe("PROJECT_NOT_FOUND");
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
     expect(mocks.prepareMission).not.toHaveBeenCalled();
     expect(mocks.saveMission).not.toHaveBeenCalled();
   });
@@ -398,7 +389,7 @@ describe("ANGUS API — Préparation des missions", () => {
     expect(response?.status).toBe(400);
     expect(result.code).toBe("INVALID_PROJECT_ID");
     expect(mocks.getProject).not.toHaveBeenCalled();
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
   });
 
   it("signale une indisponibilité lors de la vérification du projet", async () => {
@@ -418,7 +409,7 @@ describe("ANGUS API — Préparation des missions", () => {
 
     expect(response?.status).toBe(503);
     expect(result.code).toBe("PROJECT_LOOKUP_FAILED");
-    expect(mocks.createAIProvider).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
     expect(mocks.saveMission).not.toHaveBeenCalled();
   });
 
