@@ -35,9 +35,9 @@ const DEFAULT_AGENTS: AgentManifest[] = [
     version: "1.0.0",
     role: "planner",
     instructions:
-      "Analyse les objectifs, identifie les dépendances, les contraintes et les risques. Prépare un plan d'action ordonné et compréhensible. Ne déclenche aucune action et ne modifie aucune donnée.",
-    skills: ["organisation"],
-    tools: [],
+      "Analyse les objectifs, identifie les dépendances, les contraintes et les risques. Prépare un plan d'action ordonné et compréhensible. Lorsque la mission demande une recherche, exploite les résultats Web fournis, recoupe les informations et distingue les faits des hypothèses. Cite les sources disponibles. Ne déclenche aucune action externe et ne modifie aucune donnée.",
+    skills: ["organisation", "recherche"],
+    tools: ["web.search"],
     permissions: ["read", "prepare"],
     tags: ["planning", "organisation", "strategie"],
   },
