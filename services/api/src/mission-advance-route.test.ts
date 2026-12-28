@@ -609,6 +609,86 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(mocks.getMission).toHaveBeenCalledTimes(1);
   });
 
+  it("reprend automatiquement un échec HTTP 502 puis poursuit les étapes dépendantes sans rejouer les étapes terminées", async () => {
+    const first = createMission().steps[0];
+    const second = {
+      ...first,
+      id: "step-002",
+      title: "Lister les axes de recherche",
+      status: "ready",
+      dependsOn: ["step-001"],
+    };
+    const failedMission = createMission({
+      status: "failed",
+      steps: [{
+        ...first,
+        status: "failed",
+        error: "Fournisseur IA ai-hub : provider temporarily unavailable (HTTP 502).",
+      }, second],
+    });
+    const afterRetry = createMission({
+      status: "running",
+      steps: [
+        { ...first, status: "completed", result: { content: "Objectifs validés." } },
+        second,
+      ],
+    });
+    const completed = createMission({
+      status: "completed",
+      steps: [
+        { ...first, status: "completed", result: { content: "Objectifs validés." } },
+        { ...second, status: "completed", result: { content: "Axes recensés." } },
+      ],
+    });
+    mocks.getMission
+      .mockResolvedValueOnce(failedMission)
+      .mockResolvedValueOnce(afterRetry)
+      .mockResolvedValueOnce(completed);
+    mocks.executeMissionStepWithAI
+      .mockResolvedValueOnce({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: "step-001",
+        result: { content: "Objectifs validés.", provider: "groq", model: "test-model" },
+      })
+      .mockResolvedValueOnce({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: "step-002",
+        result: { content: "Axes recensés.", provider: "groq", model: "test-model" },
+      });
+
+    const response = await handleMissionAdvanceRequest(createRequest(), env);
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("mission_completed");
+    expect(result.processedStepIds).toEqual(["step-001", "step-002"]);
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      1,
+      env.DB,
+      expect.objectContaining({
+        stepId: "step-001",
+        retry: true,
+        preparationOnly: false,
+        verifyResult: true,
+      }),
+      expect.any(Object),
+      null
+    );
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      2,
+      env.DB,
+      expect.objectContaining({
+        stepId: "step-002",
+        preparationOnly: true,
+        verifyResult: true,
+      }),
+      expect.any(Object),
+      null
+    );
+  });
+
   it("s'arrête après cinq étapes et conserve la sixième comme prochaine action", async () => {
     const template = createMission().steps[0];
 
