@@ -1189,25 +1189,14 @@ export async function executeMissionStepWithAI(
       });
       return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
     }
-      result.verification = {
-        status: "passed",
-        agentId: verifier.id,
-        feedback: (parsed.feedback as string).trim(),
-        checkedAt: new Date().toISOString(),
-        provider: verificationProvider.id,
-        model: verificationProvider.model,
-      };
-    } catch {
-      const errorMessage = "La vérification indépendante a échoué ; le résultat n'a pas été validé.";
-      await transitionMissionStep(database, {
-        missionId: input.missionId,
-        stepId: input.stepId,
-        userId: input.userId,
-        transition: "fail",
-        error: errorMessage,
-      });
-      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
-    }
+    result.verification = {
+      status: "passed",
+      agentId: verifier.id,
+      feedback: (parsed.feedback as string).trim(),
+      checkedAt: new Date().toISOString(),
+      provider: verificationProvider.id,
+      model: verificationProvider.model,
+    };
   }
 
   const completed = await transitionMissionStep(
