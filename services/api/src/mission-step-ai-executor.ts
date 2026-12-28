@@ -364,19 +364,30 @@ function parseClarificationQuestions(content: string): string[] | null {
   return parsed.questions.map((question) => question.trim());
 }
 
-function extractHttpUrls(content: string): string[] {
-  const matches = content.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
-  return matches.map((value) => {
-    let url = value.replace(/[.,;:!?]+$/, "");
-    for (const [opening, closing] of [["(", ")"], ["[", "]"], ["{", "}"]] as const) {
-      const openCount = [...url].filter((character) => character === opening).length;
-      const closeCount = [...url].filter((character) => character === closing).length;
-      if (closeCount > openCount && url.endsWith(closing)) {
-        url = url.slice(0, -1);
-      }
+function validateSearchCitations(
+  content: string,
+  sources: TavilySearchResult[]
+): string | null {
+  if (sources.length === 0) return null;
+  const references = [...content.matchAll(/\[Source\s+(\d+)\]/gi)];
+  if (references.length === 0) {
+    return "Le résultat de recherche ne cite aucune source avec une référence [Source N].";
+  }
+
+  for (const reference of references) {
+    const index = Number(reference[1]) - 1;
+    const source = Number.isInteger(index) ? sources[index] : undefined;
+    if (!source) {
+      return "Le résultat contient une référence de source inconnue.";
     }
-    return url;
-  });
+    const afterReference = content.slice(
+      (reference.index ?? 0) + reference[0].length
+    ).trimStart();
+    if (!afterReference.startsWith(source.url)) {
+      return "Le résultat contient une URL absente des résultats Web récupérés ou tronquée.";
+    }
+  }
+  return null;
 }
 
 function extractRequiredOfficialDomains(text: string): string[] {
@@ -550,22 +561,7 @@ function materializeSearchCitations(
   };
 }
 
-function validateSearchCitations(
-  content: string,
-  sources: TavilySearchResult[]
-): string | null {
-  if (sources.length === 0) return null;
-  const citedUrls = extractHttpUrls(content);
-  if (citedUrls.length === 0) {
-    return "Le résultat de recherche ne cite aucune URL source.";
-  }
-  const availableUrls = new Set(sources.map((source) => source.url));
-  const unsupported = citedUrls.filter((url) => !availableUrls.has(url));
-  if (unsupported.length > 0) {
-    return "Le résultat contient une URL absente des résultats Web récupérés ou tronquée.";
-  }
-  return null;
-}
+
 
 function buildExecutionMessage(
   mission: Mission,
