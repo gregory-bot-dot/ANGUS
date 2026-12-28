@@ -147,10 +147,19 @@ export async function handleMissionAdvanceRequest(
       );
     }
 
-    // Le planificateur choisit automatiquement les agents.
-    // Cette étape ne déclenche aucune action sensible.
+    // Le planificateur doit aussi affecter un agent à une étape
+    // relançable après une panne temporaire du fournisseur.
+    const planningMission = {
+      ...mission,
+      steps: mission.steps.map((step) =>
+        step.status === "failed" &&
+        /(?:provider temporarily unavailable|HTTP\\s*(?:502|503|504))/i.test(step.error ?? "")
+          ? { ...step, status: "ready" as const }
+          : step
+      ),
+    };
     const agentPlan = planMissionAgents(
-      mission,
+      planningMission,
       context.permissions
     );
 
