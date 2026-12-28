@@ -478,7 +478,7 @@ function buildScopeSearchQueries(mission: Mission, step: MissionStep): string[] 
   }
   return themes.map((theme) =>
     `${subject} ${theme} effets scientifiques observations études sources institutionnelles`
-      .replace(/\\s+/g, " ").trim().slice(0, 1000)
+      .replace(/\s+/g, " ").trim().slice(0, 1000)
   );
 }
 
