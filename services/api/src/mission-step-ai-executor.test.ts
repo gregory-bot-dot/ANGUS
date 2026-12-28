@@ -1735,12 +1735,12 @@ describe("ANGUS — Mission step AI executor", () => {
     mission.objective = "Créer une vidéo documentaire de 60 secondes pour TikTok, Reels et Shorts.";
     mission.steps[0].title = "Définir le format et le style de la vidéo";
     mission.steps[0].description =
-      "Choisir le format (animation, live-action ou mix) et le ton, en s'appuyant sur des références fiables décrivant les formats les plus efficaces pour des vidéos de 60 secondes destinées à TikTok, Reels ou Shorts.";
+      "Choisir le type de réalisation (animation, live-action ou mix), la palette et le style visuel pour une vidéo de 60 secondes ; vérifier séparément les licences et droits d'utilisation des images NASA/ESA.";
     const mock = createDatabase(mission);
     const searchWeb = vi.fn().mockResolvedValue([{
-      title: "Recommandations officielles pour les vidéos courtes",
-      url: "https://www.example.org/short-video-guidelines",
-      content: "Accroche rapide, narration claire et format vertical.",
+      title: "NASA image and media usage guidance",
+      url: "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      content: "Conditions officielles d'utilisation des images et médias NASA.",
       score: 0.96,
       publishedDate: null,
     }]);
@@ -1752,24 +1752,30 @@ describe("ANGUS — Mission step AI executor", () => {
           angus_status: "needs_input",
           questions: ["Pouvez-vous choisir entre animation et images réelles et fournir des références ?"],
         }))
-        .mockResolvedValueOnce("Format mixte : animation scientifique et images réalistes, avec un ton documentaire captivant. Recommandations consultées : [Source 1].")
+        .mockResolvedValueOnce("Format mixte : animation scientifique et images réalistes. Palette bleu nuit, blanc et ambre ; ton documentaire captivant. Ces choix visuels sont des décisions créatives. Les images NASA/ESA ne seront utilisées qu'après vérification de leurs conditions officielles de licence et de réutilisation [Source 1].")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les choix artistiques sont traités comme des décisions éditoriales et les conditions de licence sont sourcées.",
+        }))
     );
 
     const result = await executeMissionStepWithAI(
       mock.database,
-      { ...input, searchWeb },
+      { ...input, searchWeb, verifyResult: true },
       provider
     );
 
     expect(searchWeb).toHaveBeenCalledTimes(3);
-    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(provider.generate).toHaveBeenCalledTimes(3);
     expect(provider.generate.mock.calls[0][0].message).toContain("RÈGLE D'AUTONOMIE ÉDITORIALE");
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION OBLIGATOIRE — AUTONOMIE ANGUS");
+    expect(provider.generate.mock.calls[2][0].message).toContain("N'exige aucune citation pour les décisions créatives");
+    expect(provider.generate.mock.calls[2][0].message).toContain("licences, droits d'utilisation");
     expect(result).toMatchObject({
       status: "completed",
-      result: { content: expect.stringContaining("Format mixte") },
+      result: { content: expect.stringContaining("Format mixte"), verification: { status: "passed" } },
     });
-    expect(result.status === "completed" && result.result.content).toContain("https://www.example.org/short-video-guidelines");
+    expect(result.status === "completed" && result.result.content).toContain("https://www.nasa.gov/nasa-brand-center/images-and-media/");
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
