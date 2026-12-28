@@ -1850,9 +1850,9 @@ describe("ANGUS — Mission step AI executor", () => {
     const mission = createMission();
     mission.title = "Et si la Lune disparaissait demain ?";
     mission.objective = "Créer une vidéo documentaire sur les conséquences de la disparition de la Lune.";
-    mission.steps[0].title = "Définir les axes de recherche et le cadre narratif";
+    mission.steps[0].title = "Définir les axes narratifs et les questions clés";
     mission.steps[0].description =
-      "Identifier les thématiques clés (marées, rotation terrestre, lumière nocturne, biodiversité, culture) et le fil conducteur de la vidéo.";
+      "Identifier les grands thèmes à aborder (marées, rotation terrestre, éclairage nocturne, biodiversité, culture, etc.) et formuler les questions qui guideront la narration.";
     const mock = createDatabase(mission);
     const searchWeb = vi.fn().mockResolvedValue([{
       title: "Étude scientifique sur les effets lunaires",
