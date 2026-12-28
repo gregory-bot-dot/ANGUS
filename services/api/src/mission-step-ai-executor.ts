@@ -423,9 +423,15 @@ function hasOfficialHomepageSource(
   });
 }
 
+function isResearchScopeStep(step: MissionStep): boolean {
+  const scopeText = `${step.title} ${step.description}`;
+  return /périmètre.{0,40}recherche|recherche.{0,40}périmètre|cadrage.{0,40}recherche|questions précises à.{0,30}répondre/i.test(scopeText);
+}
+
 function materializeSearchCitations(
   content: string,
-  sources: TavilySearchResult[]
+  sources: TavilySearchResult[],
+  allowUncitedScope = false
 ): { content: string; error: string | null } {
   if (sources.length === 0) return { content, error: null };
 
@@ -458,10 +464,12 @@ function materializeSearchCitations(
     };
   }
   if (citationCount === 0) {
-    return {
-      content,
-      error: "Le résultat ne cite aucune source avec une référence [Source N].",
-    };
+    return allowUncitedScope
+      ? { content: sanitizedContent, error: null }
+      : {
+          content,
+          error: "Le résultat ne cite aucune source avec une référence [Source N].",
+        };
   }
 
   return {
@@ -517,6 +525,8 @@ function buildExecutionMessage(
       ];
     }
   );
+
+  const researchScopeStep = isResearchScopeStep(step);
 
   return [
     "Tu exécutes une étape d'une mission ANGUS.",
@@ -589,7 +599,16 @@ function buildExecutionMessage(
     "- Si une dépendance terminée contient déjà un résultat vérifié (verification.status = passed), utilise ce résultat pour rédiger la synthèse sans relancer la recherche ; conserve ses faits et sources exactes.",
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
-    "- Cite chaque source Web uniquement avec sa référence exacte, par exemple [Source 1] ou [Source 2].",
+    ...(researchScopeStep
+      ? [
+          "- Cette étape sert uniquement à cadrer la recherche : présente les grands thèmes puis 6 à 8 questions de recherche distinctes, précises et entièrement rédigées.",
+          "- Chaque question doit être une phrase complète terminée par un point d'interrogation. N'ajoute pas de question inachevée et arrête-toi après 8 questions maximum.",
+          "- Ne présente pas de faits comme établis dans ce cadrage. Les thèmes et questions de recherche n'ont pas besoin de citations ; toute affirmation factuelle éventuelle doit néanmoins citer sa source exacte.",
+          "- Privilégie une réponse courte et complète plutôt qu'une longue liste susceptible d'être tronquée.",
+        ]
+      : [
+          "- Cite chaque source Web uniquement avec sa référence exacte, par exemple [Source 1] ou [Source 2].",
+        ]),
     "- Si la consigne demande l'URL du site officiel et qu'un domaine officiel est indiqué, utilise la source correspondant à la page d'accueil exacte ; ne remplace jamais cette adresse par une page secondaire.",
     "- Si aucune page d'accueil officielle n'est présente dans les sources, indique que l'adresse principale n'a pas pu être confirmée ; ne la déduis pas.",
     "- Ne rédige, ne recopie et ne reconstruis aucune URL : le serveur ajoutera automatiquement l'URL exacte associée à chaque référence.",
@@ -917,9 +936,11 @@ export async function executeMissionStepWithAI(
     };
   }
 
+  const researchScopeStep = isResearchScopeStep(step);
   const citationMaterialization = materializeSearchCitations(
     content.trim(),
-    webSearchResults
+    webSearchResults,
+    researchScopeStep
   );
   if (citationMaterialization.error) {
     const errorMessage = `Vérification refusée : ${citationMaterialization.error}`;
@@ -987,10 +1008,17 @@ export async function executeMissionStepWithAI(
         "Pour une recherche Web, contrôle chaque source : elle doit être directement pertinente pour la demande et provenir du domaine officiel explicitement demandé lorsque la mission exige une source officielle.",
         "Pour une fiche de mairie, vérifie séparément l'adresse, le téléphone, le courriel, les horaires, les services et le site officiel. Chaque service ou prestation cité doit être explicitement étayé par une page officielle pertinente. N'exige pas une liste exhaustive des services : les services non documentés doivent être omis ou signalés comme « non confirmés », et leur absence ne constitue pas un motif d'échec si les limites sont clairement indiquées. Refuse toute affirmation de service générique, déduite ou sans preuve.",
         ...(webSearchResults.length > 0
-          ? [
-              "Pour chaque donnée issue du Web, exige la référence littérale [Source n] immédiatement après l’affirmation et compare chaque référence et URL aux résultats Web fournis.",
-              "Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée impose verdict=fail.",
-            ]
+          ? researchScopeStep
+            ? [
+                "Cette étape est un cadrage de recherche, pas une synthèse documentaire. N'exige aucune citation pour les thèmes proposés ni pour les questions de recherche.",
+                "Toute affirmation présentée comme un fait établi doit toutefois porter une référence [Source n] valide, vérifiable dans les résultats Web fournis.",
+                "Vérifie que le périmètre couvre les thèmes utiles, que chaque question est précise, complète et se termine par un point d'interrogation, et que la réponse ne dépasse pas 8 questions.",
+                "Une question tronquée, inachevée ou un fait non sourcé impose verdict=fail. N'échoue jamais uniquement parce que les questions de recherche ne portent pas de citations.",
+              ]
+            : [
+                "Pour chaque donnée issue du Web, exige la référence littérale [Source n] immédiatement après l’affirmation et compare chaque référence et URL aux résultats Web fournis.",
+                "Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée impose verdict=fail.",
+              ]
           : serviceContext
             ? [
                 "Pour chaque donnée issue d’un service AI Hub, compare précisément la valeur au retour brut fourni dans DONNÉES DES SERVICES AUTORISÉS AI HUB.",
@@ -999,9 +1027,13 @@ export async function executeMissionStepWithAI(
             : [
                 "Pour chaque donnée factuelle, exige la référence littérale [Source n] immédiatement après l’affirmation et compare les références aux résultats disponibles.",
               ]),
-        "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
-        "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
-        "Les informations horaires doivent être directement visibles dans une source pertinente ; ne valide pas une page qui mentionne seulement le nom d'un élu ou un sujet voisin.",
+        ...(!researchScopeStep
+          ? [
+              "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
+              "N'exige pas une date de mise à jour si la source ne la publie pas ; exige une distinction explicite entre date de publication, date de mise à jour et date non indiquée.",
+              "Les informations horaires doivent être directement visibles dans une source pertinente ; ne valide pas une page qui mentionne seulement le nom d'un élu ou un sujet voisin.",
+            ]
+          : []),
         "Réponds uniquement en JSON valide, sans bloc Markdown, avec exactement : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
         "N'utilise verdict=pass que si le résultat répond réellement à la demande et que les preuves fournies le soutiennent. En cas de doute, information manquante ou résultat insuffisant, utilise fail.",
         `Objectif de mission : ${mission.objective}`,
