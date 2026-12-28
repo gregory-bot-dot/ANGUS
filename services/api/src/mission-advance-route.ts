@@ -314,7 +314,8 @@ export async function handleMissionAdvanceRequest(
         decision = { action: "execute", stepId: batchIds[0] };
       }
 
-      if (decision.action !== "execute") {
+      const isTransientRetry = decision.action === "retry_transient";
+      if (decision.action !== "execute" && !isTransientRetry) {
         stopOutcome = decision.action;
         stopAction = decision;
         break;
@@ -384,7 +385,8 @@ export async function handleMissionAdvanceRequest(
           userId: identity.userId,
           permissions: context.permissions,
           agentId: assignment.agentId,
-          preparationOnly: true,
+          retry: isTransientRetry,
+          preparationOnly: !isTransientRetry,
           verifyResult: true,
           searchWeb: (query, options) => searchWithTavily(
             env.DB,
