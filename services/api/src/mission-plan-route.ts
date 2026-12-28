@@ -183,7 +183,13 @@ export async function handleMissionPlanRequest(
     }
   }
 
-  const skills = getAvailableSkills(context.permissions);
+  // La préparation d’une mission ne doit jamais proposer des compétences
+  // qui peuvent modifier des données ou déclencher une action sensible.
+  const skills = getAvailableSkills(context.permissions).filter((skill) =>
+    skill.permissions.every((permission) =>
+      permission === "read" || permission === "prepare"
+    ) && skill.tools.every((toolId) => toolId === "web.search")
+  );
   const allowedSkillIds = skills.map((skill) => skill.id);
 
   const planningContext = await buildAIHubMissionPlanningContext(message, env);
