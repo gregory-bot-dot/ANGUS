@@ -180,6 +180,16 @@ describe("ANGUS API — Préparation des missions", () => {
         name: "Organisation",
         description: "Organisation des tâches.",
         instructions: "Organiser les tâches.",
+        permissions: ["prepare"],
+        tools: [],
+      },
+      {
+        id: "gestion-missions",
+        name: "Gestion des missions",
+        description: "Piloter une mission.",
+        instructions: "Gérer les missions.",
+        permissions: ["modify"],
+        tools: ["mission.step.execute-ai"],
       },
     ]);
 
@@ -492,6 +502,18 @@ describe("ANGUS API — Préparation des missions", () => {
         ]),
       })
     );
+  });
+
+  it("exclut les compétences de modification du plan de mission", async () => {
+    await handleMissionPlanRequest(
+      createRequest({ message: "Structure une recherche documentaire" }),
+      env
+    );
+
+    const request = provider.generate.mock.calls[0][0];
+    expect(request.skills.map((skill: { id: string }) => skill.id)).toEqual([
+      "organisation",
+    ]);
   });
 
   it("demande des précisions sans créer ni enregistrer de mission", async () => {
