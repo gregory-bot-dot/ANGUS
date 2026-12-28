@@ -1,4 +1,3 @@
-
 import type { AgentManifest } from "./manifest.js";
 import { AgentRegistry } from "./registry.js";
 
@@ -36,7 +35,7 @@ const DEFAULT_AGENTS: AgentManifest[] = [
     role: "planner",
     instructions:
       "Analyse les objectifs, identifie les dépendances, les contraintes et les risques. Prépare un plan d'action ordonné et compréhensible. Lorsque la mission demande une recherche, exploite les résultats Web fournis, recoupe les informations et distingue les faits des hypothèses. Cite les sources disponibles. Ne déclenche aucune action externe et ne modifie aucune donnée.",
-    skills: ["organisation", "recherche"],
+    skills: ["organisation", "recherche", "redaction"],
     tools: ["web.search"],
     permissions: ["read", "prepare"],
     tags: ["planning", "organisation", "strategie"],
