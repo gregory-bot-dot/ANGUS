@@ -1949,7 +1949,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(authorPrompt).toContain("Date de publication : date non précisée");
     const verifierPrompt = provider.generate.mock.calls[1][0].message;
     expect(verifierPrompt).toContain("Contrôle spécifique de l'analyse du projet");
-    expect(verifierPrompt).toContain("les quatre livrables distincts");
+    expect(verifierPrompt).toContain("des quatre livrables distincts");
     expect(verifierPrompt).toContain("registre des licences");
     expect(result).toMatchObject({
       status: "completed",
