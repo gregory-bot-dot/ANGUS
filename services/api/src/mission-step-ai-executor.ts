@@ -658,7 +658,7 @@ function buildExecutionMessage(
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
             `Date de publication : ${source.publishedDate ?? "Non précisée"}`,
-            `Extrait : ${source.content.slice(0, 3000)}`,
+            `Extrait : ${source.content.slice(0, 1500)}`,
           ]),
         ]
       : []),
@@ -1229,7 +1229,7 @@ export async function executeMissionStepWithAI(
           ...(serviceContext.toLowerCase().includes("open-meteo") ? ["Lien officiel Open-Meteo fourni au rédacteur : https://open-meteo.com/"] : []),
         ] : []),
         `Résultat à vérifier : ${JSON.stringify(result)}`,
-        `Résultats Web disponibles : ${JSON.stringify(webSearchResults.map((source) => ({ title: source.title, url: source.url, publishedDate: source.publishedDate, excerpt: source.content.slice(0, 1200) })))}`,
+        `Résultats Web disponibles : ${JSON.stringify(webSearchResults.map((source) => ({ title: source.title, url: source.url, publishedDate: source.publishedDate, excerpt: source.content.slice(0, 600) })))}`,
         `Instructions de vérification : ${verifier.instructions}`,
       ].join("\n"),
       mode: "conversation" as const,
