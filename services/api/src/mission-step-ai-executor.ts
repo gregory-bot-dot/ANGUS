@@ -973,7 +973,9 @@ export async function executeMissionStepWithAI(
   };
 
   if (input.verifyResult === true) {
-    const citationError = validateSearchCitations(result.content, webSearchResults);
+    const citationError = researchScopeStep && !/\[Source\s+\d+\]/i.test(result.content)
+      ? null
+      : validateSearchCitations(result.content, webSearchResults);
     if (citationError) {
       const errorMessage = `Vérification refusée : ${citationError}`;
       await transitionMissionStep(database, {
