@@ -437,9 +437,9 @@ function isResearchScopeStep(step: MissionStep): boolean {
 }
 
 function extractRequiredThemes(step: MissionStep): string[] {
-  const match = step.description.match(/thématiques?[^()]{0,80}\\(([^)]+)\\)/i);
+  const match = step.description.match(/thématiques?[^()]{0,80}\(([^)]+)\)/i);
   if (!match) return [];
-  return match[1].split(/[,;]|\\bet\\b/i).map((theme) => theme.trim()).filter(Boolean);
+  return match[1].split(/[,;]|\bet\b/i).map((theme) => theme.trim()).filter(Boolean);
 }
 
 function isDocumentaryResearchStep(step: MissionStep): boolean {
