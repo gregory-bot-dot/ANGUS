@@ -7,11 +7,7 @@ import { buildAIHubMissionPlanningContext } from "./ai-hub-services.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
-import {
-  createAIProvider,
-  createFallbackProvider,
-} from "./providers/factory.js";
-import { isFallbackEligible } from "./providers/provider-error.js";
+import { AIHubProvider } from "./providers/ai-hub.js";
 import { parseAIPlannedMission } from "./mission-plan-parser.js";
 import { buildMissionPlanInput } from "./mission-plan-builder.js";
 import {
@@ -204,30 +200,22 @@ export async function handleMissionPlanRequest(
   let activeProvider: AIProvider;
 
   try {
-    const provider = createAIProvider(env);
-    const fallbackProvider = createFallbackProvider(env);
-
-    activeProvider = provider;
-
-    try {
-      rawPlan = await provider.generate(providerRequest);
-    } catch (error) {
-      if (
-        !fallbackProvider ||
-        !isFallbackEligible(error)
-      ) {
-        throw error;
-      }
-
-      activeProvider = fallbackProvider;
-      rawPlan = await fallbackProvider.generate(
-        providerRequest
+    const authorization = request.headers.get("Authorization") || "";
+    const firebaseIdToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+    if (!firebaseIdToken) {
+      return errorResponse(
+        "AI_HUB_IDENTITY_MISSING",
+        "Le jeton utilisateur est absent pour joindre AI HUB.",
+        401
       );
     }
+    const provider = new AIHubProvider(env, firebaseIdToken);
+    activeProvider = provider;
+    rawPlan = await provider.generate(providerRequest);
   } catch {
     return errorResponse(
       "AI_PROVIDER_UNAVAILABLE",
-      "Le moteur IA est momentanément indisponible.",
+      "Le moteur IA géré par AI HUB est momentanément indisponible.",
       502
     );
   }
