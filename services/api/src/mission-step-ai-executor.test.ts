@@ -1880,7 +1880,7 @@ describe("ANGUS — Mission step AI executor", () => {
 
     expect(searchWeb).toHaveBeenCalledTimes(5);
     const queries = searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ");
-    for (const theme of ["marées", "rotation terrestre", "lumière nocturne", "biodiversité", "culture"]) {
+    for (const theme of ["marées", "rotation terrestre", "éclairage nocturne", "biodiversité", "culture"]) {
       expect(queries).toContain(theme);
     }
     expect(provider.generate).toHaveBeenCalledTimes(2);
