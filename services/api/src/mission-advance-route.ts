@@ -213,7 +213,7 @@ export async function handleMissionAdvanceRequest(
         );
         if (!provider) {
           const authorization = request.headers.get("Authorization") || "";
-          const firebaseIdToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+          const firebaseIdToken = authorization.replace(/^Bearer\s+/i, "").trim();
           if (!firebaseIdToken) {
             return jsonError("AI_HUB_IDENTITY_MISSING", "Le jeton utilisateur est absent pour joindre AI HUB.", 401);
           }
@@ -375,7 +375,7 @@ export async function handleMissionAdvanceRequest(
 
       if (!provider) {
         const authorization = request.headers.get("Authorization") || "";
-        const firebaseIdToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+        const firebaseIdToken = authorization.replace(/^Bearer\s+/i, "").trim();
         if (!firebaseIdToken) {
           return jsonError("AI_HUB_IDENTITY_MISSING", "Le jeton utilisateur est absent pour joindre AI HUB.", 401);
         }
