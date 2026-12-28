@@ -2,6 +2,7 @@
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
+import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
 import { AIHubProvider } from "./providers/ai-hub.js";
 import { searchWithTavily } from "./tavily-search.js";
 import { buildAIHubServiceContext } from "./ai-hub-services.js";
@@ -28,7 +29,9 @@ interface MissionAdvanceEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase
     & MissionDatabase
-    & MissionStepAIExecutionDatabase;
+    & MissionStepAIExecutionDatabase
+    & ProviderConnectionDatabase;
+  AI_PROVIDER_ENCRYPTION_KEY?: string;
   AI_HUB_API_URL?: string;
   AI_HUB_SERVICE_TOKEN?: string;
 }
