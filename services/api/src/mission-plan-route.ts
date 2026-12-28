@@ -200,16 +200,7 @@ export async function handleMissionPlanRequest(
   let activeProvider: AIProvider;
 
   try {
-    const authorization = request.headers.get("Authorization") || "";
-    const firebaseIdToken = authorization.replace(/^Bearer\\s+/i, "").trim();
-    if (!firebaseIdToken) {
-      return errorResponse(
-        "AI_HUB_IDENTITY_MISSING",
-        "Le jeton utilisateur est absent pour joindre AI HUB.",
-        401
-      );
-    }
-    const provider = new AIHubProvider(env, firebaseIdToken);
+    const provider = new AIHubProvider(env, identity.userId);
     activeProvider = provider;
     rawPlan = await provider.generate(providerRequest);
   } catch {
