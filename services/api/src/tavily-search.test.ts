@@ -95,11 +95,14 @@ describe("tavily-search", () => {
       mocks.fetch.mock.calls[0][1].body,
     );
 
-    expect(request.api_key).toBe("tavily-test-api-key");
+    expect(mocks.fetch.mock.calls[0][1].headers.Authorization).toBe(
+      "Bearer tavily-test-api-key",
+    );
+    expect(request).not.toHaveProperty("api_key");
     expect(request.query).toBe("Recherche ANGUS");
     expect(request.include_domains).toEqual(["quimper.bzh", "quimper.fr"]);
     expect(request.search_depth).toBe("basic");
-    expect(request.max_results).toBe(5);
+    expect(request.max_results).toBe(3);
   });
 
   it("refuse une recherche vide", async () => {

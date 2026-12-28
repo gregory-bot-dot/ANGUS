@@ -488,8 +488,12 @@ function buildScopeSearchQueries(mission: Mission, step: MissionStep): string[] 
   if (themes.length === 0) {
     return [`${subject} ${step.description} sources scientifiques et institutionnelles fiables`.slice(0, 1000)];
   }
-  return themes.map((theme) =>
-    `${subject} ${theme} effets scientifiques observations études sources institutionnelles`
+  const groups: string[][] = [];
+  for (let index = 0; index < themes.length; index += 2) {
+    groups.push(themes.slice(index, index + 2));
+  }
+  return groups.slice(0, 3).map((group) =>
+    `${subject} ${group.join(" ")} effets scientifiques observations études sources institutionnelles`
       .replace(/\s+/g, " ").trim().slice(0, 1000)
   );
 }
@@ -658,7 +662,7 @@ function buildExecutionMessage(
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
             `Date de publication : ${source.publishedDate ?? "Non précisée"}`,
-            `Extrait : ${source.content.slice(0, 1500)}`,
+            `Extrait : ${source.content.slice(0, researchScopeStep ? 600 : 1500)}`,
           ]),
         ]
       : []),
@@ -895,13 +899,12 @@ export async function executeMissionStepWithAI(
     }
     const referenceRequestStep = isReferenceRequestStep(step);
     const researchScopeStep = isResearchScopeStep(step);
-    const requiresWebSearch = !researchScopeStep && (
-      referenceRequestStep || (!serviceContext && (
-        step.toolIds.includes("web.search") ||
-        step.skillIds.some((skillId) =>
-          getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
-        ))
-      ));
+    const requiresWebSearch = researchScopeStep || referenceRequestStep || (!serviceContext && (
+      step.toolIds.includes("web.search") ||
+      step.skillIds.some((skillId) =>
+        getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
+      )
+    ));
 
     if (requiresWebSearch) {
       if (!input.searchWeb) {
@@ -945,7 +948,7 @@ export async function executeMissionStepWithAI(
       webSearchResults = [...uniqueSources.values()]
         .filter((source) => requiredOfficialDomains.length === 0 ||
           sourceMatchesOfficialDomain(source, requiredOfficialDomains))
-        .slice(0, 15);
+        .slice(0, researchScopeStep ? 9 : 15);
       if (webSearchResults.length === 0) {
         const firstFailure = searchAttempts.find((attempt) => attempt.status === "rejected");
         if (firstFailure?.status === "rejected") throw firstFailure.reason;

@@ -1795,10 +1795,12 @@ describe("ANGUS — Mission step AI executor", () => {
     const provider = createProvider(
       "groq",
       "research-model",
-      vi.fn().mockResolvedValue(JSON.stringify({
-        angus_status: "needs_input",
-        questions: ["Pouvez-vous fournir des articles scientifiques et des sources officielles ?"],
-      }))
+      vi.fn()
+        .mockResolvedValueOnce(JSON.stringify({
+          angus_status: "needs_input",
+          questions: ["Pouvez-vous fournir des articles scientifiques et des sources officielles ?"],
+        }))
+        .mockResolvedValueOnce("Axes scientifiques définis à partir du sujet et des résultats Web.")
     );
 
     const result = await executeMissionStepWithAI(
@@ -1807,13 +1809,13 @@ describe("ANGUS — Mission step AI executor", () => {
       provider
     );
 
-    expect(searchWeb).not.toHaveBeenCalled();
+    expect(searchWeb).toHaveBeenCalledTimes(1);
+    expect(provider.generate).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
-      status: "failed",
-      error: expect.stringContaining("ANGUS a encore demandé une intervention utilisateur"),
+      status: "completed",
+      result: { content: expect.stringContaining("Axes scientifiques définis") },
     });
-    expect(mock.getMission().steps[0].status).toBe("failed");
-    expect(mock.getMission().steps[0].status).not.toBe("needs_input");
+    expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
   it("ne transforme pas une demande de références documentaires en question à l'utilisateur", async () => {
@@ -1884,7 +1886,7 @@ describe("ANGUS — Mission step AI executor", () => {
       provider
     );
 
-    expect(searchWeb).not.toHaveBeenCalled();
+    expect(searchWeb).toHaveBeenCalledTimes(3);
     expect(provider.generate).toHaveBeenCalledTimes(2);
     expect(provider.generate.mock.calls[0][0].message).toContain("cadrage");
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION OBLIGATOIRE — AUTONOMIE ANGUS");

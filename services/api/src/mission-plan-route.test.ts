@@ -490,6 +490,7 @@ describe("ANGUS API — Préparation des missions", () => {
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "mission_plan",
+        message: expect.stringContaining("Ne demande jamais à l'utilisateur de fournir des sources"),
         webSearchContext: "Services autorisés : Open-Meteo, IGN.",
         skills: expect.arrayContaining([
           expect.objectContaining({

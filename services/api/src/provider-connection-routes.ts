@@ -74,9 +74,9 @@ async function testProviderApiKey(
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
+            Authorization: `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            api_key: apiKey,
             query: "ANGUS test de connexion",
             search_depth: "basic",
             max_results: 1,

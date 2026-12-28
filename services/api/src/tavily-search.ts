@@ -96,13 +96,13 @@ export async function searchWithTavily(
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        api_key: apiKey,
         query: normalizedQuery,
         ...(includeDomains.length > 0 ? { include_domains: includeDomains } : {}),
         search_depth: "basic",
-        max_results: 5,
+        max_results: 3,
         include_answer: false,
       }),
       signal: AbortSignal.timeout(15000),

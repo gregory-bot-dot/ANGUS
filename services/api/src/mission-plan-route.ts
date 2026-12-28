@@ -191,7 +191,14 @@ export async function handleMissionPlanRequest(
 
   const planningContext = await buildAIHubMissionPlanningContext(message, env);
   const providerRequest = {
-    message,
+    message: [
+      message,
+      "",
+      "RÈGLES D'AUTONOMIE ANGUS — PLANIFICATION :",
+      "Ne demande jamais à l'utilisateur de fournir des sources, références, liens, articles, publications ou données documentaires. ANGUS effectuera lui-même les recherches Web pendant les étapes de la mission.",
+      "Ne transforme jamais un besoin de recherche documentaire en question de clarification. Prévois les étapes de recherche nécessaires dans le plan.",
+      "N'utilise clarificationQuestions que lorsqu'une information personnelle ou une décision de l'utilisateur est réellement indispensable pour commencer la mission et ne peut pas être raisonnablement déduite du contexte.",
+    ].join("\n"),
     mode: "mission_plan" as const,
     skills,
     ...(planningContext ? { webSearchContext: planningContext } : {}),
