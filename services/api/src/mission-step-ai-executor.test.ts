@@ -712,6 +712,51 @@ describe("ANGUS — Mission step AI executor", () => {
   });
 
 
+  it("impose les six thématiques demandées et un message clé pour chacune", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Définir le périmètre et les axes de traitement";
+    mission.steps[0].description =
+      "Lister les thématiques à aborder (marées, éclairage nocturne, effets biologiques, climat, navigation, mythes) et les messages clés.";
+    const mock = createDatabase(mission);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn()
+        .mockResolvedValueOnce("## Thématiques et messages clés\\nMarées — Message clé : les marées seraient profondément modifiées.\\nÉclairage nocturne — Message clé : les nuits seraient plus sombres.\\nEffets biologiques — Message clé : les rythmes biologiques seraient perturbés.\\nClimat — Message clé : certains équilibres climatiques changeraient.\\nNavigation — Message clé : des repères nocturnes disparaîtraient.\\nMythes — Message clé : les récits culturels autour de la Lune évolueraient.\\n\\n## Critères de fiabilité des sources\\nSources institutionnelles, articles évalués par les pairs et rapports scientifiques reconnus.\\n\\n## Questions de recherche\\n1. Comment les marées seraient-elles modifiées ?\\n2. Comment l'éclairage nocturne évoluerait-il ?\\n3. Quels effets biologiques seraient observés ?\\n4. Quelles conséquences climatiques sont plausibles ?\\n5. Comment la navigation serait-elle affectée ?\\n6. Comment les mythes évolueraient-ils ?")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les six thèmes et leurs messages clés sont présents sans thème supplémentaire.",
+        }))
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Source scientifique",
+        url: "https://example.com/lunar-research",
+        content: "Extrait scientifique.",
+        score: 0.95,
+        publishedDate: null,
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { verification: { status: "passed" } },
+    });
+    const executionPrompt = provider.generate.mock.calls[0][0].message;
+    expect(executionPrompt).toContain("PÉRIMÈTRE FERMÉ ET OBLIGATOIRE");
+    expect(executionPrompt).toContain("marées; éclairage nocturne; effets biologiques; climat; navigation; mythes");
+    expect(executionPrompt).toContain("au moins un message clé explicite");
+    const verificationPrompt = provider.generate.mock.calls[1][0].message;
+    expect(verificationPrompt).toContain("Refuse tout thème supplémentaire");
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
   it("refuse un cadrage dont une question est tronquée", async () => {
     const mission = createMission({ toolIds: ["web.search"] });
     mission.steps[0].title = "Définir le périmètre de recherche";
