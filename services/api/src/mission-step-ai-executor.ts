@@ -365,8 +365,18 @@ function parseClarificationQuestions(content: string): string[] | null {
 }
 
 function extractHttpUrls(content: string): string[] {
-  const matches = content.match(/https?:\/\/[^\s<>()\]}]+/g) ?? [];
-  return matches.map((value) => value.replace(/[.,;:!?]+$/, ""));
+  const matches = content.match(/https?:\\/\\/[^\\s<>"']+/gi) ?? [];
+  return matches.map((value) => {
+    let url = value.replace(/[.,;:!?]+$/, "");
+    for (const [opening, closing] of [["(", ")"], ["[", "]"], ["{", "}"]] as const) {
+      const openCount = [...url].filter((character) => character === opening).length;
+      const closeCount = [...url].filter((character) => character === closing).length;
+      if (closeCount > openCount && url.endsWith(closing)) {
+        url = url.slice(0, -1);
+      }
+    }
+    return url;
+  });
 }
 
 function extractRequiredOfficialDomains(text: string): string[] {
