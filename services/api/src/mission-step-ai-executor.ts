@@ -197,8 +197,7 @@ function validateExecution(
   mission: Mission,
   step: MissionStep,
   permissions: readonly PermissionLevel[],
-  retry: boolean,
-  preparationOnly: boolean,
+  retry: boolean,  preparationOnly: boolean,
   reserved: boolean
 ): string | null {
   if (preparationOnly) {
@@ -397,8 +396,7 @@ function sourceMatchesOfficialDomain(
 function describeProviderFailure(error: unknown, providerId: string): string {
   if (error instanceof ProviderError) {
     const reason = error.status === 429 ? "quota or rate limit reached" : error.status === 401 || error.status === 403 ? "authentication or permission rejected" : error.status === 408 ? "request timed out" : error.status >= 500 ? "provider temporarily unavailable" : "request rejected";
-    return "Fournisseur IA " + error.provider + " : " + reason + " (HTTP " + error.status + ").";
-  }
+    return "Fournisseur IA " + error.provider + " : " + reason + " (HTTP " + error.status + ").";  }
   if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "Delai depasse chez le fournisseur IA " + providerId + ".";
   if (error instanceof TypeError) return "Erreur reseau lors de la connexion au fournisseur IA " + providerId + ".";
   return "Echec de generation chez le fournisseur IA " + providerId + " (erreur non classee).";
@@ -432,6 +430,28 @@ function isDocumentaryResearchStep(step: MissionStep): boolean {
   const stepText = `${step.title} ${step.description}`;
   return step.skillIds.includes("recherche") &&
     /sources?|références?|publications?|documentaire|études?|collecter|recueillir|scientifiques?/i.test(stepText);
+}
+
+function isReferenceRequestStep(step: MissionStep): boolean {
+  return /sources?|références?|publications?|recommandations?|guides?|études?/i.test(
+    `${step.title} ${step.description}`
+  );
+}
+
+function isEditorialDecisionStep(step: MissionStep): boolean {
+  return /format|style|ton|storytelling|narration|scénario|structure|montage|direction artistique|créatif/i.test(
+    `${step.title} ${step.description}`
+  );
+}
+
+function buildReferenceSearchQueries(mission: Mission, step: MissionStep): string[] {
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
+  const details = step.description.slice(0, 600);
+  return [
+    `${subject} ${details} recommandations officielles guides pratiques plateformes concernées`,
+    `${subject} ${details} TikTok Creative Codes Instagram Reels Meta for Business YouTube Shorts Creator`,
+    `${subject} ${details} études recherche formats vidéos courtes storytelling attention audience`,
+  ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
 }
 
 function buildResearchSearchQueries(mission: Mission, step: MissionStep): string[] {
@@ -597,8 +617,7 @@ function buildExecutionMessage(
           "Réponses fournies par l'utilisateur aux demandes de précisions précédentes :",
           ...Object.entries(step.inputAnswers).map(([index, answer]) => `Réponse ${Number(index) + 1} : ${answer}`),
         ]
-      : []),
-    ...(dependencyResults.length > 0
+      : []),    ...(dependencyResults.length > 0
       ? [
           "",
           "Résultats des étapes préalables terminées :",
@@ -623,6 +642,15 @@ function buildExecutionMessage(
     "- Si une dépendance terminée contient déjà un résultat vérifié (verification.status = passed), utilise ce résultat pour rédiger la synthèse sans relancer la recherche ; conserve ses faits et sources exactes.",
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
+    ...(isEditorialDecisionStep(step)
+      ? [
+          "RÈGLE D'AUTONOMIE ÉDITORIALE : tu es responsable des choix éditoriaux de cette mission.",
+          "- Choisis toi-même le format, le ton, le style, la structure narrative et les choix visuels les plus adaptés au sujet, au public, à la durée et aux plateformes indiquées.",
+          "- Ne demande jamais à l'utilisateur de choisir entre animation, images réelles ou format mixte, ni de choisir un ton, un style, un montage ou une approche créative : prends une décision argumentée à partir du contexte.",
+          "- Si des recommandations ou références sont demandées, recherche-les toi-même sur le Web et cite les sources fournies ; ne demande jamais à l'utilisateur de les transmettre.",
+          "- Si une préférence éditoriale n'est pas précisée, adopte la meilleure option professionnelle par défaut et explique brièvement ce choix.",
+        ]
+      : []),
     ...(researchScopeStep
       ? [
           "- Cette étape sert uniquement à cadrer la recherche : présente les grands thèmes puis 6 à 8 questions de recherche distinctes, précises et entièrement rédigées.",
@@ -797,8 +825,7 @@ export async function executeMissionStepWithAI(
         missionId: input.missionId,
         stepId: input.stepId,
         userId: input.userId,
-        transition:
-          retry && step.status === "failed"
+        transition:          retry && step.status === "failed"
             ? "retry"
             : "start",
       }
@@ -819,6 +846,11 @@ export async function executeMissionStepWithAI(
   let activeProvider = provider;
   let webSearchResults: TavilySearchResult[] = [];
   let serviceContext = "";
+  let executionRequest: {
+    message: string;
+    mode: "conversation";
+    skills: ReturnType<typeof buildSkillInstructions>;
+  } | null = null;
 
   try {
     if (input.loadAIHubServiceContext) {
@@ -827,11 +859,12 @@ export async function executeMissionStepWithAI(
       );
       if (serviceContext.startsWith("DIAGNOSTIC")) throw new Error(serviceContext);
     }
-    const requiresWebSearch = !serviceContext && (
+    const referenceRequestStep = isReferenceRequestStep(step);
+    const requiresWebSearch = referenceRequestStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
-      ));
+      )));
 
     if (requiresWebSearch) {
       if (!input.searchWeb) {
@@ -851,7 +884,9 @@ export async function executeMissionStepWithAI(
       ].join(" — ").slice(0, 1000);
       const researchQueries = isDocumentaryResearchStep(step)
         ? buildResearchSearchQueries(mission, step)
-        : [query];
+        : referenceRequestStep
+          ? buildReferenceSearchQueries(mission, step)
+          : [query];
       const searchAttempts = await Promise.allSettled(
         researchQueries.map((researchQuery) => input.searchWeb!(
           researchQuery,
@@ -901,6 +936,7 @@ export async function executeMissionStepWithAI(
       mode: "conversation" as const,
       skills: buildSkillInstructions(step),
     };
+    executionRequest = request;
 
     try {
       content = await provider.generate(request);
@@ -963,8 +999,43 @@ export async function executeMissionStepWithAI(
   }
 
   const researchScopeStep = isResearchScopeStep(step);
-  if (clarificationQuestions && (isDocumentaryResearchStep(step) || researchScopeStep)) {
-    const errorMessage = "ANGUS a demandé des références documentaires à l'utilisateur au lieu de les rechercher lui-même, ou des précisions de cadrage au lieu d'exploiter le sujet et les résultats Web disponibles. Relance l'étape : ANGUS doit définir lui-même le périmètre et rechercher les sources nécessaires.";
+  const autonomousStep = isDocumentaryResearchStep(step) ||
+    researchScopeStep ||
+    isReferenceRequestStep(step) ||
+    isEditorialDecisionStep(step);
+  if (clarificationQuestions && autonomousStep && executionRequest) {
+    try {
+      content = await activeProvider.generate({
+        ...executionRequest,
+        message: [
+          executionRequest.message,
+          "",
+          "CORRECTION OBLIGATOIRE — AUTONOMIE ANGUS :",
+          "Ta réponse précédente a demandé une intervention de l'utilisateur alors que cette étape relève de ton travail autonome.",
+          "N'adresse aucune question à l'utilisateur. Prends toi-même les décisions éditoriales raisonnables à partir du sujet, de l'objectif, du public, de la durée et des plateformes déjà indiqués.",
+          "Si la consigne demande des sources, recommandations ou références, utilise les résultats Web fournis. Si une recherche complémentaire est nécessaire, exploite les outils disponibles ; ne demande jamais à l'utilisateur de fournir les références.",
+          "Produis maintenant directement le résultat complet de cette étape, en citant uniquement les sources Web fournies. Ne renvoie pas le statut needs_input.",
+        ].join("\n"),
+      });
+      if (!content.trim()) throw new Error("Réponse vide après la relance autonome.");
+      clarificationQuestions = parseClarificationQuestions(content);
+    } catch (error) {
+      const errorMessage = error instanceof Error
+        ? `La relance autonome de l'étape a échoué : ${error.message}`
+        : "La relance autonome de l'étape a échoué.";
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+  }
+
+  if (clarificationQuestions && autonomousStep) {
+    const errorMessage = "ANGUS a encore demandé une intervention utilisateur pour une étape qu'il doit traiter seul. Aucun choix éditorial ni aucune référence ne doit être demandé : corrige les instructions de l'étape et relance-la.";
     await transitionMissionStep(database, {
       missionId: input.missionId,
       stepId: input.stepId,
@@ -997,8 +1068,7 @@ export async function executeMissionStepWithAI(
   const citationMaterialization = materializeSearchCitations(
     content.trim(),
     webSearchResults,
-    researchScopeStep
-  );
+    researchScopeStep  );
   if (citationMaterialization.error) {
     const errorMessage = `Vérification refusée : ${citationMaterialization.error}`;
     await transitionMissionStep(database, {
@@ -1198,7 +1268,6 @@ export async function executeMissionStepWithAI(
       model: verificationProvider.model,
     };
   }
-
   const completed = await transitionMissionStep(
     database,
     {
