@@ -1685,7 +1685,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(searchWeb).toHaveBeenCalled();
     expect(result).toMatchObject({
       status: "failed",
-      error: expect.stringContaining("au lieu d'exploiter le sujet"),
+      error: expect.stringContaining("ANGUS a encore demandé une intervention utilisateur"),
     });
     expect(mock.getMission().steps[0].status).toBe("failed");
     expect(mock.getMission().steps[0].status).not.toBe("needs_input");
@@ -1721,7 +1721,7 @@ describe("ANGUS — Mission step AI executor", () => {
 
     expect(result).toMatchObject({
       status: "failed",
-      error: expect.stringContaining("au lieu de les rechercher lui-même"),
+      error: expect.stringContaining("ANGUS a encore demandé une intervention utilisateur"),
     });
     expect(mock.getMission().steps[0].status).toBe("failed");
     expect(mock.getMission().steps[0].status).not.toBe("needs_input");
