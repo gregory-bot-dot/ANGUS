@@ -186,7 +186,11 @@ describe("ANGUS API — Préparation des missions", () => {
       },
     ]);
 
-    mocks.AIHubProvider.mockImplementation(() => provider);
+    mocks.AIHubProvider.mockImplementation(class {
+      id = provider.id;
+      model = provider.model;
+      generate = provider.generate;
+    });
 
     mocks.parseAIPlannedMission.mockReturnValue({
       status: "ready",
