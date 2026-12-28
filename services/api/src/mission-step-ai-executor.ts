@@ -1121,12 +1121,41 @@ export async function executeMissionStepWithAI(
         verificationProvider = fallbackProvider;
         verificationContent = await fallbackProvider.generate(verificationRequest);
       }
-      const parsed = JSON.parse(verificationContent.trim()) as { verdict?: unknown; feedback?: unknown };
-      if ((parsed.verdict !== "pass" && parsed.verdict !== "fail") || typeof parsed.feedback !== "string" || !parsed.feedback.trim()) {
-        throw new Error("Verdict de vérification invalide.");
-      }
-      if (parsed.verdict !== "pass") {
-        const errorMessage = `Vérification refusée : ${parsed.feedback.trim()}`;
+    } catch (error) {
+      const errorMessage = `Vérificateur indisponible : ${describeProviderFailure(error, verificationProvider.id)}`;
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+
+    let parsed: { verdict?: unknown; feedback?: unknown } | null = null;
+    let invalidVerdict = false;
+    try {
+      parsed = JSON.parse(verificationContent.trim()) as { verdict?: unknown; feedback?: unknown };
+      invalidVerdict = (parsed?.verdict !== "pass" && parsed?.verdict !== "fail") ||
+        typeof parsed?.feedback !== "string" || !parsed.feedback.trim();
+    } catch {
+      invalidVerdict = true;
+    }
+
+    if (invalidVerdict) {
+      try {
+        verificationContent = await verificationProvider.generate({
+          ...verificationRequest,
+          message: verificationRequest.message + "\\n\\nCORRECTION DE FORMAT : ta réponse précédente n'était pas un JSON valide conforme au contrat. Réévalue le même résultat sans changer ton jugement et réponds maintenant uniquement avec un objet JSON valide contenant exactement les propriétés verdict (pass ou fail) et feedback (texte non vide). N'ajoute aucun Markdown ni texte autour.",
+        });
+        parsed = JSON.parse(verificationContent.trim()) as { verdict?: unknown; feedback?: unknown };
+        invalidVerdict = (parsed?.verdict !== "pass" && parsed?.verdict !== "fail") ||
+          typeof parsed?.feedback !== "string" || !parsed.feedback.trim();
+      } catch (error) {
+        const errorMessage = error instanceof Error && error.message.startsWith("Provider")
+          ? `Vérificateur indisponible lors de la correction du format : ${describeProviderFailure(error, verificationProvider.id)}`
+          : "Le vérificateur a renvoyé un JSON invalide, y compris après une seconde demande au format strict.";
         await transitionMissionStep(database, {
           missionId: input.missionId,
           stepId: input.stepId,
@@ -1136,6 +1165,30 @@ export async function executeMissionStepWithAI(
         });
         return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
       }
+    }
+
+    if (invalidVerdict || !parsed) {
+      const errorMessage = "Le vérificateur a renvoyé un verdict invalide après une seconde demande au format strict.";
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+    if (parsed.verdict !== "pass") {
+      const errorMessage = `Vérification refusée : ${(parsed.feedback as string).trim()}`;
+      await transitionMissionStep(database, {
+        missionId: input.missionId,
+        stepId: input.stepId,
+        userId: input.userId,
+        transition: "fail",
+        error: errorMessage,
+      });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
       result.verification = {
         status: "passed",
         agentId: verifier.id,
