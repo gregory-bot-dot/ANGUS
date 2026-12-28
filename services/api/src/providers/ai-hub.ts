@@ -89,7 +89,18 @@ export class AIHubProvider implements AIProvider {
             error?: unknown;
             message?: unknown;
             details?: unknown;
+            diagnostic?: unknown;
+            primaryDiagnostic?: unknown;
+            fallbackDiagnostic?: unknown;
           };
+          const diagnostics = [payload.diagnostic, payload.primaryDiagnostic, payload.fallbackDiagnostic]
+            .filter((item) => item && typeof item === "object")
+            .map((item) => {
+              const value = item as Record<string, unknown>;
+              return [value.provider, value.model, value.status ? "HTTP " + value.status : "", value.code, value.message]
+                .filter((part) => typeof part === "string" || typeof part === "number")
+                .join(" — ");
+            });
           const candidate = typeof payload.message === "string"
             ? payload.message
             : typeof payload.error === "string"
@@ -101,7 +112,7 @@ export class AIHubProvider implements AIProvider {
                 : typeof payload.details === "string"
                   ? payload.details
                   : "";
-          detail = candidate.trim().slice(0, 500);
+          detail = [...(candidate ? [candidate] : []), ...diagnostics].join(" | ").trim().slice(0, 500);
         } catch {
           detail = responseText.replace(/\s+/g, " ").trim().slice(0, 500);
         }
