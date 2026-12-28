@@ -1897,4 +1897,64 @@ describe("ANGUS — Mission step AI executor", () => {
   });
 
 
+  it("recherche les preuves, dates et licences pendant l'analyse du projet et contrôle les quatre livrables", async () => {
+    const mission = createMission();
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Créer une vidéo documentaire de 60 secondes en 9:16 pour TikTok, destinée au public 18-35 ans.";
+    mission.steps[0].title = "Analyse du projet et définition des livrables";
+    mission.steps[0].description = "Passer en revue les exigences, formaliser le script, le storyboard, la liste de sources et le plan de production.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Données scientifiques officielles",
+        url: "https://example.org/science",
+        content: "Données et observations scientifiques pertinentes.",
+        score: 0.96,
+        publishedDate: null,
+      },
+    ]);
+    const provider = createProvider(
+      "groq",
+      "project-analysis-model",
+      vi.fn()
+        .mockResolvedValueOnce([
+          "Public cible : 18–35 ans.",
+          "Livrables : script, storyboard, liste de sources et plan de production.",
+          "Les affirmations scientifiques non étayées sont exclues.",
+          "Date de publication : date non précisée.",
+          "Registre des licences : les contenus non vérifiés sont exclus.",
+          "Source : [Source 1]",
+        ].join("\\n"))
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les livrables, dates et limites de licence sont explicités.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(searchWeb).toHaveBeenCalledTimes(3);
+    expect(searchWeb.mock.calls[0][0]).toContain("vérifier les affirmations factuelles");
+    expect(searchWeb.mock.calls[1][0]).toContain("durées chronologie");
+    expect(searchWeb.mock.calls[2][0]).toContain("licences médias");
+    const authorPrompt = provider.generate.mock.calls[0][0].message;
+    expect(authorPrompt).toContain("18–35 ans");
+    expect(authorPrompt).toContain("script, storyboard, liste de sources et plan de production");
+    expect(authorPrompt).toContain("date non précisée");
+    expect(authorPrompt).toContain("registre des droits et licences");
+    expect(authorPrompt).toContain("Date de publication : date non précisée");
+    const verifierPrompt = provider.generate.mock.calls[1][0].message;
+    expect(verifierPrompt).toContain("Contrôle spécifique de l'analyse du projet");
+    expect(verifierPrompt).toContain("les quatre livrables distincts");
+    expect(verifierPrompt).toContain("registre des licences");
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { verification: { status: "passed" } },
+    });
+  });
+
 });
