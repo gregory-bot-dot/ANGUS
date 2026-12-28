@@ -55,6 +55,7 @@ vi.mock("./ai-hub-services.js", () => ({
 }));
 
 import { handleMissionPlanRequest } from "./mission-plan-route.js";
+import { ProviderError } from "./providers/provider-error.js";
 
 const identity = {
   userId: "user-verified",
@@ -546,6 +547,25 @@ describe("ANGUS API — Préparation des missions", () => {
     );
 
     expect(response?.status).toBe(502);
+    expect(mocks.prepareMission).not.toHaveBeenCalled();
+    expect(mocks.saveMission).not.toHaveBeenCalled();
+  });
+
+  it("affiche le diagnostic fournisseur reçu de AI HUB", async () => {
+    provider.generate.mockRejectedValue(
+      new ProviderError("ai-hub", 502, "groq — openai/gpt-oss-120b — HTTP 429 — rate_limit_exceeded")
+    );
+
+    const response = await handleMissionPlanRequest(
+      createRequest({ message: "Organise ma semaine" }),
+      env
+    );
+    const result = await response?.json();
+
+    expect(response?.status).toBe(502);
+    expect(result.code).toBe("AI_PROVIDER_UNAVAILABLE");
+    expect(result.message).toContain("groq");
+    expect(result.message).toContain("HTTP 429");
     expect(mocks.prepareMission).not.toHaveBeenCalled();
     expect(mocks.saveMission).not.toHaveBeenCalled();
   });
