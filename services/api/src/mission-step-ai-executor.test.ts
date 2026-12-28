@@ -1585,6 +1585,43 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result.status === "completed" && result.result.content).toContain("https://science.nasa.gov/mars/facts/");
   });
 
+  it("ne demande pas à l'utilisateur les sources pendant le cadrage thématique", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Définir le périmètre et les axes thématiques";
+    mission.steps[0].description =
+      "Lister les thèmes scientifiques afin de cadrer la recherche et le storytelling.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title: "Source scientifique pertinente",
+      url: "https://example.org/science",
+      content: "Résultat documentaire disponible pour le cadrage.",
+      score: 0.95,
+      publishedDate: null,
+    }]);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn().mockResolvedValue(JSON.stringify({
+        angus_status: "needs_input",
+        questions: ["Pouvez-vous fournir des articles scientifiques et des sources officielles ?"],
+      }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb },
+      provider
+    );
+
+    expect(searchWeb).toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("au lieu d'exploiter le sujet"),
+    });
+    expect(mock.getMission().steps[0].status).toBe("failed");
+    expect(mock.getMission().steps[0].status).not.toBe("needs_input");
+  });
+
   it("ne transforme pas une demande de références documentaires en question à l'utilisateur", async () => {
     const mission = createMission({ toolIds: ["web.search"] });
     mission.steps[0].title = "Identifier et collecter les sources fiables";
