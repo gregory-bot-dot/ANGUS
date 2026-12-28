@@ -60,6 +60,22 @@ describe("ANGUS — Agent planner", () => {
     ]);
   });
 
+  it("affecte les étapes mixtes organisation et recherche à Planner", () => {
+    const mission = createMission([
+      createStep("step-mixed", ["organisation", "recherche"], [], ["web.search"], [
+        "read",
+        "prepare",
+      ]),
+    ]);
+
+    const plan = planMissionAgents(mission, permissions);
+
+    expect(plan.valid).toBe(true);
+    expect(plan.assignments).toEqual([
+      { stepId: "step-mixed", agentId: "planner" },
+    ]);
+  });
+
   it("choisit le mode séquentiel pour une chaîne de dépendances", () => {
     const mission = createMission([
       createStep("step-1"),
