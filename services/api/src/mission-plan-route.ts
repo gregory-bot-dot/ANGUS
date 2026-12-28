@@ -8,6 +8,7 @@ import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import { AIHubProvider } from "./providers/ai-hub.js";
+import { ProviderError } from "./providers/provider-error.js";
 import { parseAIPlannedMission } from "./mission-plan-parser.js";
 import { buildMissionPlanInput } from "./mission-plan-builder.js";
 import {
@@ -203,10 +204,13 @@ export async function handleMissionPlanRequest(
     const provider = new AIHubProvider(env, identity.userId);
     activeProvider = provider;
     rawPlan = await provider.generate(providerRequest);
-  } catch {
+  } catch (error) {
+    const diagnostic = error instanceof ProviderError && error.detail
+      ? " Diagnostic : " + error.detail
+      : "";
     return errorResponse(
       "AI_PROVIDER_UNAVAILABLE",
-      "Le moteur IA géré par AI HUB est momentanément indisponible.",
+      "Le moteur IA géré par AI HUB est momentanément indisponible." + diagnostic,
       502
     );
   }
