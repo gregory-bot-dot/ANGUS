@@ -365,7 +365,7 @@ function parseClarificationQuestions(content: string): string[] | null {
 }
 
 function extractHttpUrls(content: string): string[] {
-  const matches = content.match(/https?:\\/\\/[^\\s<>"']+/gi) ?? [];
+  const matches = content.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
   return matches.map((value) => {
     let url = value.replace(/[.,;:!?]+$/, "");
     for (const [opening, closing] of [["(", ")"], ["[", "]"], ["{", "}"]] as const) {
