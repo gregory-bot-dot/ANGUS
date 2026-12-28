@@ -247,8 +247,7 @@ describe("ANGUS — Mission step AI executor", () => {
       stepId: input.stepId,
       result: {
         content: "Analyse terminée avec succès.",
-        provider: "groq",
-        model: "openai/gpt-oss-120b",
+        provider: "groq",        model: "openai/gpt-oss-120b",
       },
     });
 
@@ -497,8 +496,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events[1].event_type).toBe("failed");
   });
 
-  it("bloque une étape si les permissions sont insuffisantes", async () => {
-    const mock = createDatabase();
+  it("bloque une étape si les permissions sont insuffisantes", async () => {    const mock = createDatabase();
 
     const provider = createProvider(
       "groq",
@@ -747,8 +745,7 @@ describe("ANGUS — Mission step AI executor", () => {
     );
 
     expect(result).toMatchObject({
-      status: "failed",
-      error: expect.stringContaining("La deuxième question est inachevée"),
+      status: "failed",      error: expect.stringContaining("La deuxième question est inachevée"),
     });
     expect(mock.getMission().steps[0].status).toBe("failed");
   });
@@ -997,8 +994,7 @@ describe("ANGUS — Mission step AI executor", () => {
     );
 
     expect(result).toEqual({
-      status: "not_found",
-    });
+      status: "not_found",    });
 
     expect(provider.generate).not.toHaveBeenCalled();
   });
@@ -1247,8 +1243,7 @@ describe("ANGUS — Mission step AI executor", () => {
       provider
     );
 
-    expect(result.status).toBe("not_ready");
-    expect(provider.generate).not.toHaveBeenCalled();
+    expect(result.status).toBe("not_ready");    expect(provider.generate).not.toHaveBeenCalled();
   });
 
   it("transmet le résultat d'une dépendance à l'étape suivante", async () => {
@@ -1498,7 +1493,6 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate.mock.calls[2][0].message).toContain("CORRECTION DE FORMAT");
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
-
   it("échoue de manière fermée si le verdict reste illisible après une reprise", async () => {
     const mock = createDatabase();
     const provider = createProvider(
@@ -1614,6 +1608,50 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(prompt).toContain("Étude scientifique sur Mars");
     expect(prompt).toContain("Ne demande jamais à l'utilisateur de fournir des sources");
     expect(result.status === "completed" && result.result.content).toContain("https://science.nasa.gov/mars/facts/");
+  });
+
+  it("choisit seul le format éditorial et recherche les références sans demander de précisions", async () => {
+    const mission = createMission();
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Créer une vidéo documentaire de 60 secondes pour TikTok, Reels et Shorts.";
+    mission.steps[0].title = "Définir le format et le style de la vidéo";
+    mission.steps[0].description =
+      "Choisir le format (animation, live-action ou mix) et le ton, en s'appuyant sur des références fiables décrivant les formats les plus efficaces pour des vidéos de 60 secondes destinées à TikTok, Reels ou Shorts.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title: "Recommandations officielles pour les vidéos courtes",
+      url: "https://www.example.org/short-video-guidelines",
+      content: "Accroche rapide, narration claire et format vertical.",
+      score: 0.96,
+      publishedDate: null,
+    }]);
+    const provider = createProvider(
+      "groq",
+      "editorial-model",
+      vi.fn()
+        .mockResolvedValueOnce(JSON.stringify({
+          angus_status: "needs_input",
+          questions: ["Pouvez-vous choisir entre animation et images réelles et fournir des références ?"],
+        }))
+        .mockResolvedValueOnce("Format mixte : animation scientifique et images réalistes, avec un ton documentaire captivant. Recommandations consultées : [Source 1].")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb },
+      provider
+    );
+
+    expect(searchWeb).toHaveBeenCalledTimes(3);
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(provider.generate.mock.calls[0][0].message).toContain("RÈGLE D'AUTONOMIE ÉDITORIALE");
+    expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION OBLIGATOIRE — AUTONOMIE ANGUS");
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: expect.stringContaining("Format mixte") },
+    });
+    expect(result.status === "completed" && result.result.content).toContain("https://www.example.org/short-video-guidelines");
+    expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
   it("ne demande pas à l'utilisateur les sources pendant le cadrage thématique", async () => {
