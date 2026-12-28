@@ -626,8 +626,11 @@ function buildExecutionMessage(
     ...(researchScopeStep
       ? [
           "- Cette étape sert uniquement à cadrer la recherche : présente les grands thèmes puis 6 à 8 questions de recherche distinctes, précises et entièrement rédigées.",
+          "- Ajoute obligatoirement une section « Critères de fiabilité des sources » distincte des thématiques et des questions.",
+          "- Dans cette section, définis au minimum trois catégories : (1) sources institutionnelles officielles, en priorité agences spatiales comme NASA, ESA et organismes publics compétents ; (2) articles de revues scientifiques à comité de lecture, avec revue, auteurs, date et DOI lorsque disponible ; (3) rapports techniques et scientifiques d'organismes reconnus, avec organisme émetteur, numéro ou référence et date lorsque disponible.",
+          "- Précise les critères de sélection : autorité et compétence de l'émetteur, méthode et données explicites, traçabilité des références, date et actualité pertinentes, distinction entre résultats établis, résultats expérimentaux et hypothèses, et recoupement indépendant lorsque possible.",
           "- Chaque question doit être une phrase complète terminée par un point d'interrogation. N'ajoute pas de question inachevée et arrête-toi après 8 questions maximum.",
-          "- Ne présente pas de faits comme établis dans ce cadrage. Les thèmes et questions de recherche n'ont pas besoin de citations ; toute affirmation factuelle éventuelle doit néanmoins citer sa source exacte.",
+          "- Ne présente pas de faits comme établis dans ce cadrage. Les thèmes, critères de fiabilité et questions de recherche n'ont pas besoin de citations bibliographiques ; toute affirmation factuelle éventuelle doit néanmoins citer sa source exacte.",
           "- Privilégie une réponse courte et complète plutôt qu'une longue liste susceptible d'être tronquée.",
         ]
       : [
@@ -1066,10 +1069,11 @@ export async function executeMissionStepWithAI(
         ...(webSearchResults.length > 0
           ? researchScopeStep
             ? [
-                "Cette étape est un cadrage de recherche, pas une synthèse documentaire. N'exige aucune citation pour les thèmes proposés ni pour les questions de recherche.",
-                "Toute affirmation présentée comme un fait établi doit toutefois porter une référence [Source n] valide, vérifiable dans les résultats Web fournis.",
+                "Cette étape est un cadrage de recherche, pas une synthèse documentaire. N'exige aucune citation bibliographique pour les thèmes, les critères de fiabilité ou les questions de recherche ; les références détaillées seront collectées à l'étape documentaire suivante.",
+                "Vérifie impérativement la présence d'une section « Critères de fiabilité des sources » qui distingue explicitement : (1) agences spatiales et organismes publics officiels (par exemple NASA, ESA) ; (2) articles de revues scientifiques à comité de lecture ; (3) rapports techniques ou scientifiques d'organismes reconnus.",
+                "Vérifie aussi que les critères précisent au minimum l'autorité de l'émetteur, la méthode et les données, la traçabilité des références, la date/actualité, la distinction faits établis-résultats expérimentaux-hypothèses et le recoupement indépendant lorsque possible.",
                 "Vérifie que le périmètre couvre les thèmes utiles, que chaque question est précise, complète et se termine par un point d'interrogation, et que la réponse ne dépasse pas 8 questions.",
-                "Une question tronquée, inachevée ou un fait non sourcé impose verdict=fail. N'échoue jamais uniquement parce que les questions de recherche ne portent pas de citations.",
+                "L'absence de la section de critères ou l'absence de l'une des trois catégories de sources impose verdict=fail. Une question tronquée, inachevée ou un fait non sourcé impose également verdict=fail. N'échoue jamais uniquement parce que les thèmes, critères ou questions de recherche ne portent pas de citations bibliographiques.",
               ]
             : [
                 "Pour chaque donnée issue du Web, exige la référence littérale [Source n] immédiatement après l’affirmation et compare chaque référence et URL aux résultats Web fournis.",
