@@ -656,6 +656,12 @@ describe("ANGUS — Mission step AI executor", () => {
           "- Repères visuels",
           "- Mémoire géographique",
           "",
+          "## Critères de fiabilité des sources",
+          "- Sources institutionnelles officielles : NASA, ESA et organismes publics compétents.",
+          "- Articles de revues scientifiques à comité de lecture, avec auteurs, revue, date et DOI si disponible.",
+          "- Rapports techniques et scientifiques d'organismes reconnus, avec émetteur, référence et date.",
+          "- Évaluer l'autorité de l'émetteur, la méthode, les données, la traçabilité, l'actualité, la distinction faits/résultats expérimentaux/hypothèses et le recoupement indépendant.",
+          "",
           "## Questions de recherche",
           "1. Comment les animaux détectent-ils le champ magnétique terrestre ?",
           "2. Quels repères visuels utilisent-ils pour s'orienter dans leur environnement ?",
@@ -692,8 +698,17 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate.mock.calls[0][0].message).toContain(
       "6 à 8 questions de recherche distinctes"
     );
+    expect(provider.generate.mock.calls[0][0].message).toContain(
+      "Critères de fiabilité des sources"
+    );
     expect(provider.generate.mock.calls[1][0].message).toContain(
-      "N'exige aucune citation pour les thèmes proposés ni pour les questions de recherche"
+      "Critères de fiabilité des sources"
+    );
+    expect(provider.generate.mock.calls[1][0].message).toContain(
+      "articles de revues scientifiques à comité de lecture"
+    );
+    expect(provider.generate.mock.calls[1][0].message).toContain(
+      "N'exige aucune citation bibliographique"
     );
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
