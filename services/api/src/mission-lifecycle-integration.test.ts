@@ -5,7 +5,7 @@ import type { Mission } from "../../../packages/contracts/src/index.js";
 const mocks = vi.hoisted(() => ({
   authenticateRequest: vi.fn(),
   buildAuthenticatedContext: vi.fn(),
-  createUserAIProviders: vi.fn(),
+  AIHubProvider: vi.fn(),
 }));
 
 vi.mock("./auth.js", () => ({
@@ -14,8 +14,8 @@ vi.mock("./auth.js", () => ({
 vi.mock("./context.js", () => ({
   buildAuthenticatedContext: mocks.buildAuthenticatedContext,
 }));
-vi.mock("./provider-registry.js", () => ({
-  createUserAIProviders: mocks.createUserAIProviders,
+vi.mock("./providers/ai-hub.js", () => ({
+  AIHubProvider: mocks.AIHubProvider,
 }));
 
 import { handleMissionAdvanceRequest } from "./mission-advance-route.js";
@@ -112,10 +112,7 @@ describe("ANGUS — cycle de vie d'une mission avec D1", () => {
       identity,
       permissions: ["read", "prepare"],
     });
-    mocks.createUserAIProviders.mockResolvedValue({
-      primary: provider,
-      fallback: null,
-    });
+    mocks.AIHubProvider.mockImplementation(() => provider);
 
     try {
       await saveMission(env.DB, userId, mission);
