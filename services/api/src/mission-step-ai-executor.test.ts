@@ -1470,7 +1470,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events.at(-1)?.event_type).toBe("failed");
   });
 
-  it("échoue de manière fermée si le verdict de Verifier est illisible", async () => {
+  it("récupère un verdict JSON mal formaté sans contourner la vérification", async () => {
     const mock = createDatabase();
     const provider = createProvider(
       "groq",
@@ -1478,6 +1478,36 @@ describe("ANGUS — Mission step AI executor", () => {
       vi.fn()
         .mockResolvedValueOnce("Résultat produit.")
         .mockResolvedValueOnce("Je pense que c'est bon.")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Le résultat répond à la consigne après contrôle.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { verification: { status: "passed", feedback: "Le résultat répond à la consigne après contrôle." } },
+    });
+    expect(provider.generate).toHaveBeenCalledTimes(3);
+    expect(provider.generate.mock.calls[2][0].message).toContain("CORRECTION DE FORMAT");
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
+  it("échoue de manière fermée si le verdict reste illisible après une reprise", async () => {
+    const mock = createDatabase();
+    const provider = createProvider(
+      "groq",
+      "verification-model",
+      vi.fn()
+        .mockResolvedValueOnce("Résultat produit.")
+        .mockResolvedValueOnce("Je pense que c'est bon.")
+        .mockResolvedValueOnce("Toujours pas du JSON.")
     );
 
     const result = await executeMissionStepWithAI(
@@ -1488,8 +1518,9 @@ describe("ANGUS — Mission step AI executor", () => {
 
     expect(result).toMatchObject({
       status: "failed",
-      error: "La vérification indépendante a échoué ; le résultat n'a pas été validé.",
+      error: "Le vérificateur a renvoyé un JSON invalide, y compris après une seconde demande au format strict.",
     });
+    expect(provider.generate).toHaveBeenCalledTimes(3);
     expect(mock.getMission().steps[0].status).toBe("failed");
     expect(mock.events.at(-1)?.event_type).toBe("failed");
   });
