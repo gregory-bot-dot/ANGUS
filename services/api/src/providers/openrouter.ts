@@ -54,6 +54,9 @@ export class OpenRouterProvider implements AIProvider {
           "Retourne exclusivement un JSON valide, sans Markdown.",
 
           "Format racine : title, objective, clarificationQuestions, steps.",
+          "Respecte exactement ce modèle JSON : {\"title\":\"Titre\",\"objective\":\"Objectif\",\"clarificationQuestions\":[],\"steps\":[{\"title\":\"Étape\",\"description\":\"Description\",\"skillIds\":[],\"dependsOn\":[]}]}.",
+          "Si une clarification est nécessaire, retourne le même objet avec clarificationQuestions contenant les questions et steps vide.",
+          "N’ajoute aucune propriété, aucun commentaire, aucun bloc Markdown ni texte avant ou après le JSON.",
 
           "Chaque étape contient uniquement : title, description, skillIds, dependsOn.",
 
@@ -127,8 +130,9 @@ messages: [
   },
 ],
 
-          temperature: 0.7,
-          max_tokens: 1200,
+          ...(request.mode === "mission_plan" ? { response_format: { type: "json_object" } } : {}),
+          temperature: request.mode === "mission_plan" ? 0.2 : 0.7,
+          max_tokens: request.mode === "mission_plan" ? 2500 : 1200,
         }),
         signal: AbortSignal.timeout(30000),
       }
