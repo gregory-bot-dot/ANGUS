@@ -212,12 +212,7 @@ export async function handleMissionAdvanceRequest(
           (agentPlan.assignments ?? []).map((item) => [item.stepId, item.agentId])
         );
         if (!provider) {
-          const authorization = request.headers.get("Authorization") || "";
-          const firebaseIdToken = authorization.replace(/^Bearer\s+/i, "").trim();
-          if (!firebaseIdToken) {
-            return jsonError("AI_HUB_IDENTITY_MISSING", "Le jeton utilisateur est absent pour joindre AI HUB.", 401);
-          }
-          provider = new AIHubProvider(env, firebaseIdToken);
+          provider = new AIHubProvider(env, identity.userId);
           fallbackProvider = null;
         }
 
@@ -374,12 +369,7 @@ export async function handleMissionAdvanceRequest(
       }
 
       if (!provider) {
-        const authorization = request.headers.get("Authorization") || "";
-        const firebaseIdToken = authorization.replace(/^Bearer\s+/i, "").trim();
-        if (!firebaseIdToken) {
-          return jsonError("AI_HUB_IDENTITY_MISSING", "Le jeton utilisateur est absent pour joindre AI HUB.", 401);
-        }
-        provider = new AIHubProvider(env, firebaseIdToken);
+        provider = new AIHubProvider(env, identity.userId);
         fallbackProvider = null;
       }
 
