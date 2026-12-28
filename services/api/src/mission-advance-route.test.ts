@@ -703,6 +703,97 @@ describe("ANGUS — Orchestration des missions", () => {
     );
   });
 
+  it("reprend automatiquement un échec HTTP 429 puis poursuit sans rejouer les étapes terminées", async () => {
+    const first = createMission().steps[0];
+    const failed = {
+      ...first,
+      id: "step-002",
+      title: "Lister les axes de recherche",
+      status: "failed",
+      dependsOn: ["step-001"],
+      error: "Fournisseur IA ai-hub : provider temporarily unavailable (HTTP 429).",
+    };
+    const nextStep = {
+      ...first,
+      id: "step-003",
+      title: "Collecter les données factuelles",
+      status: "pending",
+      dependsOn: ["step-002"],
+    };
+    const completedFirst = {
+      ...first,
+      status: "completed",
+      result: { content: "Objectifs validés." },
+    };
+    const failedMission = createMission({
+      status: "failed",
+      steps: [completedFirst, failed, nextStep],
+    });
+    const afterRetry = createMission({
+      status: "running",
+      steps: [
+        completedFirst,
+        { ...failed, status: "completed", result: { content: "Axes recensés." }, error: undefined },
+        { ...nextStep, status: "ready" },
+      ],
+    });
+    const completed = createMission({
+      status: "completed",
+      steps: [
+        completedFirst,
+        { ...failed, status: "completed", result: { content: "Axes recensés." }, error: undefined },
+        { ...nextStep, status: "completed", result: { content: "Données collectées." } },
+      ],
+    });
+    mocks.getMission
+      .mockResolvedValueOnce(failedMission)
+      .mockResolvedValueOnce(afterRetry)
+      .mockResolvedValueOnce(completed);
+    mocks.executeMissionStepWithAI
+      .mockResolvedValueOnce({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: "step-002",
+        result: { content: "Axes recensés.", provider: "groq", model: "test-model" },
+      })
+      .mockResolvedValueOnce({
+        status: "completed",
+        missionId: "mission-001",
+        stepId: "step-003",
+        result: { content: "Données collectées.", provider: "groq", model: "test-model" },
+      });
+
+    const response = await handleMissionAdvanceRequest(createRequest(), env);
+    const result = await response?.json();
+
+    expect(response?.status).toBe(200);
+    expect(result.outcome).toBe("mission_completed");
+    expect(result.processedStepIds).toEqual(["step-002", "step-003"]);
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      1,
+      env.DB,
+      expect.objectContaining({
+        stepId: "step-002",
+        retry: true,
+        preparationOnly: false,
+        verifyResult: true,
+      }),
+      expect.any(Object),
+      null
+    );
+    expect(mocks.executeMissionStepWithAI).toHaveBeenNthCalledWith(
+      2,
+      env.DB,
+      expect.objectContaining({
+        stepId: "step-003",
+        preparationOnly: true,
+        verifyResult: true,
+      }),
+      expect.any(Object),
+      null
+    );
+  });
+
   it("s'arrête après cinq étapes et conserve la sixième comme prochaine action", async () => {
     const template = createMission().steps[0];
 

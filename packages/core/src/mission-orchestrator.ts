@@ -351,7 +351,7 @@ export function selectNextMissionAction(
     );
 
     if (!failedStep) return { action: "failed" };
-    return /(?:provider temporarily unavailable|HTTP\s*(?:502|503|504))/i.test(
+    return /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(
       failedStep.error ?? ""
     )
       ? { action: "retry_transient", stepId: failedStep.id }

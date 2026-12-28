@@ -153,7 +153,7 @@ export async function handleMissionAdvanceRequest(
       ...mission,
       steps: mission.steps.map((step) =>
         step.status === "failed" &&
-        /(?:provider temporarily unavailable|HTTP\\s*(?:502|503|504))/i.test(step.error ?? "")
+        /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(step.error ?? "")
           ? { ...step, status: "ready" as const }
           : step
       ),
