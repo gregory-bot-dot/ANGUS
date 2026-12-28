@@ -436,6 +436,12 @@ function isResearchScopeStep(step: MissionStep): boolean {
   return /périmètre.{0,60}(recherche|axes|thématiques)|axes.{0,40}thématiques|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre/i.test(scopeText);
 }
 
+function extractRequiredThemes(step: MissionStep): string[] {
+  const match = step.description.match(/thématiques?[^()]{0,80}\\(([^)]+)\\)/i);
+  if (!match) return [];
+  return match[1].split(/[,;]|\\bet\\b/i).map((theme) => theme.trim()).filter(Boolean);
+}
+
 function isDocumentaryResearchStep(step: MissionStep): boolean {
   const stepText = `${step.title} ${step.description}`;
   return step.skillIds.includes("recherche") &&
@@ -581,6 +587,7 @@ function buildExecutionMessage(
   );
 
   const researchScopeStep = isResearchScopeStep(step);
+  const requiredThemes = extractRequiredThemes(step);
 
   return [
     "Tu exécutes une étape d'une mission ANGUS.",
@@ -663,6 +670,14 @@ function buildExecutionMessage(
       : []),
     ...(researchScopeStep
       ? [
+          ...(requiredThemes.length > 0
+            ? [
+                `- PÉRIMÈTRE FERMÉ ET OBLIGATOIRE : traite exclusivement ces ${requiredThemes.length} thématiques, sans en ajouter, en substituer ni en fusionner : ${requiredThemes.join("; ")}.`,
+                "- Pour chacune, formule au moins un message clé explicite, concret et directement lié au sujet. Un simple intitulé ne suffit pas.",
+                "- Présente exactement les thématiques imposées et une sous-section « Message clé » pour chacune. N'ajoute aucune rubrique thématique supplémentaire.",
+                "- N'introduis pas de thèmes voisins ou transversaux absents de la liste, même s'ils semblent pertinents.",
+              ]
+            : []),
           "- Cette étape sert uniquement à cadrer la recherche : présente les grands thèmes puis 6 à 8 questions de recherche distinctes, précises et entièrement rédigées.",
           "- Ajoute obligatoirement une section « Critères de fiabilité des sources » distincte des thématiques et des questions.",
           "- Dans cette section, définis au minimum trois catégories : (1) sources institutionnelles officielles, en priorité agences spatiales comme NASA, ESA et organismes publics compétents ; (2) articles de revues scientifiques à comité de lecture, avec revue, auteurs, date et DOI lorsque disponible ; (3) rapports techniques et scientifiques d'organismes reconnus, avec organisme émetteur, numéro ou référence et date lorsque disponible.",
@@ -1149,6 +1164,13 @@ export async function executeMissionStepWithAI(
         ...(webSearchResults.length > 0
           ? researchScopeStep
             ? [
+                ...(extractRequiredThemes(step).length > 0
+                  ? [
+                      `Le périmètre est fermé à ces ${extractRequiredThemes(step).length} thématiques : ${extractRequiredThemes(step).join("; ")}. Vérifie que chacune est traitée et qu'aucune autre n'est ajoutée.`,
+                      "Chaque thématique doit comporter au moins un message clé explicite, concret et lié au sujet ; un simple intitulé ne suffit pas.",
+                      "Refuse tout thème supplémentaire ou toute digression thématique. Si un thème imposé manque, si un message clé manque ou si un thème supplémentaire apparaît, verdict=fail.",
+                    ]
+                  : []),
                 "Cette étape est un cadrage de recherche, pas une synthèse documentaire. N'exige aucune citation bibliographique pour les thèmes, les critères de fiabilité ou les questions de recherche ; les références détaillées seront collectées à l'étape documentaire suivante.",
                 "Vérifie impérativement la présence d'une section « Critères de fiabilité des sources » qui distingue explicitement : (1) agences spatiales et organismes publics officiels (par exemple NASA, ESA) ; (2) articles de revues scientifiques à comité de lecture ; (3) rapports techniques ou scientifiques d'organismes reconnus.",
                 "Vérifie aussi que les critères précisent au minimum l'autorité de l'émetteur, la méthode et les données, la traçabilité des références, la date/actualité, la distinction faits établis-résultats expérimentaux-hypothèses et le recoupement indépendant lorsque possible.",
