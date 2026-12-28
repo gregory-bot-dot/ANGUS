@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   executeMissionStepWithAI: vi.fn(),
   reserveReadyMissionSteps: vi.fn(),
   transitionMissionStep: vi.fn(),
-  createUserAIProviders: vi.fn(),
+  AIHubProvider: vi.fn(),
 }));
 
 vi.mock("./auth.js", () => ({
@@ -32,8 +32,8 @@ vi.mock("./mission-step-store.js", () => ({
   transitionMissionStep: mocks.transitionMissionStep,
 }));
 
-vi.mock("./provider-registry.js", () => ({
-  createUserAIProviders: mocks.createUserAIProviders,
+vi.mock("./providers/ai-hub.js", () => ({
+  AIHubProvider: mocks.AIHubProvider,
 }));
 
 import { handleMissionAdvanceRequest } from "./mission-advance-route.js";
@@ -110,14 +110,11 @@ describe("ANGUS — Limite d'exécution des missions", () => {
     mocks.reserveReadyMissionSteps.mockResolvedValue({ status: "reserved" });
     mocks.transitionMissionStep.mockResolvedValue({ status: "updated" });
 
-    mocks.createUserAIProviders.mockResolvedValue({
-      primary: {
-        id: "groq",
-        model: "test-model",
-        generate: vi.fn(),
-      },
-      fallback: null,
-    });
+    mocks.AIHubProvider.mockImplementation(() => ({
+      id: "ai-hub",
+      model: "managed-by-ai-hub",
+      generate: vi.fn(),
+    }));
 
     mocks.executeMissionStepWithAI.mockImplementation(
       async (_database, input) => ({
