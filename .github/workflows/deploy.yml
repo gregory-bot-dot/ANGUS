@@ -1,9 +1,7 @@
 name: ANGUS — Déploiement Cloudflare
 
 on:
-  push:
-    branches:
-      - main
+  # Déploiement strictement manuel : un push sur main ne déploie jamais.
   workflow_dispatch:
 
 permissions:
