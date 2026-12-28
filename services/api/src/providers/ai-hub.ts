@@ -13,8 +13,16 @@ function encodeBase64Url(bytes: Uint8Array): string {
 }
 
 export class AIHubProvider implements AIProvider {
-  readonly id = "ai-hub";
-  readonly model = "managed-by-ai-hub";
+  private activeProviderId = "ai-hub";
+  private activeModel = "managed-by-ai-hub";
+
+  get id(): string {
+    return this.activeProviderId;
+  }
+
+  get model(): string {
+    return this.activeModel;
+  }
 
   constructor(
     private readonly env: AIHubProviderEnvironment,
@@ -78,6 +86,8 @@ export class AIHubProvider implements AIProvider {
     const result = await response.json() as {
       status?: string;
       content?: unknown;
+      provider?: unknown;
+      model?: unknown;
       error?: string;
     };
     if (
@@ -90,6 +100,12 @@ export class AIHubProvider implements AIProvider {
           ? result.error
           : "AI HUB a retourné une réponse invalide.",
       );
+    }
+    if (result.provider === "groq" || result.provider === "openrouter") {
+      this.activeProviderId = result.provider;
+    }
+    if (typeof result.model === "string" && result.model.trim()) {
+      this.activeModel = result.model.trim();
     }
     return result.content.trim();
   }
