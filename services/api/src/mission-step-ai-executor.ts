@@ -472,6 +472,22 @@ function isEditorialDecisionStep(step: MissionStep): boolean {
   );
 }
 
+function isProjectAnalysisStep(step: MissionStep): boolean {
+  return /analyse.{0,50}projet|définition des livrables|formaliser les livrables|exigences.{0,40}livrables/i.test(
+    `${step.title} ${step.description}`
+  );
+}
+
+function buildProjectAnalysisSearchQueries(mission: Mission, step: MissionStep): string[] {
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
+  const details = step.description.slice(0, 500);
+  return [
+    `${subject} ${details} vérifier les affirmations factuelles données scientifiques sources officielles`,
+    `${subject} affirmations chiffrées durées chronologie faits à vérifier études scientifiques publications sources institutionnelles`,
+    `${subject} droits utilisation licences médias images vidéos conditions officielles NASA ESA plateformes publication`,
+  ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
+}
+
 function buildReferenceSearchQueries(mission: Mission, step: MissionStep): string[] {
   const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
   const details = step.description.slice(0, 600);
@@ -600,6 +616,7 @@ function buildExecutionMessage(
   );
 
   const researchScopeStep = isResearchScopeStep(step);
+  const projectAnalysisStep = isProjectAnalysisStep(step);
   const requiredThemes = extractRequiredThemes(step);
 
   return [
@@ -662,7 +679,7 @@ function buildExecutionMessage(
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
             `Date de publication : ${source.publishedDate ?? "Non précisée"}`,
-            `Extrait : ${source.content.slice(0, researchScopeStep ? 600 : 1500)}`,
+            `Extrait : ${source.content.slice(0, researchScopeStep ? 600 : projectAnalysisStep ? 1000 : 1500)}`,
           ]),
         ]
       : []),
@@ -672,6 +689,18 @@ function buildExecutionMessage(
     "- Si une dépendance terminée contient déjà un résultat vérifié (verification.status = passed), utilise ce résultat pour rédiger la synthèse sans relancer la recherche ; conserve ses faits et sources exactes.",
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
+    ...(projectAnalysisStep
+      ? [
+          "RÈGLE D'ANALYSE DU PROJET ET DES LIVRABLES :",
+          "- Reprends explicitement toutes les exigences du brief : durée, plateforme(s), format, style, ton et public cible. Le public cible doit apparaître en toutes lettres dans le résultat ; si le brief indique 18-35 ans, écris explicitement « 18–35 ans ».",
+          "- Formalise séparément les quatre livrables attendus : script, storyboard, liste de sources et plan de production.",
+          "- Cette étape doit lancer elle-même les recherches documentaires nécessaires. Ne demande jamais à l'utilisateur de fournir des références ou de confirmer des faits que tu peux vérifier.",
+          "- Ne reprends aucun chiffre, durée, phénomène biologique ou affirmation scientifique sans source pertinente qui l'étaye directement. Si la preuve manque, retire l'affirmation ou marque-la clairement comme hypothèse non confirmée.",
+          "- Pour chaque source citée, indique le titre, l'URL exacte via [Source N], la date de publication fournie par la recherche ou « date non précisée », et distingue-la de la date de mise à jour.",
+          "- Ajoute un registre des droits et licences pour les images, vidéos, sons et autres contenus envisagés : titulaire/organisme, conditions officielles, usage autorisé, restrictions et référence. Marque « vérifiée » uniquement si les conditions officielles correspondantes figurent dans les résultats fournis ; sinon marque « non vérifiée » et exclus le contenu de la sélection prête à publier.",
+          "- N'affirme jamais qu'une licence est libre, qu'un contenu est dans le domaine public ou qu'une réutilisation est autorisée sans preuve officielle explicite.",
+        ]
+      : []),
     ...(isEditorialDecisionStep(step)
       ? [
           "RÈGLE D'AUTONOMIE ÉDITORIALE : tu es responsable des choix éditoriaux de cette mission.",
@@ -899,7 +928,8 @@ export async function executeMissionStepWithAI(
     }
     const referenceRequestStep = isReferenceRequestStep(step);
     const researchScopeStep = isResearchScopeStep(step);
-    const requiresWebSearch = researchScopeStep || referenceRequestStep || (!serviceContext && (
+    const projectAnalysisStep = isProjectAnalysisStep(step);
+    const requiresWebSearch = projectAnalysisStep || researchScopeStep || referenceRequestStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -922,13 +952,15 @@ export async function executeMissionStepWithAI(
           : []),
         searchContext,
       ].join(" — ").slice(0, 1000);
-      const researchQueries = isDocumentaryResearchStep(step)
-        ? buildResearchSearchQueries(mission, step)
-        : researchScopeStep
-          ? buildScopeSearchQueries(mission, step)
-          : referenceRequestStep
-            ? buildReferenceSearchQueries(mission, step)
-            : [query];
+      const researchQueries = projectAnalysisStep
+        ? buildProjectAnalysisSearchQueries(mission, step)
+        : isDocumentaryResearchStep(step)
+          ? buildResearchSearchQueries(mission, step)
+          : researchScopeStep
+            ? buildScopeSearchQueries(mission, step)
+            : referenceRequestStep
+              ? buildReferenceSearchQueries(mission, step)
+              : [query];
       const searchAttempts = await Promise.allSettled(
         researchQueries.map((researchQuery) => input.searchWeb!(
           researchQuery,
@@ -1041,8 +1073,10 @@ export async function executeMissionStepWithAI(
   }
 
   const researchScopeStep = isResearchScopeStep(step);
+  const projectAnalysisStep = isProjectAnalysisStep(step);
   const autonomousStep = isDocumentaryResearchStep(step) ||
     researchScopeStep ||
+    projectAnalysisStep ||
     isReferenceRequestStep(step) ||
     isEditorialDecisionStep(step);
   if (clarificationQuestions && autonomousStep && executionRequest) {
@@ -1194,9 +1228,18 @@ export async function executeMissionStepWithAI(
                 "Vérifie que le périmètre couvre les thèmes utiles, que chaque question est précise, complète et se termine par un point d'interrogation, et que la réponse ne dépasse pas 8 questions.",
                 "L'absence de la section de critères ou l'absence de l'une des trois catégories de sources impose verdict=fail. Une question tronquée, inachevée ou un fait non sourcé impose également verdict=fail. N'échoue jamais uniquement parce que les thèmes, critères ou questions de recherche ne portent pas de citations bibliographiques.",
               ]
+            : projectAnalysisStep
+            ? [
+                "Contrôle spécifique de l'analyse du projet : le public cible doit être explicitement nommé ; si le brief indique 18-35 ans, le résultat doit écrire « 18–35 ans ».",
+                "Vérifie la présence des quatre livrables distincts : script, storyboard, liste de sources et plan de production.",
+                "Contrôle chaque affirmation factuelle et chaque chiffre contre une source directement pertinente. Refuse toute affirmation scientifique ou durée chiffrée que les sources fournies n'étayent pas directement ; elle doit être retirée ou présentée comme hypothèse non confirmée.",
+                "Vérifie que chaque source indique sa date de publication réelle ou « date non précisée » si le champ publishedDate est absent. N'invente jamais de date et ne confonds pas publication et mise à jour.",
+                "Exige un registre des licences et droits d'utilisation des contenus visuels/sonores envisagés. Une licence ne peut être marquée « vérifiée » que si les conditions officielles correspondantes sont présentes dans les résultats Web fournis ; sinon le contenu doit être explicitement marqué « non vérifié » et exclu des ressources prêtes à publier.",
+                "Une source de licence générique ne prouve pas automatiquement les droits sur chaque média précis ; contrôle les restrictions et exceptions.",
+              ]
             : isEditorialDecisionStep(step)
             ? [
-                "Cette étape relève de la direction artistique et des choix de réalisation. N'exige aucune citation pour les décisions créatives ou subjectives : animation, live-action ou mix, palette, ambiance, style visuel, rythme, ton, narration, montage et composition.",
+                "Cette étape relève de la direction artistique et des choix de réalisation.", N'exige aucune citation pour les décisions créatives ou subjectives : animation, live-action ou mix, palette, ambiance, style visuel, rythme, ton, narration, montage et composition.",
                 "En revanche, toute affirmation factuelle ou vérifiable doit être étayée par une référence littérale [Source n] exacte. Cela inclut impérativement les licences, droits d'utilisation, conditions, restrictions et autorisations concernant les images ou contenus NASA, ESA ou d'autres organismes.",
                 "Ne valide jamais une licence ou un droit d'utilisation sur la seule base d'un choix artistique ou d'une supposition. Si les conditions officielles ne sont pas établies par les sources fournies, le résultat doit le dire explicitement et recommander de ne pas utiliser le contenu concerné avant vérification.",
                 "Les recommandations officielles et statistiques présentées comme des faits doivent également être sourcées. Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée pour une affirmation factuelle impose verdict=fail.",
