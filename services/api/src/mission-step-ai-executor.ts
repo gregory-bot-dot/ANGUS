@@ -964,7 +964,7 @@ export async function executeMissionStepWithAI(
 
   const researchScopeStep = isResearchScopeStep(step);
   if (clarificationQuestions && (isDocumentaryResearchStep(step) || researchScopeStep)) {
-    const errorMessage = "ANGUS a demandé des références documentaires ou des précisions de cadrage à l'utilisateur au lieu d'exploiter le sujet et les résultats Web disponibles. Relance l'étape : ANGUS doit définir lui-même le périmètre et rechercher les sources nécessaires.";
+    const errorMessage = "ANGUS a demandé des références documentaires à l'utilisateur au lieu de les rechercher lui-même, ou des précisions de cadrage au lieu d'exploiter le sujet et les résultats Web disponibles. Relance l'étape : ANGUS doit définir lui-même le périmètre et rechercher les sources nécessaires.";
     await transitionMissionStep(database, {
       missionId: input.missionId,
       stepId: input.stepId,
