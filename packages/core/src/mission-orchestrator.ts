@@ -9,6 +9,7 @@ export type MissionOrchestrationDecision =
   | { action: "approval_required"; stepId: string }
   | { action: "awaiting_input"; stepId: string }
   | { action: "retry_requires_approval"; stepId: string }
+  | { action: "retry_transient"; stepId: string }
   | { action: "in_progress"; stepId: string }
   | { action: "waiting_dependencies"; stepIds: string[] }
   | { action: "paused" }
@@ -349,12 +350,12 @@ export function selectNextMissionAction(
       (step) => step.status === "failed"
     );
 
-    return failedStep
-      ? {
-          action: "retry_requires_approval",
-          stepId: failedStep.id,
-        }
-      : { action: "failed" };
+    if (!failedStep) return { action: "failed" };
+    return /(?:provider temporarily unavailable|HTTP\s*(?:502|503|504))/i.test(
+      failedStep.error ?? ""
+    )
+      ? { action: "retry_transient", stepId: failedStep.id }
+      : { action: "retry_requires_approval", stepId: failedStep.id };
   }
 
   const readyStep = mission.steps.find(
