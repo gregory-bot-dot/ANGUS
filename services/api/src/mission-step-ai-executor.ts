@@ -445,13 +445,13 @@ function hasOfficialHomepageSource(
 
 function isResearchScopeStep(step: MissionStep): boolean {
   const scopeText = `${step.title} ${step.description}`;
-  return /périmètre.{0,60}(recherche|axes|thématiques)|axes.{0,40}(recherche|thématiques)|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre|cadre narratif|fil conducteur/i.test(scopeText);
+  return /périmètre.{0,60}(recherche|axes|thématiques)|axes?.{0,40}(recherche|narratifs?|thématiques?|questions)|questions clés|grands thèmes|thèmes? à aborder|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre|cadre narratif|fil conducteur/i.test(scopeText);
 }
 
 function extractRequiredThemes(step: MissionStep): string[] {
-  const match = step.description.match(/thématiques?[^()]{0,80}\(([^)]+)\)/i);
+  const match = step.description.match(/(?:thématiques?|grands thèmes?|thèmes? à aborder)[^()]{0,80}\(([^)]+)\)/i);
   if (!match) return [];
-  return match[1].split(/[,;]|\bet\b/i).map((theme) => theme.trim()).filter(Boolean);
+  return match[1].split(/[,;]|\bet\b/i).map((theme) => theme.replace(/\betc\.?$/i, "").trim()).filter(Boolean);
 }
 
 function isDocumentaryResearchStep(step: MissionStep): boolean {
