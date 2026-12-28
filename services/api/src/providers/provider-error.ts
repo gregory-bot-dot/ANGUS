@@ -2,9 +2,10 @@
 export class ProviderError extends Error {
   constructor(
     public readonly provider: string,
-    public readonly status: number
+    public readonly status: number,
+    public readonly detail?: string
   ) {
-    super(`${provider} request failed with status ${status}`);
+    super(`${provider} request failed with status ${status}${detail ? ": " + detail : ""}`);
     this.name = "ProviderError";
   }
 }
