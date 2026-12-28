@@ -1239,7 +1239,7 @@ export async function executeMissionStepWithAI(
               ]
             : isEditorialDecisionStep(step)
             ? [
-                "Cette étape relève de la direction artistique et des choix de réalisation.", N'exige aucune citation pour les décisions créatives ou subjectives : animation, live-action ou mix, palette, ambiance, style visuel, rythme, ton, narration, montage et composition.",
+                "Cette étape relève de la direction artistique et des choix de réalisation. N'exige aucune citation pour les décisions créatives ou subjectives : animation, live-action ou mix, palette, ambiance, style visuel, rythme, ton, narration, montage et composition.",
                 "En revanche, toute affirmation factuelle ou vérifiable doit être étayée par une référence littérale [Source n] exacte. Cela inclut impérativement les licences, droits d'utilisation, conditions, restrictions et autorisations concernant les images ou contenus NASA, ESA ou d'autres organismes.",
                 "Ne valide jamais une licence ou un droit d'utilisation sur la seule base d'un choix artistique ou d'une supposition. Si les conditions officielles ne sont pas établies par les sources fournies, le résultat doit le dire explicitement et recommander de ne pas utiliser le contenu concerné avant vérification.",
                 "Les recommandations officielles et statistiques présentées comme des faits doivent également être sourcées. Une référence absente, inconnue, mal numérotée ou une URL absente, modifiée ou tronquée pour une affirmation factuelle impose verdict=fail.",
