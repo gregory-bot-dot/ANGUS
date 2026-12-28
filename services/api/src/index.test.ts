@@ -3,12 +3,7 @@ import { exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
-import {
-  createAIProvider,
-  createFallbackProvider,
-} from "./providers/factory.js";
-import { ProviderError } from "./providers/provider-error.js";
-import { createUserAIProviders } from "./provider-registry.js";
+import { AIHubProvider } from "./providers/ai-hub.js";
 import { registerMissionStepAIActionHandler } from "./mission-step-ai-action-handler.js";
 import {
   handleActionApprovalRequest,
@@ -25,24 +20,12 @@ vi.mock("./context.js", () => ({
   buildAuthenticatedContext: vi.fn(),
 }));
 
-vi.mock("./providers/factory.js", () => ({
-  createAIProvider: vi.fn(() => ({
-    id: "test-provider",
-    model: "test-model",
+vi.mock("./providers/ai-hub.js", () => ({
+  AIHubProvider: vi.fn(() => ({
+    id: "ai-hub",
+    model: "managed-by-ai-hub",
     generate: vi.fn().mockResolvedValue("Réponse de test"),
   })),
-  createFallbackProvider: vi.fn(() => null),
-}));
-
-vi.mock("./provider-registry.js", () => ({
-  createUserAIProviders: vi.fn(async () => {
-    const factory = await import("./providers/factory.js");
-
-    return {
-      primary: factory.createAIProvider(),
-      fallback: factory.createFallbackProvider(),
-    };
-  }),
 }));
 
 vi.mock("./action-execution-route.js", () => ({
@@ -228,7 +211,7 @@ describe("ANGUS API", () => {
 
     const generate = vi.fn().mockResolvedValue("Réponse de test");
 
-    vi.mocked(createAIProvider).mockReturnValue({
+    vi.mocked(AIHubProvider).mockReturnValue({
       id: "test-provider",
       model: "test-model",
       generate,
@@ -269,7 +252,7 @@ describe("ANGUS API", () => {
 
     const generate = vi.fn().mockResolvedValue("Analyse de l'image");
 
-    vi.mocked(createAIProvider).mockReturnValue({
+    vi.mocked(AIHubProvider).mockReturnValue({
       id: "test-provider",
       model: "test-model",
       generate,
@@ -313,7 +296,7 @@ describe("ANGUS API", () => {
     ]) {
       const generate = vi.fn().mockResolvedValue("Réponse de test");
 
-      vi.mocked(createAIProvider).mockReturnValue({
+      vi.mocked(AIHubProvider).mockReturnValue({
         id: "test-provider",
         model: "test-model",
         generate,
@@ -465,7 +448,7 @@ describe("ANGUS API", () => {
 }`
     );
 
-    vi.mocked(createAIProvider).mockReturnValue({
+    vi.mocked(AIHubProvider).mockReturnValue({
       id: "test-provider",
       model: "test-model",
       generate,
@@ -557,7 +540,7 @@ describe("ANGUS API", () => {
 }`;
     });
 
-    vi.mocked(createAIProvider).mockReturnValue({
+    vi.mocked(AIHubProvider).mockReturnValue({
       id: "test-provider",
       model: "test-model",
       generate,
@@ -632,7 +615,7 @@ describe("ANGUS API", () => {
 }`
     );
 
-    vi.mocked(createAIProvider).mockReturnValue({
+    vi.mocked(AIHubProvider).mockReturnValue({
       id: "test-provider",
       model: "test-model",
       generate,
@@ -661,33 +644,21 @@ describe("ANGUS API", () => {
     expect(mockedApprovalHandler).not.toHaveBeenCalled();
   });
 
-  it("bascule vers OpenRouter lorsque Groq dépasse son quota", async () => {
+  it("confie le routage Groq/OpenRouter au gestionnaire central AI HUB", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
     mockedBuildContext.mockResolvedValue(validContext);
 
-    const groqGenerate = vi.fn().mockRejectedValue(
-      new ProviderError("groq", 429)
-    );
-    const openRouterGenerate = vi.fn().mockResolvedValue(
-      "Réponse OpenRouter"
-    );
-
-    vi.mocked(createAIProvider).mockReturnValue({
-      id: "groq",
-      model: "openai/gpt-oss-120b",
-      generate: groqGenerate,
-    });
-
-    vi.mocked(createFallbackProvider).mockReturnValue({
-      id: "openrouter",
-      model: "openai/gpt-4o-mini",
-      generate: openRouterGenerate,
-    });
+    const generate = vi.fn().mockResolvedValue("Réponse gérée par AI HUB");
+    vi.mocked(AIHubProvider).mockImplementation(() => ({
+      id: "ai-hub",
+      model: "managed-by-ai-hub",
+      generate,
+    } as never));
 
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer test-token" },
         body: JSON.stringify({ message: "Bonjour ANGUS" }),
       })
     );
@@ -695,108 +666,22 @@ describe("ANGUS API", () => {
     const data = await response.json();
 
     expect(response.status).toBe(200);
-    expect(data.message).toBe("Réponse OpenRouter");
-    expect(data.metadata.provider).toBe("openrouter");
-    expect(data.metadata.model).toBe("openai/gpt-4o-mini");
-    expect(groqGenerate).toHaveBeenCalledOnce();
-    expect(openRouterGenerate).toHaveBeenCalledOnce();
+    expect(data.message).toBe("Réponse gérée par AI HUB");
+    expect(data.metadata.provider).toBe("ai-hub");
+    expect(data.metadata.model).toBe("managed-by-ai-hub");
+    expect(generate).toHaveBeenCalledOnce();
   });
 
-  it("ne bascule pas vers OpenRouter si Groq renvoie 401", async () => {
-    mockedAuthenticate.mockResolvedValue(validIdentity);
-    mockedBuildContext.mockResolvedValue(validContext);
-
-    const groqGenerate = vi.fn().mockRejectedValue(
-      new ProviderError("groq", 401)
-    );
-    const openRouterGenerate = vi.fn();
-
-    vi.mocked(createAIProvider).mockReturnValue({
-      id: "groq",
-      model: "openai/gpt-oss-120b",
-      generate: groqGenerate,
-    });
-
-    vi.mocked(createFallbackProvider).mockReturnValue({
-      id: "openrouter",
-      model: "openai/gpt-4o-mini",
-      generate: openRouterGenerate,
-    });
-
-    const response = await exports.default.fetch(
-      new Request("https://angus.local/api/v1/requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Bonjour ANGUS" }),
-      })
-    );
-
-    const data = await response.json();
-
-    expect(response.status).toBe(502);
-    expect(data.code).toBe("AI_PROVIDER_UNAVAILABLE");
-    expect(groqGenerate).toHaveBeenCalledOnce();
-    expect(openRouterGenerate).not.toHaveBeenCalled();
-  });
-
-  it("renvoie une erreur si OpenRouter échoue également", async () => {
-    mockedAuthenticate.mockResolvedValue(validIdentity);
-    mockedBuildContext.mockResolvedValue(validContext);
-
-    const groqGenerate = vi.fn().mockRejectedValue(
-      new ProviderError("groq", 429)
-    );
-    const openRouterGenerate = vi.fn().mockRejectedValue(
-      new ProviderError("openrouter", 500)
-    );
-
-    vi.mocked(createAIProvider).mockReturnValue({
-      id: "groq",
-      model: "openai/gpt-oss-120b",
-      generate: groqGenerate,
-    });
-
-    vi.mocked(createFallbackProvider).mockReturnValue({
-      id: "openrouter",
-      model: "openai/gpt-4o-mini",
-      generate: openRouterGenerate,
-    });
-
-    const response = await exports.default.fetch(
-      new Request("https://angus.local/api/v1/requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Bonjour ANGUS" }),
-      })
-    );
-
-    const data = await response.json();
-
-    expect(response.status).toBe(502);
-    expect(data.code).toBe("AI_PROVIDER_UNAVAILABLE");
-    expect(groqGenerate).toHaveBeenCalledOnce();
-    expect(openRouterGenerate).toHaveBeenCalledOnce();
-  });
-
-  it("charge les fournisseurs utilisateur avant d'enregistrer le gestionnaire IA approuvé", async () => {
+  it("enregistre le gestionnaire IA approuvé via AI HUB", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
 
-    const primary = {
-      id: "groq",
-      model: "openai/gpt-oss-120b",
+    const provider = {
+      id: "ai-hub",
+      model: "managed-by-ai-hub",
       generate: vi.fn().mockResolvedValue("Résultat"),
     };
 
-    const fallback = {
-      id: "openrouter",
-      model: "openai/gpt-4o-mini",
-      generate: vi.fn().mockResolvedValue("Secours"),
-    };
-
-    vi.mocked(createUserAIProviders).mockResolvedValue({
-      primary,
-      fallback,
-    });
+    vi.mocked(AIHubProvider).mockImplementation(() => provider as never);
 
     const response = await exports.default.fetch(
       new Request(
@@ -812,26 +697,25 @@ describe("ANGUS API", () => {
 
     expect(response.status).toBe(204);
 
-    expect(createUserAIProviders).toHaveBeenCalledWith(
+    expect(AIHubProvider).toHaveBeenCalledWith(
       expect.anything(),
-      validIdentity.userId,
-      expect.anything()
+      validIdentity.userId
     );
 
     expect(registerMissionStepAIActionHandler).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
-      primary,
-      fallback
+      provider,
+      null
     );
   });
 
-  it("n'enregistre pas le gestionnaire IA si aucun fournisseur utilisateur n'est disponible", async () => {
+  it("n'enregistre pas le gestionnaire IA si la connexion AI HUB est absente", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
 
-    vi.mocked(createUserAIProviders).mockRejectedValue(
-      new Error("Aucun fournisseur disponible")
-    );
+    vi.mocked(AIHubProvider).mockImplementation(() => {
+      throw new Error("Connexion AI HUB absente");
+    });
 
     const response = await exports.default.fetch(
       new Request(
@@ -846,7 +730,7 @@ describe("ANGUS API", () => {
     );
 
     expect(response.status).toBe(204);
-    expect(createUserAIProviders).toHaveBeenCalledOnce();
+    expect(AIHubProvider).toHaveBeenCalledOnce();
 
     expect(registerMissionStepAIActionHandler).not.toHaveBeenCalled();
   });
