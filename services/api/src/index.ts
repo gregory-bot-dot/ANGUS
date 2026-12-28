@@ -7,11 +7,10 @@ import {
   getSkillsForMessage,
   getToolsForSkills,
 } from "../../../packages/core/src/skills.js";
-import { createUserAIProviders } from "./provider-registry.js";
+import { AIHubProvider } from "./providers/ai-hub.js";
 import { shouldSearchWeb } from "./web-search-intent.js";
 import { searchWithTavily } from "./tavily-search.js";
 import { buildAIHubServiceContext } from "./ai-hub-services.js";
-import { isFallbackEligible } from "./providers/provider-error.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -371,12 +370,7 @@ export default {
       const result = processRequest(coreRequest);
       if (result.status === "success") {
         try {
-          const { primary: provider, fallback: fallbackProvider } =
-            await createUserAIProviders(
-              env.DB,
-              identity.userId,
-              env,
-            );
+          const provider = new AIHubProvider(env, identity.userId);
           const selectedSkills = getSkillsForMessage(
             coreRequest.message,
             context.permissions
@@ -448,23 +442,8 @@ export default {
             })),
             history: conversationHistory,
           };
-          let activeProvider = provider;
-          try {
-            result.message = await provider.generate(
-              providerRequest
-            );
-          } catch (error) {
-            if (
-              !fallbackProvider ||
-              !isFallbackEligible(error)
-            ) {
-              throw error;
-            }
-            activeProvider = fallbackProvider;
-            result.message = await fallbackProvider.generate(
-              providerRequest
-            );
-          }
+          const activeProvider = provider;
+          result.message = await provider.generate(providerRequest);
           let actionProposalMetadata:
             | Record<string, unknown>
             | undefined;
@@ -692,19 +671,12 @@ export default {
       );
       if (executionIdentity) {
         try {
-          const {
-            primary: provider,
-            fallback: fallbackProvider,
-          } = await createUserAIProviders(
-            env.DB,
-            executionIdentity.userId,
-            env,
-          );
+          const provider = new AIHubProvider(env, executionIdentity.userId);
           registerMissionStepAIActionHandler(
             actionHandlerRegistry,
             env.DB,
             provider,
-            fallbackProvider
+            null
           );
         } catch {
           // Sans fournisseur disponible, l'action IA reste
