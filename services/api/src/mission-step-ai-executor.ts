@@ -678,7 +678,7 @@ function buildExecutionMessage(
           ...webSearchResults.flatMap((source, index) => [
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
-            `Date de publication : ${source.publishedDate ?? "Non précisée"}`,
+            `Date de publication : ${source.publishedDate ?? "date non précisée"}`,
             `Extrait : ${source.content.slice(0, researchScopeStep ? 600 : projectAnalysisStep ? 1000 : 1500)}`,
           ]),
         ]
