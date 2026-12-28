@@ -81,7 +81,32 @@ export class AIHubProvider implements AIProvider {
     });
 
     if (!response.ok) {
-      throw new ProviderError("ai-hub", response.status);
+      const responseText = await response.text().catch(() => "");
+      let detail = "";
+      if (responseText) {
+        try {
+          const payload = JSON.parse(responseText) as {
+            error?: unknown;
+            message?: unknown;
+            details?: unknown;
+          };
+          const candidate = typeof payload.message === "string"
+            ? payload.message
+            : typeof payload.error === "string"
+              ? payload.error
+              : payload.error && typeof payload.error === "object" &&
+                  "message" in payload.error &&
+                  typeof payload.error.message === "string"
+                ? payload.error.message
+                : typeof payload.details === "string"
+                  ? payload.details
+                  : "";
+          detail = candidate.trim().slice(0, 500);
+        } catch {
+          detail = responseText.replace(/\\s+/g, " ").trim().slice(0, 500);
+        }
+      }
+      throw new ProviderError("ai-hub", response.status, detail);
     }
     const result = await response.json() as {
       status?: string;
