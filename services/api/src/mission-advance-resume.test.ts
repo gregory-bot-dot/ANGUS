@@ -126,11 +126,11 @@ describe("ANGUS — Reprise sans répétition des étapes", () => {
       .mockResolvedValueOnce(resumedMission)
       .mockResolvedValueOnce(completedMission);
 
-    mocks.AIHubProvider.mockImplementation(() => ({
-      id: "ai-hub",
-      model: "managed-by-ai-hub",
-      generate: vi.fn(),
-    }));
+    mocks.AIHubProvider.mockImplementation(class {
+      id = "ai-hub";
+      model = "managed-by-ai-hub";
+      generate = vi.fn();
+    });
 
     mocks.executeMissionStepWithAI.mockResolvedValue({
       status: "completed",
