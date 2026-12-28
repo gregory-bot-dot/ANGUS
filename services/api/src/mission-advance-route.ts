@@ -315,7 +315,7 @@ export async function handleMissionAdvanceRequest(
       }
 
       const isTransientRetry = decision.action === "retry_transient";
-      if (decision.action !== "execute" && !isTransientRetry) {
+      if (decision.action !== "execute" && decision.action !== "retry_transient") {
         stopOutcome = decision.action;
         stopAction = decision;
         break;
