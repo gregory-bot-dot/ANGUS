@@ -2,8 +2,7 @@
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
-import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
-import { createUserAIProviders } from "./provider-registry.js";
+import { AIHubProvider } from "./providers/ai-hub.js";
 import { searchWithTavily } from "./tavily-search.js";
 import { buildAIHubServiceContext } from "./ai-hub-services.js";
 import {
@@ -29,9 +28,7 @@ interface MissionAdvanceEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase
     & MissionDatabase
-    & MissionStepAIExecutionDatabase
-    & ProviderConnectionDatabase;
-  AI_PROVIDER_ENCRYPTION_KEY?: string;
+    & MissionStepAIExecutionDatabase;
   AI_HUB_API_URL?: string;
   AI_HUB_SERVICE_TOKEN?: string;
 }
@@ -215,9 +212,13 @@ export async function handleMissionAdvanceRequest(
           (agentPlan.assignments ?? []).map((item) => [item.stepId, item.agentId])
         );
         if (!provider) {
-          const selectedProviders = await createUserAIProviders(env.DB, identity.userId, env);
-          provider = selectedProviders.primary;
-          fallbackProvider = selectedProviders.fallback;
+          const authorization = request.headers.get("Authorization") || "";
+          const firebaseIdToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+          if (!firebaseIdToken) {
+            return jsonError("AI_HUB_IDENTITY_MISSING", "Le jeton utilisateur est absent pour joindre AI HUB.", 401);
+          }
+          provider = new AIHubProvider(env, firebaseIdToken);
+          fallbackProvider = null;
         }
 
         const reservation = await reserveReadyMissionSteps(env.DB, {
@@ -373,14 +374,13 @@ export async function handleMissionAdvanceRequest(
       }
 
       if (!provider) {
-        const selectedProviders = await createUserAIProviders(
-          env.DB,
-          identity.userId,
-          env
-        );
-
-        provider = selectedProviders.primary;
-        fallbackProvider = selectedProviders.fallback;
+        const authorization = request.headers.get("Authorization") || "";
+        const firebaseIdToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+        if (!firebaseIdToken) {
+          return jsonError("AI_HUB_IDENTITY_MISSING", "Le jeton utilisateur est absent pour joindre AI HUB.", 401);
+        }
+        provider = new AIHubProvider(env, firebaseIdToken);
+        fallbackProvider = null;
       }
 
       const execution = await executeMissionStepWithAI(
