@@ -862,7 +862,7 @@ export async function executeMissionStepWithAI(
       );
       const uniqueSources = new Map<string, TavilySearchResult>();
       for (const source of fetchedSources) {
-        const normalizedUrl = source.url.replace(/#.*$/, "").replace(/\\/$/, "").toLowerCase();
+        const normalizedUrl = source.url.replace(/#.*$/, "").replace(/\/$/, "").toLowerCase();
         if (!uniqueSources.has(normalizedUrl)) uniqueSources.set(normalizedUrl, source);
       }
       webSearchResults = [...uniqueSources.values()]
