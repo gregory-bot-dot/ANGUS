@@ -433,7 +433,7 @@ function hasOfficialHomepageSource(
 
 function isResearchScopeStep(step: MissionStep): boolean {
   const scopeText = `${step.title} ${step.description}`;
-  return /périmètre.{0,60}(recherche|axes|thématiques)|axes.{0,40}thématiques|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre/i.test(scopeText);
+  return /périmètre.{0,60}(recherche|axes|thématiques)|axes.{0,40}(recherche|thématiques)|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre|cadre narratif|fil conducteur/i.test(scopeText);
 }
 
 function extractRequiredThemes(step: MissionStep): string[] {
@@ -455,7 +455,7 @@ function isReferenceRequestStep(step: MissionStep): boolean {
 }
 
 function isEditorialDecisionStep(step: MissionStep): boolean {
-  return /format|style|ton|storytelling|narration|scénario|structure|montage|direction artistique|créatif/i.test(
+  return /format|style|ton|storytelling|narration|cadre narratif|fil conducteur|scénario|structure|montage|direction artistique|créatif/i.test(
     `${step.title} ${step.description}`
   );
 }
@@ -468,6 +468,18 @@ function buildReferenceSearchQueries(mission: Mission, step: MissionStep): strin
     `${subject} ${details} TikTok Creative Codes Instagram Reels Meta for Business YouTube Shorts Creator`,
     `${subject} ${details} études recherche formats vidéos courtes storytelling attention audience`,
   ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
+}
+
+function buildScopeSearchQueries(mission: Mission, step: MissionStep): string[] {
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
+  const themes = extractRequiredThemes(step);
+  if (themes.length === 0) {
+    return [`${subject} ${step.description} sources scientifiques et institutionnelles fiables`.slice(0, 1000)];
+  }
+  return themes.map((theme) =>
+    `${subject} ${theme} effets scientifiques observations études sources institutionnelles`
+      .replace(/\\s+/g, " ").trim().slice(0, 1000)
+  );
 }
 
 function buildResearchSearchQueries(mission: Mission, step: MissionStep): string[] {
@@ -885,7 +897,8 @@ export async function executeMissionStepWithAI(
       if (serviceContext.startsWith("DIAGNOSTIC")) throw new Error(serviceContext);
     }
     const referenceRequestStep = isReferenceRequestStep(step);
-    const requiresWebSearch = referenceRequestStep || (!serviceContext && (
+    const researchScopeStep = isResearchScopeStep(step);
+    const requiresWebSearch = referenceRequestStep || researchScopeStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -909,9 +922,11 @@ export async function executeMissionStepWithAI(
       ].join(" — ").slice(0, 1000);
       const researchQueries = isDocumentaryResearchStep(step)
         ? buildResearchSearchQueries(mission, step)
-        : referenceRequestStep
-          ? buildReferenceSearchQueries(mission, step)
-          : [query];
+        : researchScopeStep
+          ? buildScopeSearchQueries(mission, step)
+          : referenceRequestStep
+            ? buildReferenceSearchQueries(mission, step)
+            : [query];
       const searchAttempts = await Promise.allSettled(
         researchQueries.map((researchQuery) => input.searchWeb!(
           researchQuery,
