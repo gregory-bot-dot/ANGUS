@@ -127,7 +127,18 @@ describe("Mission orchestrator", () => {
     });
   });
 
-  it("demande une approbation avant de reprendre une étape échouée", () => {
+  it("relance automatiquement une étape échouée par indisponibilité temporaire du fournisseur", () => {
+    const failedStep = createStep("step-001", "failed");
+    failedStep.error = "Fournisseur IA ai-hub : provider temporarily unavailable (HTTP 502).";
+    const mission = createMission([failedStep], "failed");
+
+    expect(selectNextMissionAction(mission)).toEqual({
+      action: "retry_transient",
+      stepId: "step-001",
+    });
+  });
+
+  it("conserve l'approbation pour les échecs qui ne sont pas temporaires", () => {
     const mission = createMission(
       [createStep("step-001", "failed")],
       "failed"
