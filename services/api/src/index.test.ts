@@ -21,11 +21,11 @@ vi.mock("./context.js", () => ({
 }));
 
 vi.mock("./providers/ai-hub.js", () => ({
-  AIHubProvider: vi.fn(() => ({
-    id: "ai-hub",
-    model: "managed-by-ai-hub",
-    generate: vi.fn().mockResolvedValue("Réponse de test"),
-  })),
+  AIHubProvider: vi.fn(class {
+    id = "ai-hub";
+    model = "managed-by-ai-hub";
+    generate = vi.fn().mockResolvedValue("Réponse de test");
+  }),
 }));
 
 vi.mock("./action-execution-route.js", () => ({
@@ -211,10 +211,10 @@ describe("ANGUS API", () => {
 
     const generate = vi.fn().mockResolvedValue("Réponse de test");
 
-    vi.mocked(AIHubProvider).mockReturnValue({
-      id: "test-provider",
-      model: "test-model",
-      generate,
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
     });
 
     const response = await exports.default.fetch(
@@ -252,10 +252,10 @@ describe("ANGUS API", () => {
 
     const generate = vi.fn().mockResolvedValue("Analyse de l'image");
 
-    vi.mocked(AIHubProvider).mockReturnValue({
-      id: "test-provider",
-      model: "test-model",
-      generate,
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
     });
 
     const image = {
@@ -296,11 +296,11 @@ describe("ANGUS API", () => {
     ]) {
       const generate = vi.fn().mockResolvedValue("Réponse de test");
 
-      vi.mocked(AIHubProvider).mockReturnValue({
-        id: "test-provider",
-        model: "test-model",
-        generate,
-      });
+      vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
+    });
 
       const response = await exports.default.fetch(
         new Request("https://angus.local/api/v1/requests", {
@@ -448,10 +448,10 @@ describe("ANGUS API", () => {
 }`
     );
 
-    vi.mocked(AIHubProvider).mockReturnValue({
-      id: "test-provider",
-      model: "test-model",
-      generate,
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
     });
 
     let capturedApprovalBody: unknown;
@@ -540,10 +540,10 @@ describe("ANGUS API", () => {
 }`;
     });
 
-    vi.mocked(AIHubProvider).mockReturnValue({
-      id: "test-provider",
-      model: "test-model",
-      generate,
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
     });
 
     let capturedApprovalBody: unknown;
@@ -615,10 +615,10 @@ describe("ANGUS API", () => {
 }`
     );
 
-    vi.mocked(AIHubProvider).mockReturnValue({
-      id: "test-provider",
-      model: "test-model",
-      generate,
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
     });
 
     const response = await exports.default.fetch(
@@ -649,11 +649,11 @@ describe("ANGUS API", () => {
     mockedBuildContext.mockResolvedValue(validContext);
 
     const generate = vi.fn().mockResolvedValue("Réponse gérée par AI HUB");
-    vi.mocked(AIHubProvider).mockImplementation(() => ({
-      id: "ai-hub",
-      model: "managed-by-ai-hub",
-      generate,
-    } as never));
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "ai-hub";
+      model = "managed-by-ai-hub";
+      generate = generate;
+    });
 
     const response = await exports.default.fetch(
       new Request("https://angus.local/api/v1/requests", {
@@ -681,7 +681,11 @@ describe("ANGUS API", () => {
       generate: vi.fn().mockResolvedValue("Résultat"),
     };
 
-    vi.mocked(AIHubProvider).mockImplementation(() => provider as never);
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = provider.id;
+      model = provider.model;
+      generate = provider.generate;
+    });
 
     const response = await exports.default.fetch(
       new Request(
@@ -713,8 +717,10 @@ describe("ANGUS API", () => {
   it("n'enregistre pas le gestionnaire IA si la connexion AI HUB est absente", async () => {
     mockedAuthenticate.mockResolvedValue(validIdentity);
 
-    vi.mocked(AIHubProvider).mockImplementation(() => {
-      throw new Error("Connexion AI HUB absente");
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      constructor() {
+        throw new Error("Connexion AI HUB absente");
+      }
     });
 
     const response = await exports.default.fetch(
