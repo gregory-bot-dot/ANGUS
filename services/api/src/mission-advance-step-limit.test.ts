@@ -110,11 +110,11 @@ describe("ANGUS — Limite d'exécution des missions", () => {
     mocks.reserveReadyMissionSteps.mockResolvedValue({ status: "reserved" });
     mocks.transitionMissionStep.mockResolvedValue({ status: "updated" });
 
-    mocks.AIHubProvider.mockImplementation(() => ({
-      id: "ai-hub",
-      model: "managed-by-ai-hub",
-      generate: vi.fn(),
-    }));
+    mocks.AIHubProvider.mockImplementation(class {
+      id = "ai-hub";
+      model = "managed-by-ai-hub";
+      generate = vi.fn();
+    });
 
     mocks.executeMissionStepWithAI.mockImplementation(
       async (_database, input) => ({
