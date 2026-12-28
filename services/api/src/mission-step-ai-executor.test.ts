@@ -1508,4 +1508,102 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.events.at(-1)?.event_type).toBe("input_requested");
   });
 
+  it("effectue plusieurs recherches documentaires ciblées sans demander les références à l'utilisateur", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.title = "Mission documentaire : Et si l'être humain devait vivre sur Mars ?";
+    mission.objective = "Étudier les conditions physiques de Mars et les possibilités d'une présence humaine.";
+    mission.steps[0].title = "Identifier et collecter les sources fiables";
+    mission.steps[0].description = "Rechercher les données sur la gravité, la durée du jour, la température, l'atmosphère, les habitats, l'agriculture et les communications sur Mars.";
+    mission.steps[0].skillIds = ["recherche"];
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn()
+      .mockResolvedValueOnce([{
+        title: "NASA Mars facts",
+        url: "https://science.nasa.gov/mars/facts/",
+        content: "Données physiques de Mars.",
+        score: 0.99,
+        publishedDate: null,
+      }])
+      .mockResolvedValueOnce([{
+        title: "Étude scientifique sur Mars",
+        url: "https://example.org/mars-study",
+        content: "Publication scientifique évaluée par les pairs.",
+        score: 0.95,
+        publishedDate: "2025-01-01",
+      }])
+      .mockResolvedValueOnce([{
+        title: "NASA technical report",
+        url: "https://ntrs.nasa.gov/example",
+        content: "Rapport technique sur les systèmes de support de vie.",
+        score: 0.93,
+        publishedDate: null,
+      }]);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn()
+        .mockResolvedValueOnce("## Sources\n- NASA Mars facts [Source 1]\n- Étude scientifique [Source 2]\n- Rapport NASA [Source 3]")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les trois références correspondent aux sources fournies.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { verification: { status: "passed" } },
+    });
+    expect(searchWeb).toHaveBeenCalledTimes(3);
+    expect(searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ")).toContain("nasa");
+    expect(searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ")).toContain("publications scientifiques");
+    expect(searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ")).toContain("rapports techniques");
+    const prompt = provider.generate.mock.calls[0][0].message;
+    expect(prompt).toContain("NASA Mars facts");
+    expect(prompt).toContain("Étude scientifique sur Mars");
+    expect(prompt).toContain("Ne demande jamais à l'utilisateur de fournir des sources");
+    expect(result.status === "completed" && result.result.content).toContain("https://science.nasa.gov/mars/facts/");
+  });
+
+  it("ne transforme pas une demande de références documentaires en question à l'utilisateur", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Identifier et collecter les sources fiables";
+    mission.steps[0].description = "Rechercher les publications scientifiques et rapports officiels pertinents.";
+    mission.steps[0].skillIds = ["recherche"];
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title: "Source scientifique",
+      url: "https://example.org/research",
+      content: "Extrait scientifique pertinent.",
+      score: 0.9,
+      publishedDate: null,
+    }]);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn().mockResolvedValue(JSON.stringify({
+        angus_status: "needs_input",
+        questions: ["Pouvez-vous fournir les références officielles et scientifiques ?"],
+      }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("au lieu de les rechercher lui-même"),
+    });
+    expect(mock.getMission().steps[0].status).toBe("failed");
+    expect(mock.getMission().steps[0].status).not.toBe("needs_input");
+  });
+
 });
