@@ -1809,4 +1809,50 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).not.toBe("needs_input");
   });
 
+  it("recherche automatiquement les cinq axes du cadre narratif sur la disparition de la Lune", async () => {
+    const mission = createMission();
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Créer une vidéo documentaire sur les conséquences de la disparition de la Lune.";
+    mission.steps[0].title = "Définir les axes de recherche et le cadre narratif";
+    mission.steps[0].description =
+      "Identifier les thématiques clés (marées, rotation terrestre, lumière nocturne, biodiversité, culture) et le fil conducteur de la vidéo.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title: "Étude scientifique sur les effets lunaires",
+      url: "https://example.org/lunar-effects",
+      content: "Résultats scientifiques sur les effets de la Lune.",
+      score: 0.95,
+      publishedDate: null,
+    }]);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn()
+        .mockResolvedValueOnce(JSON.stringify({
+          angus_status: "needs_input",
+          questions: ["Pouvez-vous fournir des sources scientifiques sur les marées et la biodiversité ?"],
+        }))
+        .mockResolvedValueOnce("Fil conducteur : montrer comment la disparition de la Lune transformerait progressivement les océans, les rythmes naturels et les repères humains.")
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb },
+      provider
+    );
+
+    expect(searchWeb).toHaveBeenCalledTimes(5);
+    const queries = searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ");
+    for (const theme of ["marées", "rotation terrestre", "lumière nocturne", "biodiversité", "culture"]) {
+      expect(queries).toContain(theme);
+    }
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION OBLIGATOIRE — AUTONOMIE ANGUS");
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: expect.stringContaining("Fil conducteur") },
+    });
+  });
+
+
 });
