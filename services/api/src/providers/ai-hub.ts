@@ -35,6 +35,7 @@ export class AIHubProvider implements AIProvider {
       tools: request.tools ?? [],
       mode: request.mode ?? "conversation",
       webSearchContext: request.webSearchContext ?? "",
+      images: request.images ?? [],
     });
     const timestamp = String(Date.now());
     const signingKey = await crypto.subtle.importKey(
