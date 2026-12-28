@@ -6,37 +6,60 @@ export interface AIHubProviderEnvironment {
   AI_HUB_SERVICE_TOKEN?: string;
 }
 
+function encodeBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
 export class AIHubProvider implements AIProvider {
   readonly id = "ai-hub";
   readonly model = "managed-by-ai-hub";
 
   constructor(
     private readonly env: AIHubProviderEnvironment,
-    private readonly firebaseIdToken: string,
+    private readonly userId: string,
   ) {}
 
   async generate(request: AIProviderRequest): Promise<string> {
     const baseUrl = this.env.AI_HUB_API_URL?.trim().replace(/\/+$/, "");
     const serviceToken = this.env.AI_HUB_SERVICE_TOKEN?.trim();
-    if (!baseUrl || !serviceToken || !this.firebaseIdToken.trim()) {
+    if (!baseUrl || !serviceToken || !this.userId.trim()) {
       throw new Error("La connexion sécurisée ANGUS → AI HUB est incomplète.");
     }
+
+    const body = JSON.stringify({
+      message: request.message,
+      history: request.history ?? [],
+      skills: request.skills,
+      tools: request.tools ?? [],
+      mode: request.mode ?? "conversation",
+      webSearchContext: request.webSearchContext ?? "",
+    });
+    const timestamp = String(Date.now());
+    const signingKey = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(serviceToken),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const signatureBytes = new Uint8Array(await crypto.subtle.sign(
+      "HMAC",
+      signingKey,
+      new TextEncoder().encode(this.userId + "\n" + timestamp + "\n" + body),
+    ));
 
     const response = await fetch(baseUrl + "/api/v1/apps/angus/ai/complete", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + serviceToken,
-        "X-Firebase-ID-Token": this.firebaseIdToken,
+        "X-Angus-User-Id": this.userId,
+        "X-Angus-Timestamp": timestamp,
+        "X-Angus-Signature": encodeBase64Url(signatureBytes),
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        message: request.message,
-        history: request.history ?? [],
-        skills: request.skills,
-        tools: request.tools ?? [],
-        mode: request.mode ?? "conversation",
-        webSearchContext: request.webSearchContext ?? "",
-      }),
+      body,
       signal: AbortSignal.timeout(65000),
     });
 
