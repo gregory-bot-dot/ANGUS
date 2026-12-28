@@ -964,6 +964,43 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
+  it("préserve les URL source avec paramètres et ponctuation finale", async () => {
+    const mock = createDatabase(
+      createMission({ toolIds: ["web.search"] })
+    );
+    const sourceUrl = "https://example.org/paper_(2024)?version=1.2&ref=source!";
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn()
+        .mockResolvedValueOnce("Étude scientifique consultée [Source 1].")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "L'URL exacte de la source est conservée.",
+        }))
+    );
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title: "Étude scientifique (2024)",
+      url: sourceUrl,
+      content: "Résumé de l'étude.",
+      score: 0.99,
+      publishedDate: "2024-01-01",
+    }]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: expect.stringContaining(sourceUrl) },
+    });
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
   it("valide une URL source contenant des parenthèses dans son chemin", async () => {
     const mock = createDatabase(
       createMission({ toolIds: ["web.search"] })
