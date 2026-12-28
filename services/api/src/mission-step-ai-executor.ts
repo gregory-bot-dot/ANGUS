@@ -1147,7 +1147,7 @@ export async function executeMissionStepWithAI(
       try {
         verificationContent = await verificationProvider.generate({
           ...verificationRequest,
-          message: verificationRequest.message + "\\n\\nCORRECTION DE FORMAT : ta réponse précédente n'était pas un JSON valide conforme au contrat. Réévalue le même résultat sans changer ton jugement et réponds maintenant uniquement avec un objet JSON valide contenant exactement les propriétés verdict (pass ou fail) et feedback (texte non vide). N'ajoute aucun Markdown ni texte autour.",
+          message: verificationRequest.message + "\n\nCORRECTION DE FORMAT : ta réponse précédente n'était pas un JSON valide conforme au contrat. Réévalue le même résultat sans changer ton jugement et réponds maintenant uniquement avec un objet JSON valide contenant exactement les propriétés verdict (pass ou fail) et feedback (texte non vide). N'ajoute aucun Markdown ni texte autour.",
         });
         parsed = JSON.parse(verificationContent.trim()) as { verdict?: unknown; feedback?: unknown };
         invalidVerdict = (parsed?.verdict !== "pass" && parsed?.verdict !== "fail") ||
