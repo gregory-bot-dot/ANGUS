@@ -109,11 +109,11 @@ describe("ANGUS — Arrêt de l'orchestration pour approbation", () => {
     mocks.authenticateRequest.mockResolvedValue(identity);
     mocks.buildAuthenticatedContext.mockResolvedValue(context);
 
-    mocks.AIHubProvider.mockImplementation(() => ({
-      id: "ai-hub",
-      model: "managed-by-ai-hub",
-      generate: vi.fn(),
-    }));
+    mocks.AIHubProvider.mockImplementation(class {
+      id = "ai-hub";
+      model = "managed-by-ai-hub";
+      generate = vi.fn();
+    });
 
     mocks.executeMissionStepWithAI.mockResolvedValue({
       status: "completed",
