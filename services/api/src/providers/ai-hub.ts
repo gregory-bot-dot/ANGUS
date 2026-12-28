@@ -19,7 +19,15 @@ export class AIHubProvider implements AIProvider {
   constructor(
     private readonly env: AIHubProviderEnvironment,
     private readonly userId: string,
-  ) {}
+  ) {
+    if (
+      !env.AI_HUB_API_URL?.trim() ||
+      !env.AI_HUB_SERVICE_TOKEN?.trim() ||
+      !userId.trim()
+    ) {
+      throw new Error("La connexion sécurisée ANGUS → AI HUB est incomplète.");
+    }
+  }
 
   async generate(request: AIProviderRequest): Promise<string> {
     const baseUrl = this.env.AI_HUB_API_URL?.trim().replace(/\/+$/, "");
