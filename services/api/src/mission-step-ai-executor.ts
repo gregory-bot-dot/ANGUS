@@ -1192,7 +1192,7 @@ export async function executeMissionStepWithAI(
       result.verification = {
         status: "passed",
         agentId: verifier.id,
-        feedback: parsed.feedback.trim(),
+        feedback: (parsed.feedback as string).trim(),
         checkedAt: new Date().toISOString(),
         provider: verificationProvider.id,
         model: verificationProvider.model,
