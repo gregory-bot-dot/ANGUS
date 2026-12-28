@@ -103,7 +103,7 @@ export class AIHubProvider implements AIProvider {
                   : "";
           detail = candidate.trim().slice(0, 500);
         } catch {
-          detail = responseText.replace(/\\s+/g, " ").trim().slice(0, 500);
+          detail = responseText.replace(/\s+/g, " ").trim().slice(0, 500);
         }
       }
       throw new ProviderError("ai-hub", response.status, detail);
