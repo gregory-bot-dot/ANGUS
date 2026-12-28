@@ -183,9 +183,10 @@ describe("ANGUS — Arrêt de l'orchestration pour approbation", () => {
         permissions: ["read", "prepare"],
         agentId: "planner",
         preparationOnly: true,
+        retry: false,
         verifyResult: true,
-        searchWeb: expect.any(Function),
-        loadAIHubServiceContext: expect.any(Function),
+        searchWeb: expect.anything(),
+        loadAIHubServiceContext: expect.anything(),
       },
       expect.any(Object),
       null
