@@ -428,6 +428,30 @@ function isResearchScopeStep(step: MissionStep): boolean {
   return /périmètre.{0,40}recherche|recherche.{0,40}périmètre|cadrage.{0,40}recherche|questions précises à.{0,30}répondre/i.test(scopeText);
 }
 
+function isDocumentaryResearchStep(step: MissionStep): boolean {
+  const stepText = `${step.title} ${step.description}`;
+  return step.skillIds.includes("recherche") &&
+    /sources?|références?|publications?|documentaire|études?|collecter|recueillir|scientifiques?/i.test(stepText);
+}
+
+function buildResearchSearchQueries(mission: Mission, step: MissionStep): string[] {
+  const dependencyContext = step.dependsOn.flatMap((dependencyId) => {
+    const dependency = mission.steps.find((candidate) => candidate.id === dependencyId);
+    if (!dependency || dependency.status !== "completed" || dependency.result === undefined) return [];
+    const result = typeof dependency.result === "string"
+      ? dependency.result
+      : JSON.stringify(dependency.result);
+    return [result];
+  }).join(" ").slice(0, 1200);
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
+  const details = `${step.description} ${dependencyContext}`.slice(0, 700);
+  return [
+    `${subject} sources officielles NASA ESA agences institutionnelles ${details}`,
+    `${subject} publications scientifiques évaluées par les pairs articles DOI revues ${details}`,
+    `${subject} rapports techniques NASA NTRS ESA études expérimentales données scientifiques ${details}`,
+  ].map((query) => query.replace(/\\s+/g, " ").trim().slice(0, 1000));
+}
+
 function materializeSearchCitations(
   content: string,
   sources: TavilySearchResult[],
@@ -616,6 +640,8 @@ function buildExecutionMessage(
     "- N'invente pas de résultat ni d'action externe.",
     "- Si des informations personnelles indispensables manquent, ne les invente pas.",
     "- Dans ce cas, réponds uniquement avec le JSON {\"angus_status\":\"needs_input\",\"questions\":[\"question précise\"]}.",
+    "- Ne demande jamais à l'utilisateur de fournir des sources, références, liens, articles, publications ou données factuelles que tu peux rechercher avec les outils et résultats Web disponibles.",
+    "- Si les résultats initiaux sont insuffisants, exploite toutes les références disponibles, signale précisément les lacunes et n'invente aucune source ; ne transforme jamais un manque de documentation en demande adressée à l'utilisateur.",
     "- Ne demande pas des informations que tu peux déduire du contexte déjà fourni.",
     "- Sinon, fournis un résultat structuré et exploitable, sans enveloppe JSON obligatoire.",
   ].join("\n");
@@ -820,17 +846,33 @@ export async function executeMissionStepWithAI(
           : []),
         searchContext,
       ].join(" — ").slice(0, 1000);
-      const fetchedSources = await input.searchWeb(
-        query,
-        requiredOfficialDomains.length > 0
-          ? { includeDomains: requiredOfficialDomains }
-          : undefined
+      const researchQueries = isDocumentaryResearchStep(step)
+        ? buildResearchSearchQueries(mission, step)
+        : [query];
+      const searchAttempts = await Promise.allSettled(
+        researchQueries.map((researchQuery) => input.searchWeb!(
+          researchQuery,
+          requiredOfficialDomains.length > 0
+            ? { includeDomains: requiredOfficialDomains }
+            : undefined
+        ))
       );
-      webSearchResults = requiredOfficialDomains.length > 0
-        ? fetchedSources.filter((source) =>
-            sourceMatchesOfficialDomain(source, requiredOfficialDomains)
-          )
-        : fetchedSources;
+      const fetchedSources = searchAttempts.flatMap((attempt) =>
+        attempt.status === "fulfilled" ? attempt.value : []
+      );
+      const uniqueSources = new Map<string, TavilySearchResult>();
+      for (const source of fetchedSources) {
+        const normalizedUrl = source.url.replace(/#.*$/, "").replace(/\\/$/, "").toLowerCase();
+        if (!uniqueSources.has(normalizedUrl)) uniqueSources.set(normalizedUrl, source);
+      }
+      webSearchResults = [...uniqueSources.values()]
+        .filter((source) => requiredOfficialDomains.length === 0 ||
+          sourceMatchesOfficialDomain(source, requiredOfficialDomains))
+        .slice(0, 15);
+      if (webSearchResults.length === 0) {
+        const firstFailure = searchAttempts.find((attempt) => attempt.status === "rejected");
+        if (firstFailure?.status === "rejected") throw firstFailure.reason;
+      }
       if (webSearchResults.length === 0) {
         throw new TavilySearchError(requiredOfficialDomains.length > 0
           ? `Aucune source n'a été trouvée sur les domaines officiels demandés : ${requiredOfficialDomains.join(", ")}.`
@@ -907,6 +949,18 @@ export async function executeMissionStepWithAI(
     clarificationQuestions = parseClarificationQuestions(content);
   } catch {
     const errorMessage = "Le moteur IA a retourné une demande de précisions invalide.";
+    await transitionMissionStep(database, {
+      missionId: input.missionId,
+      stepId: input.stepId,
+      userId: input.userId,
+      transition: "fail",
+      error: errorMessage,
+    });
+    return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+  }
+
+  if (clarificationQuestions && isDocumentaryResearchStep(step)) {
+    const errorMessage = "ANGUS a demandé des références documentaires à l'utilisateur au lieu de les rechercher lui-même. Relance l'étape : ANGUS doit exploiter les résultats Web disponibles et signaler les sources manquantes sans demander à l'utilisateur de les fournir.";
     await transitionMissionStep(database, {
       missionId: input.missionId,
       stepId: input.stepId,
