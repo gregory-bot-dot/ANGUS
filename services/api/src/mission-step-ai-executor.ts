@@ -895,11 +895,13 @@ export async function executeMissionStepWithAI(
     }
     const referenceRequestStep = isReferenceRequestStep(step);
     const researchScopeStep = isResearchScopeStep(step);
-    const requiresWebSearch = referenceRequestStep || researchScopeStep || (!serviceContext && (
-      step.toolIds.includes("web.search") ||
-      step.skillIds.some((skillId) =>
-        getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
-      )));
+    const requiresWebSearch = !researchScopeStep && (
+      referenceRequestStep || (!serviceContext && (
+        step.toolIds.includes("web.search") ||
+        step.skillIds.some((skillId) =>
+          getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
+        ))
+      ));
 
     if (requiresWebSearch) {
       if (!input.searchWeb) {
