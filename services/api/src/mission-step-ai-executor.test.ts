@@ -663,7 +663,7 @@ describe("ANGUS — Mission step AI executor", () => {
           "4. Dans quelle mesure ces mécanismes varient-ils selon les espèces ?",
           "5. Comment les chercheurs distinguent-ils les mécanismes démontrés des hypothèses ?",
           "6. Quelles expériences permettent de tester ces capacités de navigation ?",
-        ].join("\\n"))
+        ].join("\n"))
         .mockResolvedValueOnce(JSON.stringify({
           verdict: "pass",
           feedback: "Le cadrage est structuré et les six questions sont complètes.",
@@ -696,6 +696,46 @@ describe("ANGUS — Mission step AI executor", () => {
       "N'exige aucune citation pour les thèmes proposés ni pour les questions de recherche"
     );
     expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
+
+  it("refuse un cadrage dont une question est tronquée", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Définir le périmètre de recherche";
+    mission.steps[0].description =
+      "Lister les thématiques à couvrir et formuler les questions précises auxquelles répondre.";
+    const mock = createDatabase(mission);
+    const provider = createProvider(
+      "groq",
+      "research-model",
+      vi.fn()
+        .mockResolvedValueOnce("## Questions de recherche\\n1. Comment les animaux détectent-ils le champ magnétique terrestre ?\\n2. Quels repères visuels utilisent-ils pour s'orienter et comment les chercheurs")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "fail",
+          feedback: "La deuxième question est inachevée.",
+        }))
+    );
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "Article de recherche",
+        url: "https://example.com/research",
+        content: "Extrait de recherche.",
+        score: 0.95,
+        publishedDate: null,
+      },
+    ]);
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(result).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("La deuxième question est inachevée"),
+    });
+    expect(mock.getMission().steps[0].status).toBe("failed");
   });
 
   it("cible les domaines officiels et exige la page d'accueil exacte", async () => {
