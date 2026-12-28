@@ -417,7 +417,8 @@ function sourceMatchesOfficialDomain(
 function describeProviderFailure(error: unknown, providerId: string): string {
   if (error instanceof ProviderError) {
     const reason = error.status === 429 ? "quota or rate limit reached" : error.status === 401 || error.status === 403 ? "authentication or permission rejected" : error.status === 408 ? "request timed out" : error.status >= 500 ? "provider temporarily unavailable" : "request rejected";
-    return "Fournisseur IA " + error.provider + " : " + reason + " (HTTP " + error.status + ").";  }
+    const detail = error.detail ? " Détail : " + error.detail : "";
+    return "Fournisseur IA " + error.provider + " : " + reason + " (HTTP " + error.status + ")." + detail;  }
   if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "Delai depasse chez le fournisseur IA " + providerId + ".";
   if (error instanceof TypeError) return "Erreur reseau lors de la connexion au fournisseur IA " + providerId + ".";
   return "Echec de generation chez le fournisseur IA " + providerId + " (erreur non classee).";
