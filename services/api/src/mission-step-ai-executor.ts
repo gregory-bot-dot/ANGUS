@@ -454,6 +454,12 @@ function extractRequiredThemes(step: MissionStep): string[] {
   return match[1].split(/[,;]|\bet\b/i).map((theme) => theme.replace(/\betc\.?$/i, "").trim()).filter(Boolean);
 }
 
+
+function isThemeIdentificationStep(step: MissionStep): boolean {
+  return /identification des thématiques|thématiques scientifiques clés|lister les domaines impactés|domaines impactés/i.test(
+    `${step.title} ${step.description}`
+  );
+}
 function isDocumentaryResearchStep(step: MissionStep): boolean {
   const stepText = `${step.title} ${step.description}`;
   return step.skillIds.includes("recherche") &&
@@ -606,6 +612,24 @@ function materializeSearchCitations(
 
 
 
+
+async function generateWithRateLimitRetry(
+  provider: AIProvider,
+  request: Parameters<AIProvider["generate"]>[0]
+): Promise<string> {
+  try {
+    return await provider.generate(request);
+  } catch (error) {
+    const retryMatch = error instanceof ProviderError
+      ? error.detail?.match(/try again in ([\\d.]+)s/i)
+      : null;
+    if (!retryMatch) throw error;
+    const delayMs = Math.min(Math.ceil(Number(retryMatch[1]) * 1000) + 250, 60000);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return provider.generate(request);
+  }
+}
+
 function buildExecutionMessage(
   mission: Mission,
   step: MissionStep,
@@ -630,7 +654,7 @@ function buildExecutionMessage(
       return [
         `Dépendance : ${dependency.title}`,
         `Résultat : ${
-          JSON.stringify(dependency.result) ??
+          JSON.stringify(dependency.result).slice(0, isThemeIdentificationStep(step) ? 1200 : 12000) ??
           String(dependency.result)
         }`,
       ];
@@ -701,7 +725,7 @@ function buildExecutionMessage(
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
             `Date de publication : ${source.publishedDate ?? "date non précisée"}`,
-            `Extrait : ${source.content.slice(0, researchScopeStep ? 600 : projectAnalysisStep ? 1000 : 1500)}`,
+            `Extrait : ${source.content.slice(0, isThemeIdentificationStep(step) ? 350 : researchScopeStep ? 600 : projectAnalysisStep ? 1000 : 1500)}`,
           ]),
         ]
       : []),
@@ -1014,7 +1038,7 @@ export async function executeMissionStepWithAI(
       webSearchResults = [...uniqueSources.values()]
         .filter((source) => requiredOfficialDomains.length === 0 ||
           sourceMatchesOfficialDomain(source, requiredOfficialDomains))
-        .slice(0, researchScopeStep ? 9 : 15);
+        .slice(0, isThemeIdentificationStep(step) ? 6 : researchScopeStep ? 9 : 15);
       if (webSearchResults.length === 0) {
         const firstFailure = searchAttempts.find((attempt) => attempt.status === "rejected");
         if (firstFailure?.status === "rejected") throw firstFailure.reason;
@@ -1047,7 +1071,7 @@ export async function executeMissionStepWithAI(
     executionRequest = request;
 
     try {
-      content = await provider.generate(request);
+      content = await generateWithRateLimitRetry(provider, request);
     } catch (error) {
       if (
         !fallbackProvider ||
@@ -1057,7 +1081,7 @@ export async function executeMissionStepWithAI(
       }
 
       activeProvider = fallbackProvider;
-      content = await fallbackProvider.generate(request);
+      content = await generateWithRateLimitRetry(fallbackProvider, request);
     }
 
     if (!content.trim()) {
