@@ -41,6 +41,17 @@ const ROUTE_PATTERN =
 
 const MAX_STEPS_PER_ADVANCE = 5;
 
+function getFinalVerificationStepId(
+  steps: Array<{ id: string; requiredPermissions: readonly string[] }>
+): string | undefined {
+  const safeSteps = steps.filter((step) =>
+    !step.requiredPermissions.some((permission) =>
+      permission === "modify" || permission === "sensitive"
+    )
+  );
+  return safeSteps[safeSteps.length - 1]?.id;
+}
+
 function jsonError(
   code: string,
   message: string,
@@ -249,7 +260,7 @@ export async function handleMissionAdvanceRequest(
             permissions: context.permissions,
             agentId,
             preparationOnly: true,
-            verifyResult: stepId === currentMission.steps[currentMission.steps.length - 1]?.id,
+            verifyResult: stepId === getFinalVerificationStepId(currentMission.steps),
             reserved: true,
             searchWeb: (query, options) => searchWithTavily(
               env.DB,
@@ -396,7 +407,7 @@ export async function handleMissionAdvanceRequest(
           agentId: assignment.agentId,
           retry: isTransientRetry,
           preparationOnly: !isTransientRetry,
-          verifyResult: step.id === mission.steps[mission.steps.length - 1]?.id,
+          verifyResult: step.id === getFinalVerificationStepId(mission.steps),
           searchWeb: (query, options) => searchWithTavily(
             env.DB,
             identity.userId,
