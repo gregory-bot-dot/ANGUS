@@ -2073,6 +2073,47 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(prompt).not.toContain("F".repeat(400));
   });
 
+  it("prépare un script/storyboard court avec une recherche scientifique ciblée et un contexte borné", async () => {
+    const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Créer une vidéo de 60 secondes pour TikTok/Reels/Shorts.";
+    mission.steps[0].title = "Création du contenu";
+    mission.steps[0].description = "Rédiger un script fluide de 60 s avec les faits vérifiés et les hypothèses, élaborer un storyboard et une liste de références.";
+    mission.steps[1].title = "Recherche documentaire";
+    mission.steps[1].result = { content: "Faits vérifiés. " + "D".repeat(14000), provider: "groq", model: "test" };
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue(Array.from({ length: 15 }, (_, index) => ({
+      title: `Source scientifique ${index + 1}`,
+      url: `https://example.org/source-${index + 1}`,
+      content: "F".repeat(1500),
+      score: 0.9,
+      publishedDate: null,
+    })));
+    const generate = vi.fn().mockResolvedValueOnce("Script et storyboard : fait sourcé [Source 1].").mockResolvedValueOnce(JSON.stringify({verdict:"pass",feedback:"Sources et durée contrôlées."}));
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult:true }, createProvider("groq", "test-model", generate));
+    expect(result.status).toBe("completed");
+    expect(searchWeb).toHaveBeenCalledTimes(2);
+    expect(searchWeb.mock.calls[0][0]).toContain("sources institutionnelles officielles");
+    expect(searchWeb.mock.calls[1][0]).toContain("publications scientifiques");
+    expect(searchWeb.mock.calls[0][0]).not.toContain("Creative Codes");
+    const prompt = generate.mock.calls[0][0].message;
+    expect(prompt).toContain("PRODUCTION VIDÉO COURTE — LIVRABLE COMPACT");
+    expect(prompt).toContain("un seul tableau script + storyboard");
+    expect(prompt).toContain("Faits vérifiés.");
+    expect(prompt).toContain("original conservé");
+    expect(prompt.match(/Référence de citation : \[Source/g)).toHaveLength(8);
+    expect(prompt).not.toContain("D".repeat(5501));
+    expect(prompt).not.toContain("F".repeat(951));
+    expect(prompt).not.toContain("Source scientifique 9");
+    expect(generate).toHaveBeenCalledTimes(2);
+    const verifierPrompt = generate.mock.calls[1][0].message;
+    expect(verifierPrompt).toContain("Contrôle le livrable compact");
+    expect(verifierPrompt).toContain("Refuse les preuves manquantes");
+    expect(verifierPrompt).toContain("https://example.org/source-1");
+    expect(verifierPrompt).toContain("F".repeat(950));
+    expect(verifierPrompt).not.toContain("https://example.org/source-2");
+  });
+
   it("corrige automatiquement les références inconnues avant la vérification finale", async () => {
     const mission = createMission({
       toolIds: ["web.search"],
