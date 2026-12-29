@@ -654,8 +654,7 @@ function buildExecutionMessage(
       return [
         `Dépendance : ${dependency.title}`,
         `Résultat : ${
-          JSON.stringify(dependency.result).slice(0, isThemeIdentificationStep(step) ? 1200 : 12000) ??
-          String(dependency.result)
+          (JSON.stringify(dependency.result) ?? String(dependency.result)).slice(0, isThemeIdentificationStep(step) ? 1200 : 12000)
         }`,
       ];
     }
