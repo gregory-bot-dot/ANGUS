@@ -648,8 +648,11 @@ function buildExecutionMessage(
     ? mission.steps.filter((candidate) =>
         candidate.id !== step.id &&
         candidate.status === "completed" &&
-        candidate.result !== undefined
-      )
+        candidate.result !== undefined &&
+        /recherche|documentaire|création du contenu|contenu|script|storyboard/i.test(
+          candidate.title + " " + candidate.description
+        )
+      ).slice(-3)
     : step.dependsOn.flatMap((dependencyId) => {
         const dependency = mission.steps.find(
           (candidate) => candidate.id === dependencyId
@@ -658,15 +661,19 @@ function buildExecutionMessage(
           ? [dependency]
           : [];
       });
-  const dependencyResults = contextSteps.flatMap((dependency) => [
-    `Étape préalable : ${dependency.title}`,
-    `Résultat : ${
-      (JSON.stringify(dependency.result) ?? String(dependency.result)).slice(
-        0,
-        finalDeliveryStep ? 10000 : isThemeIdentificationStep(step) ? 1200 : 12000
-      )
-    }`,
-  ]);
+  let remainingContextChars = finalDeliveryStep ? 6500 : Number.POSITIVE_INFINITY;
+  const dependencyResults = contextSteps.flatMap((dependency) => {
+    if (remainingContextChars <= 0) return [];
+    const serialized = JSON.stringify(dependency.result) ?? String(dependency.result);
+    const limit = finalDeliveryStep ? Math.min(3000, remainingContextChars) :
+      isThemeIdentificationStep(step) ? 1200 : 12000;
+    const excerpt = serialized.slice(0, limit);
+    remainingContextChars -= excerpt.length;
+    return [
+      `Étape préalable : ${dependency.title}`,
+      `Résultat : ${excerpt}`,
+    ];
+  });
 
   const researchScopeStep = isResearchScopeStep(step);
   const projectAnalysisStep = isProjectAnalysisStep(step);
@@ -732,7 +739,7 @@ function buildExecutionMessage(
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
             `Date de publication : ${source.publishedDate ?? "date non précisée"}`,
-            `Extrait : ${source.content.slice(0, isThemeIdentificationStep(step) ? 350 : researchScopeStep ? 600 : projectAnalysisStep ? 1000 : 1500)}`,
+            `Extrait : ${source.content.slice(0, isThemeIdentificationStep(step) ? 350 : researchScopeStep ? 600 : finalDeliveryStep ? 650 : projectAnalysisStep ? 1000 : 1500)}`,
           ]),
         ]
       : []),
@@ -1058,7 +1065,7 @@ export async function executeMissionStepWithAI(
       webSearchResults = [...uniqueSources.values()]
         .filter((source) => requiredOfficialDomains.length === 0 ||
           sourceMatchesOfficialDomain(source, requiredOfficialDomains))
-        .slice(0, isThemeIdentificationStep(step) ? 6 : researchScopeStep ? 9 : 15);
+        .slice(0, isThemeIdentificationStep(step) ? 6 : researchScopeStep ? 9 : finalDeliveryStep ? 8 : 15);
       if (webSearchResults.length === 0) {
         const firstFailure = searchAttempts.find((attempt) => attempt.status === "rejected");
         if (firstFailure?.status === "rejected") throw firstFailure.reason;
