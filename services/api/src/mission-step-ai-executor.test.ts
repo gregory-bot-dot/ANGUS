@@ -2067,7 +2067,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(result.status).toBe("completed");
     const prompt = provider.generate.mock.calls[0][0].message;
     expect(prompt.match(/Référence de citation : \[Source/g)).toHaveLength(6);
-    expect(prompt).toContain("https://example.org/source-6");
+    expect(prompt).toContain("Titre : Source scientifique 6");
     expect(prompt).not.toContain("https://example.org/source-7");
     expect(prompt).not.toContain("D".repeat(1300));
     expect(prompt).not.toContain("F".repeat(400));
