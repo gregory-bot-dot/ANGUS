@@ -460,6 +460,12 @@ function isThemeIdentificationStep(step: MissionStep): boolean {
     `${step.title} ${step.description}`
   );
 }
+function isFinalDeliveryStep(step: MissionStep): boolean {
+  return /vérification finale|livraison|compiler le dossier final|dossier final/i.test(
+    `${step.title} ${step.description}`
+  );
+}
+
 function isDocumentaryResearchStep(step: MissionStep): boolean {
   const stepText = `${step.title} ${step.description}`;
   return step.skillIds.includes("recherche") &&
@@ -637,31 +643,34 @@ function buildExecutionMessage(
   webSearchResults: TavilySearchResult[] = [],
   serviceContext = ""
 ): string {
-  const dependencyResults = step.dependsOn.flatMap(
-    (dependencyId) => {
-      const dependency = mission.steps.find(
-        (candidate) => candidate.id === dependencyId
-      );
-
-      if (
-        !dependency ||
-        dependency.status !== "completed" ||
-        dependency.result === undefined
-      ) {
-        return [];
-      }
-
-      return [
-        `Dépendance : ${dependency.title}`,
-        `Résultat : ${
-          (JSON.stringify(dependency.result) ?? String(dependency.result)).slice(0, isThemeIdentificationStep(step) ? 1200 : 12000)
-        }`,
-      ];
-    }
-  );
+  const finalDeliveryStep = isFinalDeliveryStep(step);
+  const contextSteps = finalDeliveryStep
+    ? mission.steps.filter((candidate) =>
+        candidate.id !== step.id &&
+        candidate.status === "completed" &&
+        candidate.result !== undefined
+      )
+    : step.dependsOn.flatMap((dependencyId) => {
+        const dependency = mission.steps.find(
+          (candidate) => candidate.id === dependencyId
+        );
+        return dependency?.status === "completed" && dependency.result !== undefined
+          ? [dependency]
+          : [];
+      });
+  const dependencyResults = contextSteps.flatMap((dependency) => [
+    `Étape préalable : ${dependency.title}`,
+    `Résultat : ${
+      (JSON.stringify(dependency.result) ?? String(dependency.result)).slice(
+        0,
+        finalDeliveryStep ? 10000 : isThemeIdentificationStep(step) ? 1200 : 12000
+      )
+    }`,
+  ]);
 
   const researchScopeStep = isResearchScopeStep(step);
   const projectAnalysisStep = isProjectAnalysisStep(step);
+  const finalDeliveryStep = isFinalDeliveryStep(step);
   const requiredThemes = extractRequiredThemes(step);
 
   return [
@@ -734,6 +743,18 @@ function buildExecutionMessage(
     "- Si une dépendance terminée contient déjà un résultat vérifié (verification.status = passed), utilise ce résultat pour rédiger la synthèse sans relancer la recherche ; conserve ses faits et sources exactes.",
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
+    ...(finalDeliveryStep
+      ? [
+          "RÉVISION FINALE AUTONOME :",
+          "- Reprends les résultats de toutes les étapes préalables terminées, notamment la recherche documentaire et la création du contenu. Ne demande aucune information à l'utilisateur.",
+          "- Corrige le script et le storyboard existants au lieu de recommencer la mission. Vérifie la durée, la cohérence et la distinction faits/hypothèses.",
+          "- Corrige toute affirmation factuellement fausse ou trop catégorique. Si une affirmation n'est pas étayée par les sources disponibles, retire-la ou indique clairement son incertitude.",
+          "- Les références [Source N] doivent impérativement être renumérotées selon la liste SOURCES ISSUES DE LA RECHERCHE WEB affichée dans CETTE étape. N'importe jamais les numéros [Source N] des étapes précédentes.",
+          "- Cite uniquement les références de la liste actuelle et n'invente aucune URL, aucun titre ni aucune référence. Chaque fait doit être relié à une source directement pertinente.",
+          "- Compile le script corrigé, le storyboard correspondant et un tableau des sources (titre, organisme/auteur, URL exacte et affirmation justifiée).",
+          "- Si aucune source disponible ne permet de vérifier une affirmation, ne la présente pas comme un fait établi et signale la limite.",
+        ]
+      : []),
     ...(projectAnalysisStep
       ? [
           "RÈGLE D'ANALYSE DU PROJET ET DES LIVRABLES :",
@@ -1198,10 +1219,49 @@ export async function executeMissionStepWithAI(
     };
   }
 
-  const citationMaterialization = materializeSearchCitations(
+  let citationMaterialization = materializeSearchCitations(
     content.trim(),
     webSearchResults,
-    researchScopeStep || isEditorialDecisionStep(step)  );
+    researchScopeStep || isEditorialDecisionStep(step)
+  );
+  if (
+    finalDeliveryStep &&
+    citationMaterialization.error &&
+    executionRequest
+  ) {
+    try {
+      const availableReferences = webSearchResults.map((source, index) =>
+        `[Source ${index + 1}] ${source.title} — ${source.url}`
+      ).join("\\n");
+      const correctedContent = await generateWithRateLimitRetry(activeProvider, {
+        ...executionRequest,
+        message: [
+          executionRequest.message,
+          "",
+          "CORRECTION AUTOMATIQUE DES RÉFÉRENCES — DERNIÈRE TENTATIVE :",
+          `Le contenu précédent a échoué au contrôle des citations : ${citationMaterialization.error}`,
+          "Réécris le même dossier final en conservant les corrections factuelles et éditoriales, mais utilise exclusivement les références numérotées ci-dessous.",
+          "N'utilise aucun numéro provenant des étapes précédentes. Si une affirmation n'est pas couverte par ces sources, retire-la ou marque-la comme non vérifiée.",
+          "Références autorisées pour cette étape :",
+          availableReferences,
+          "Réponds avec le dossier final complet, sans demander d'information à l'utilisateur.",
+          "",
+          "Contenu à corriger :",
+          content,
+        ].join("\\n"),
+      });
+      if (correctedContent.trim()) {
+        content = correctedContent;
+        citationMaterialization = materializeSearchCitations(
+          content.trim(),
+          webSearchResults,
+          false
+        );
+      }
+    } catch {
+      // The original validation error is returned below; no unverified content is accepted.
+    }
+  }
   if (citationMaterialization.error) {
     const errorMessage = `Vérification refusée : ${citationMaterialization.error}`;
     await transitionMissionStep(database, {
@@ -1337,6 +1397,14 @@ export async function executeMissionStepWithAI(
             : [
                 "Pour chaque donnée factuelle, exige la référence littérale [Source n] immédiatement après l’affirmation et compare les références aux résultats disponibles.",
               ]),
+        ...(finalDeliveryStep
+          ? [
+              "Contrôle final du dossier : vérifie que le script et le storyboard sont cohérents, que la durée demandée est respectée et que les faits sont distingués des hypothèses.",
+              "Contrôle les affirmations scientifiques avec les seules sources citées et refuse les références inconnues, les URL inventées et les affirmations non étayées.",
+              "Pour le scénario de disparition de la Lune : les marées solaires subsistent ; ne dis pas que les marées disparaissent totalement. N'affirme pas une instabilité immédiate de l'axe terrestre ni des saisons extrêmes certaines. Retire tout chiffre d'éclairement nocturne non directement sourcé.",
+              "Le tableau des sources doit reprendre les titres, organismes/auteurs et URL exactes des références fournies. Si une preuve manque, l'indiquer et ne pas présenter l'affirmation comme établie.",
+            ]
+          : []),
         ...(!researchScopeStep && !isEditorialDecisionStep(step)
           ? [
               "Une date de publication n'est pas une date de dernière mise à jour. Si la date de mise à jour n'est pas explicitement fournie par la source, le résultat doit indiquer « non précisée » et ne jamais la déduire.",
