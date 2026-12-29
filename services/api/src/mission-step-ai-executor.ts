@@ -670,7 +670,6 @@ function buildExecutionMessage(
 
   const researchScopeStep = isResearchScopeStep(step);
   const projectAnalysisStep = isProjectAnalysisStep(step);
-  const finalDeliveryStep = isFinalDeliveryStep(step);
   const requiredThemes = extractRequiredThemes(step);
 
   return [
@@ -909,6 +908,7 @@ export async function executeMissionStepWithAI(
     return { status: "not_found" };
   }
 
+  const finalDeliveryStep = isFinalDeliveryStep(step);
   const requiresApproval = step.requiredPermissions.some(
     (permission) =>
       permission === "modify" ||
@@ -1232,7 +1232,7 @@ export async function executeMissionStepWithAI(
     try {
       const availableReferences = webSearchResults.map((source, index) =>
         `[Source ${index + 1}] ${source.title} — ${source.url}`
-      ).join("\\n");
+      ).join("\n");
       const correctedContent = await generateWithRateLimitRetry(activeProvider, {
         ...executionRequest,
         message: [
@@ -1248,7 +1248,7 @@ export async function executeMissionStepWithAI(
           "",
           "Contenu à corriger :",
           content,
-        ].join("\\n"),
+        ].join("\n"),
       });
       if (correctedContent.trim()) {
         content = correctedContent;
