@@ -12,6 +12,7 @@ import {
 } from "./mission-store.js";
 import {
   selectNextMissionAction,
+  canReviseFinalVerification,
   getReadyMissionStepIds,
   calculateMissionProgress,
   planMissionAgents,
@@ -160,11 +161,12 @@ export async function handleMissionAdvanceRequest(
 
     // Le planificateur doit aussi affecter un agent à une étape
     // relançable après une panne temporaire du fournisseur.
+    const originalMission = mission;
     const planningMission = {
       ...mission,
       steps: mission.steps.map((step) =>
         step.status === "failed" &&
-        /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(step.error ?? "")
+        (/(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(step.error ?? "") || canReviseFinalVerification(originalMission, step))
           ? { ...step, status: "ready" as const }
           : step
       ),
@@ -334,8 +336,8 @@ export async function handleMissionAdvanceRequest(
         decision = { action: "execute", stepId: batchIds[0] };
       }
 
-      const isTransientRetry = decision.action === "retry_transient";
-      if (decision.action !== "execute" && decision.action !== "retry_transient") {
+      const isTransientRetry = decision.action === "retry_transient" || decision.action === "retry_revision";
+      if (decision.action !== "execute" && decision.action !== "retry_transient" && decision.action !== "retry_revision") {
         stopOutcome = decision.action;
         stopAction = decision;
         break;
