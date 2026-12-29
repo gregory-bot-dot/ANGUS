@@ -2,6 +2,7 @@
 import type {
   Mission,
   MissionStep,
+  MissionVerificationCheckpoint,
   PermissionLevel,
 } from "../../../packages/contracts/src/index.js";
 import {
@@ -648,6 +649,53 @@ function materializeSearchCitations(
 
 
 
+// AI HUB already owns the provider cascade. Never repeat an entire managed
+// cascade in the same execution when it reports saturation.
+function managedRetryDelay(error: unknown): number | undefined {
+  if (!(error instanceof ProviderError) || error.provider !== "ai-hub" ||
+      ![408, 429, 502, 503, 504].includes(error.status)) return undefined;
+  if (typeof error.retryAfterMs === "number" && Number.isFinite(error.retryAfterMs) && error.retryAfterMs > 0) {
+    return Math.max(1000, Math.min(3600000, Math.ceil(error.retryAfterMs)));
+  }
+  return error.status === 429 || /HTTP 429|COOLDOWN|quota/i.test(error.detail ?? "") ? 60000 : 30000;
+}
+
+function temporaryVerificationFailure(error: unknown): boolean {
+  return error instanceof ProviderError
+    ? error.status === 408 || error.status === 429 || error.status >= 500
+    : error instanceof TypeError || (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name));
+}
+
+function retryMessage(error: string, retryNotBeforeMs: number | undefined): string {
+  return retryNotBeforeMs === undefined ? error :
+    error + " Reprise conseillée après " + new Date(retryNotBeforeMs).toISOString() + " (UTC).";
+}
+
+async function checkpointContextHash(mission: Mission, step: MissionStep, agentId?: string): Promise<string> {
+  const identity = JSON.stringify({
+    version: 1, missionId: mission.id, userId: mission.userId, objective: mission.objective,
+    title: mission.title, stepId: step.id, stepTitle: step.title, description: step.description,
+    skills: step.skillIds, tools: step.toolIds, permissions: step.requiredPermissions,
+    inputAnswers: step.inputAnswers, dependsOn: step.dependsOn, agentId,
+    dependencies: mission.steps.filter(item => step.dependsOn.includes(item.id))
+      .map(item => ({id:item.id, status:item.status, result:item.result})),
+  });
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity)));
+  return Array.from(digest, value => value.toString(16).padStart(2, "0")).join("");
+}
+
+function usableCheckpoint(candidate: MissionVerificationCheckpoint | undefined, hash: string): candidate is MissionVerificationCheckpoint {
+  return !!candidate && candidate.version === 1 && candidate.contextHash === hash &&
+    Number.isSafeInteger(candidate.savedAtMs) && candidate.savedAtMs <= Date.now() &&
+    Date.now() - candidate.savedAtMs <= 24 * 60 * 60 * 1000 &&
+    typeof candidate.content === "string" && candidate.content.length > 0 &&
+    typeof candidate.provider === "string" && typeof candidate.model === "string" &&
+    Array.isArray(candidate.sources) && candidate.sources.length > 0 && candidate.sources.length <= 8 &&
+    candidate.sources.every(source => typeof source?.title === "string" &&
+      typeof source.url === "string" && typeof source.content === "string") &&
+    !validateSearchCitations(candidate.content, candidate.sources);
+}
+
 async function generateWithRateLimitRetry(
   provider: AIProvider,
   request: Parameters<AIProvider["generate"]>[0]
@@ -657,6 +705,7 @@ async function generateWithRateLimitRetry(
     try {
       return await provider.generate(request);
     } catch (error) {
+      if (error instanceof ProviderError && error.provider === "ai-hub") throw error;
       const retryMatch = error instanceof ProviderError
         ? error.detail?.match(/try again in ([\d.]+)s/i)
         : null;
@@ -1005,6 +1054,22 @@ export async function executeMissionStepWithAI(
     };
   }
 
+  if (retry && step.status === "failed" && typeof step.retryNotBeforeMs === "number" &&
+      step.retryNotBeforeMs > Date.now()) {
+    return { status: "failed", missionId: input.missionId, stepId: input.stepId,
+      error: step.error ?? retryMessage("Fournisseur temporairement indisponible.", step.retryNotBeforeMs) };
+  }
+
+  // A checkpoint is reusable only for the same read-only final verification,
+  // same task, same dependency results and same assigned agent. Never resume
+  // a sensitive/modify action or deliver an unverified draft.
+  const contextHash = finalDeliveryStep && !requiresApproval && input.verifyResult === true
+    ? await checkpointContextHash(mission, step, assignedAgent?.id)
+    : "";
+  const checkpoint = retry && step.status === "failed" && contextHash &&
+    usableCheckpoint(step.verificationCheckpoint, contextHash)
+    ? step.verificationCheckpoint : undefined;
+
   if (!reserved) {
     const started = await transitionMissionStep(
       database,
@@ -1040,6 +1105,14 @@ export async function executeMissionStepWithAI(
   } | null = null;
 
   try {
+    if (checkpoint) {
+      content = checkpoint.content;
+      webSearchResults = checkpoint.sources;
+      executionRequest = {
+        message: buildExecutionMessage(mission, step, assignedAgent ?? undefined, webSearchResults, ""),
+        mode: "conversation", skills: buildSkillInstructions(step),
+      };
+    } else {
     if (input.loadAIHubServiceContext) {
       serviceContext = await input.loadAIHubServiceContext(
         [mission.objective, step.title, step.description, ...Object.values(step.inputAnswers ?? {})].join(" — ")
@@ -1157,12 +1230,16 @@ export async function executeMissionStepWithAI(
         "Le fournisseur IA a retourné un résultat vide."
       );
     }
+    }
   } catch (error) {
-    const errorMessage = error instanceof TavilySearchError
+    const delay = managedRetryDelay(error);
+    const retryNotBeforeMs = delay === undefined ? undefined : Date.now() + delay;
+    const failure = error instanceof TavilySearchError
       ? error.message
       : error instanceof Error && error.message.startsWith("DIAGNOSTIC")
         ? error.message
         : describeProviderFailure(error, activeProvider.id);
+    const errorMessage = retryMessage(failure, retryNotBeforeMs);
 
     await transitionMissionStep(
       database,
@@ -1172,6 +1249,7 @@ export async function executeMissionStepWithAI(
         userId: input.userId,
         transition: "fail",
         error: errorMessage,
+        retryNotBeforeMs,
       }
     );
 
@@ -1267,11 +1345,10 @@ export async function executeMissionStepWithAI(
     };
   }
 
-  let citationMaterialization = materializeSearchCitations(
-    content.trim(),
-    webSearchResults,
-    researchScopeStep || isEditorialDecisionStep(step)
-  );
+  let citationMaterialization = checkpoint
+    ? { content: checkpoint.content, error: validateSearchCitations(checkpoint.content, webSearchResults) }
+    : materializeSearchCitations(content.trim(), webSearchResults,
+      researchScopeStep || isEditorialDecisionStep(step));
   if (
     finalDeliveryStep &&
     citationMaterialization.error &&
@@ -1336,8 +1413,8 @@ export async function executeMissionStepWithAI(
     };
   } = {
     content: citationMaterialization.content,
-    provider: activeProvider.id,
-    model: activeProvider.model,
+    provider: checkpoint?.provider ?? activeProvider.id,
+    model: checkpoint?.model ?? activeProvider.model,
   };
 
   if (input.verifyResult === true) {
@@ -1367,6 +1444,27 @@ export async function executeMissionStepWithAI(
         transition: "fail",
         error: errorMessage,
       });
+      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+
+    async function failVerification(error: unknown, verificationProvider: AIProvider, prefix = "Vérificateur indisponible"): Promise<MissionStepAIExecutionResult> {
+      const delay = managedRetryDelay(error);
+      const retryNotBeforeMs = delay === undefined ? undefined : Date.now() + delay;
+      const saved: MissionVerificationCheckpoint | undefined =
+        contextHash && !serviceContext && webSearchResults.length > 0 && temporaryVerificationFailure(error)
+          ? { version: 1, contextHash, savedAtMs: Date.now(), content: result.content,
+              provider: result.provider, model: result.model, sources: webSearchResults }
+          : undefined;
+      const verificationCheckpoint = saved && JSON.stringify(saved).length <= 160000 ? saved : undefined;
+      const errorMessage = retryMessage(
+        prefix + " : " + describeProviderFailure(error, verificationProvider.id) +
+        (verificationCheckpoint ? " Brouillon conservé ; seule la vérification sera reprise." : ""),
+        retryNotBeforeMs);
+      const transition = await transitionMissionStep(database, {
+        missionId: input.missionId, stepId: input.stepId, userId: input.userId,
+        transition: "fail", error: errorMessage, verificationCheckpoint, retryNotBeforeMs,
+      });
+      if (transition.status !== "updated") throw new Error("Impossible d'enregistrer l'état de vérification.");
       return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
     }
 
@@ -1496,15 +1594,7 @@ export async function executeMissionStepWithAI(
         verificationContent = await fallbackProvider.generate(verificationRequest);
       }
     } catch (error) {
-      const errorMessage = `Vérificateur indisponible : ${describeProviderFailure(error, verificationProvider.id)}`;
-      await transitionMissionStep(database, {
-        missionId: input.missionId,
-        stepId: input.stepId,
-        userId: input.userId,
-        transition: "fail",
-        error: errorMessage,
-      });
-      return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+      return failVerification(error, verificationProvider);
     }
 
     let parsed: { verdict?: unknown; feedback?: unknown } | null = null;
@@ -1527,6 +1617,9 @@ export async function executeMissionStepWithAI(
         invalidVerdict = (parsed?.verdict !== "pass" && parsed?.verdict !== "fail") ||
           typeof parsed?.feedback !== "string" || !parsed.feedback.trim();
       } catch (error) {
+        if (temporaryVerificationFailure(error)) {
+          return failVerification(error, verificationProvider, "Vérificateur indisponible lors de la correction du format");
+        }
         const errorMessage = error instanceof Error && error.message.startsWith("Provider")
           ? `Vérificateur indisponible lors de la correction du format : ${describeProviderFailure(error, verificationProvider.id)}`
           : "Le vérificateur a renvoyé un JSON invalide, y compris après une seconde demande au format strict.";
@@ -1556,6 +1649,7 @@ export async function executeMissionStepWithAI(
     // Les étapes déjà terminées et toute action nécessitant une approbation restent inchangées.
     if (parsed.verdict === "fail" && finalDeliveryStep && !requiresApproval && webSearchResults.length > 0 && executionRequest) {
       const firstFeedback = String(parsed.feedback).slice(0, 1200);
+      let repairedDraftReady = false;
       try {
         const repaired = await activeProvider.generate({
           message: [
@@ -1578,10 +1672,14 @@ export async function executeMissionStepWithAI(
           result.provider = activeProvider.id;
           result.model = activeProvider.model;
           verificationProvider = activeProvider;
+          repairedDraftReady = true;
           const second = JSON.parse((await verificationProvider.generate(buildVerificationRequest())).trim()) as { verdict?: unknown; feedback?: unknown };
           if ((second.verdict === "pass" || second.verdict === "fail") && typeof second.feedback === "string" && second.feedback.trim()) parsed = second;
         }
-      } catch {
+      } catch (error) {
+        if (repairedDraftReady && temporaryVerificationFailure(error)) {
+          return failVerification(error, verificationProvider);
+        }
         // Un échec de réparation ne vaut jamais validation. Le refus reste enregistré.
       }
     }

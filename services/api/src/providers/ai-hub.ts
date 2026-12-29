@@ -83,6 +83,7 @@ export class AIHubProvider implements AIProvider {
     if (!response.ok) {
       const responseText = await response.text().catch(() => "");
       let detail = "";
+      let retryAfterMs: number | undefined;
       if (responseText) {
         try {
           const payload = JSON.parse(responseText) as {
@@ -92,7 +93,11 @@ export class AIHubProvider implements AIProvider {
             diagnostic?: unknown;
             primaryDiagnostic?: unknown;
             fallbackDiagnostic?: unknown;
+            retryAfterMs?: unknown;
           };
+          if (typeof payload.retryAfterMs === "number" && Number.isFinite(payload.retryAfterMs) && payload.retryAfterMs > 0) {
+            retryAfterMs = Math.min(3600000, Math.ceil(payload.retryAfterMs));
+          }
           const diagnostics = [payload.diagnostic, payload.primaryDiagnostic, payload.fallbackDiagnostic]
             .filter((item) => item && typeof item === "object")
             .map((item) => {
@@ -117,7 +122,7 @@ export class AIHubProvider implements AIProvider {
           detail = responseText.replace(/\s+/g, " ").trim().slice(0, 500);
         }
       }
-      throw new ProviderError("ai-hub", response.status, detail);
+      throw new ProviderError("ai-hub", response.status, detail, retryAfterMs);
     }
     const result = await response.json() as {
       status?: string;

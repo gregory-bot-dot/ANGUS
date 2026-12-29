@@ -3,6 +3,7 @@ import type {
   Mission,
   MissionStep,
   MissionStepStatus,
+  MissionVerificationCheckpoint,
 } from "../../../packages/contracts/src/index.js";
 
 interface MissionStepRow {
@@ -230,6 +231,8 @@ async function transitionMissionStepOnce(
     transition: MissionStepTransition;
     result?: unknown;
     error?: string;
+    verificationCheckpoint?: MissionVerificationCheckpoint;
+    retryNotBeforeMs?: number;
     questions?: string[];
     answers?: Record<string, string>;
   },
@@ -282,6 +285,15 @@ async function transitionMissionStepOnce(
       !input.error.trim())
   ) {
     throw new Error("Une erreur doit être fournie.");
+  }
+
+  if (input.verificationCheckpoint !== undefined &&
+      (input.transition !== "fail" || JSON.stringify(input.verificationCheckpoint).length > 160000)) {
+    throw new Error("Point de reprise invalide.");
+  }
+  if (input.retryNotBeforeMs !== undefined &&
+      (input.transition !== "fail" || !Number.isSafeInteger(input.retryNotBeforeMs))) {
+    throw new Error("Délai de reprise invalide.");
   }
 
   let serializedResult: string | undefined;
@@ -370,6 +382,10 @@ async function transitionMissionStepOnce(
     }
   }
 
+  if (input.verificationCheckpoint && step.requiredPermissions.some(permission => permission === "modify" || permission === "sensitive")) {
+    throw new Error("Point de reprise interdit pour une étape soumise à approbation.");
+  }
+
   const nextStepStatus: MissionStepStatus =
     input.transition === "approve" &&
     !step.dependsOn.every((dependencyId) =>
@@ -430,10 +446,14 @@ async function transitionMissionStepOnce(
       ) {
         delete updatedStep.result;
         delete updatedStep.error;
+        delete updatedStep.retryNotBeforeMs;
+        if (input.transition === "start") delete updatedStep.verificationCheckpoint;
       }
 
       if (input.transition === "complete") {
         delete updatedStep.error;
+        delete updatedStep.verificationCheckpoint;
+        delete updatedStep.retryNotBeforeMs;
 
         if (serializedResult !== undefined) {
           updatedStep.result = JSON.parse(serializedResult);
@@ -445,11 +465,17 @@ async function transitionMissionStepOnce(
       if (input.transition === "fail") {
         delete updatedStep.result;
         updatedStep.error = input.error!.trim();
+        if (input.verificationCheckpoint) updatedStep.verificationCheckpoint = input.verificationCheckpoint;
+        else delete updatedStep.verificationCheckpoint;
+        if (input.retryNotBeforeMs !== undefined) updatedStep.retryNotBeforeMs = input.retryNotBeforeMs;
+        else delete updatedStep.retryNotBeforeMs;
       }
 
       if (input.transition === "request_input") {
         delete updatedStep.result;
         delete updatedStep.error;
+        delete updatedStep.verificationCheckpoint;
+        delete updatedStep.retryNotBeforeMs;
         updatedStep.questions = input.questions!.map((question) => question.trim());
       }
 
@@ -557,6 +583,8 @@ export async function transitionMissionStep(
     transition: MissionStepTransition;
     result?: unknown;
     error?: string;
+    verificationCheckpoint?: MissionVerificationCheckpoint;
+    retryNotBeforeMs?: number;
     questions?: string[];
     answers?: Record<string, string>;
   },
@@ -706,7 +734,7 @@ export async function reserveReadyMissionSteps(
     updatedAt,
     steps: mission.steps.map((step) =>
       selectedSet.has(step.id)
-        ? { ...step, status: "running", result: undefined, error: undefined }
+        ? { ...step, status: "running", result: undefined, error: undefined, verificationCheckpoint: undefined, retryNotBeforeMs: undefined }
         : step
     ),
   };

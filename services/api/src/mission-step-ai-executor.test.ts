@@ -2232,4 +2232,81 @@ describe("ANGUS — Mission step AI executor", () => {
     }
   });
 
+  it("conserve un dossier non validé, attend la fin de la pause et reprend uniquement le vérificateur", async () => {
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+      mission.title = "Et si la Lune disparaissait demain ?";
+      mission.objective = "Dossier final de vidéo de 60 secondes";
+      mission.steps[0].title = "Vérification finale et livraison";
+      mission.steps[0].description = "Vérifier le script et les sources scientifiques.";
+      const mock = createDatabase(mission);
+      const searchWeb = vi.fn().mockResolvedValue([{title:"NASA — Tides",url:"https://science.nasa.gov/moon/tides/",content:"La Lune et le Soleil contribuent aux marées.",score:0.9,publishedDate:null}]);
+      const generate = vi.fn()
+        .mockResolvedValueOnce("Les marées sont causées par la Lune et le Soleil. [Source 1]")
+        .mockRejectedValueOnce(new ProviderError("ai-hub", 502, "HTTP 429 — COOLDOWN", 1000))
+        .mockResolvedValueOnce(JSON.stringify({verdict:"pass",feedback:"Les faits sont sourcés."}));
+      const provider = createProvider("groq","final-model",generate);
+      const params = {...input, searchWeb, verifyResult:true};
+      const first = await executeMissionStepWithAI(mock.database,params,provider);
+      expect(first).toMatchObject({status:"failed", error:expect.stringContaining("Brouillon conservé")});
+      const saved = mock.getMission().steps[0];
+      expect(saved.result).toBeUndefined();
+      expect(saved.verificationCheckpoint?.content).toContain("Les marées");
+      expect(saved.verificationCheckpoint?.sources).toHaveLength(1);
+      expect(saved.retryNotBeforeMs).toBeGreaterThan(Date.now());
+      const searchCount = searchWeb.mock.calls.length;
+      const early = await executeMissionStepWithAI(mock.database,{...params,retry:true},provider);
+      expect(early.status).toBe("failed");
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(searchWeb).toHaveBeenCalledTimes(searchCount);
+      vi.setSystemTime(Date.now()+1500);
+      const resumed = await executeMissionStepWithAI(mock.database,{...params,retry:true},provider);
+      expect(resumed).toMatchObject({status:"completed",result:{provider:"groq",model:"final-model",verification:{status:"passed"}}});
+      expect(generate).toHaveBeenCalledTimes(3);
+      expect(generate.mock.calls[2][0].message).toContain("RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS");
+      expect(searchWeb).toHaveBeenCalledTimes(searchCount);
+      expect(mock.getMission().steps[0].verificationCheckpoint).toBeUndefined();
+      expect(mock.getMission().steps[0].retryNotBeforeMs).toBeUndefined();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("ne réessaie pas trois fois une cascade AI HUB déjà saturée", async () => {
+    const mock = createDatabase();
+    const generate = vi.fn().mockRejectedValue(new ProviderError("ai-hub",429,"Limite atteinte",120000));
+    const provider = createProvider("ai-hub","managed",generate);
+    const result = await executeMissionStepWithAI(mock.database,input,provider);
+    expect(result.status).toBe("failed");
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(mock.getMission().steps[0].retryNotBeforeMs).toBeGreaterThan(Date.now());
+    await executeMissionStepWithAI(mock.database,{...input,retry:true},provider);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("refait le dossier si son objectif a changé depuis le point de reprise", async () => {
+    const mission = createMission({ toolIds:["web.search"], dependsOn:["step-dependency"], dependencyStatus:"completed" });
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Dossier final de vidéo de 60 secondes";
+    mission.steps[0].title = "Vérification finale et livraison";
+    mission.steps[0].description = "Vérifier le script et les sources scientifiques.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([{title:"NASA — Tides",url:"https://science.nasa.gov/moon/tides/",content:"La Lune et le Soleil contribuent aux marées.",score:0.9,publishedDate:null}]);
+    const generate = vi.fn().mockResolvedValueOnce("Premier dossier. [Source 1]")
+      .mockRejectedValueOnce(new ProviderError("groq",503))
+      .mockResolvedValueOnce("Nouveau dossier. [Source 1]")
+      .mockResolvedValueOnce(JSON.stringify({verdict:"pass",feedback:"Conforme."}));
+    const provider = createProvider("groq","final-model",generate);
+    const params = {...input,searchWeb,verifyResult:true};
+    expect((await executeMissionStepWithAI(mock.database,params,provider)).status).toBe("failed");
+    const updated = mock.getMission();
+    expect(updated.steps[0].verificationCheckpoint).toBeDefined();
+    updated.objective = "Nouveau dossier final de vidéo de 90 secondes";
+    const updatedMock = createDatabase(updated);
+    const searchCount = searchWeb.mock.calls.length;
+    expect((await executeMissionStepWithAI(updatedMock.database,{...params,retry:true},provider)).status).toBe("completed");
+    expect(searchWeb.mock.calls.length).toBeGreaterThan(searchCount);
+    expect(generate.mock.calls[2][0].message).toContain("90 secondes");
+    expect(generate.mock.calls[2][0].message).not.toContain("RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS");
+  });
+
 });

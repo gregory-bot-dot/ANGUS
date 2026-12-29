@@ -115,6 +115,17 @@ export type MissionStepStatus =
 /**
  * Étape individuelle d'une mission.
  */
+/** Copie de travail non validée. Ne constitue jamais un résultat d'étape. */
+export interface MissionVerificationCheckpoint {
+  version: 1;
+  contextHash: string;
+  savedAtMs: number;
+  content: string;
+  provider: string;
+  model: string;
+  sources: Array<{ title: string; url: string; content: string; score: number | null; publishedDate: string | null }>;
+}
+
 export interface MissionStep {
   id: string;
   missionId: string;
@@ -129,6 +140,8 @@ export interface MissionStep {
   error?: string;
   questions?: string[];
   inputAnswers?: Record<string, string>;
+  verificationCheckpoint?: MissionVerificationCheckpoint;
+  retryNotBeforeMs?: number;
 }
 
 /**
