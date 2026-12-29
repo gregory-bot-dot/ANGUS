@@ -501,6 +501,24 @@ describe("ANGUS API — Préparation des missions", () => {
     );
   });
 
+  it("demande exactement quatre phases pour une mission de vidéo courte", async () => {
+    await handleMissionPlanRequest(
+      createRequest({
+        message: "Créer une vidéo verticale de 60 secondes pour TikTok et Reels sur la disparition de la Lune.",
+      }),
+      env
+    );
+
+    const planningMessage = provider.generate.mock.calls[0][0].message;
+    expect(planningMessage).toContain("WORKFLOW VIDÉO COURTE — OBLIGATOIRE");
+    expect(planningMessage).toContain("Crée exactement quatre étapes visibles");
+    expect(planningMessage).toContain("Recherche documentaire");
+    expect(planningMessage).toContain("Création du contenu");
+    expect(planningMessage).toContain("Vérification finale et livraison");
+    expect(planningMessage).toContain("La phase 4 est l'unique vérification globale finale.");
+    expect(planningMessage).toContain("Évite le jargon");
+  });
+
   it("exclut les compétences de modification du plan de mission", async () => {
     await handleMissionPlanRequest(
       createRequest({ message: "Structure une recherche documentaire" }),
