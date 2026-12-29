@@ -190,7 +190,7 @@ export async function handleMissionPlanRequest(
   const allowedSkillIds = skills.map((skill) => skill.id);
 
   const planningContext = await buildAIHubMissionPlanningContext(message, env);
-  const isShortVideoMission = /vidéo|video|tiktok|reels|shorts|format vertical|60\\s*(?:s|secondes)/i.test(message);
+  const isShortVideoMission = /vidéo|video|tiktok|reels|shorts|format vertical|60\s*(?:s|secondes)/i.test(message);
   const videoWorkflowInstructions = isShortVideoMission
     ? [
         "",
@@ -200,7 +200,7 @@ export async function handleMissionPlanRequest(
         "2. Recherche documentaire : ANGUS recherche lui-même les sources fiables avec Tavily, rassemble les faits utiles, distingue faits établis et hypothèses et conserve les titres et URL exactes des sources.",
         "3. Création du contenu : produire un script grand public fluide et captivant ainsi qu'un storyboard/découpage adapté à la durée demandée.",
         "4. Vérification finale et livraison : contrôler les faits et les sources, la distinction faits/hypothèses, la durée et la simplicité du script, puis réunir le dossier final.",
-        "La phase 2 doit utiliser la compétence de recherche et l'outil Web autorisé. Les phases 1, 3 et 4 ne doivent pas relancer une recherche déjà effectuée, sauf lacune factuelle précise.",
+        "La phase 2 doit inclure la compétence « recherche » et utiliser l'outil Web autorisé. Les phases 1, 3 et 4 ne doivent pas relancer une recherche déjà effectuée, sauf lacune factuelle précise.",
         "Ne crée pas de sous-étapes supplémentaires. Regroupe les tâches internes dans la description de leur phase. La phase 4 est l'unique vérification globale finale.",
         "Évite le jargon, les longues explications et l'accumulation de chiffres : quelques faits fiables suffisent pour une vidéo grand public.",
       ]
