@@ -2239,7 +2239,7 @@ describe("ANGUS — Mission step AI executor", () => {
       mission.title = "Et si la Lune disparaissait demain ?";
       mission.objective = "Dossier final de vidéo de 60 secondes";
       mission.steps[0].title = "Vérification finale et livraison";
-      mission.steps[0].description = "Vérifier le script et les sources scientifiques.";
+      mission.steps[0].description = "Contrôler la conformité du script et du storyboard aux sources recueillies, vérifier la distinction faits/hypothèses, s’assurer du respect de la durée et du ton. Assembler le dossier final (script, storyboard, liste de sources).";
       const mock = createDatabase(mission);
       const searchWeb = vi.fn().mockResolvedValue([{title:"NASA — Tides",url:"https://science.nasa.gov/moon/tides/",content:"La Lune et le Soleil contribuent aux marées.",score:0.9,publishedDate:null}]);
       const generate = vi.fn()
@@ -2264,7 +2264,15 @@ describe("ANGUS — Mission step AI executor", () => {
       const resumed = await executeMissionStepWithAI(mock.database,{...params,retry:true},provider);
       expect(resumed).toMatchObject({status:"completed",result:{provider:"groq",model:"final-model",verification:{status:"passed"}}});
       expect(generate).toHaveBeenCalledTimes(3);
-      expect(generate.mock.calls[2][0].message).toContain("RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS");
+      const prompt = generate.mock.calls[2][0].message;
+      expect(prompt).toContain("RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS");
+      expect(prompt).toContain("Contrôle le dossier complet, sans le réécrire");
+      expect(prompt).toContain(saved.verificationCheckpoint!.content);
+      expect(prompt).toContain("https://science.nasa.gov/moon/tides/");
+      expect(prompt).toContain("La Lune et le Soleil contribuent aux marées.");
+      expect(prompt).toContain("Distingue faits établis et hypothèses");
+      expect(prompt).toContain("durées des segments et leur somme");
+      expect(prompt).toContain("aucun droit ou licence non démontré");
       expect(searchWeb).toHaveBeenCalledTimes(searchCount);
       expect(mock.getMission().steps[0].verificationCheckpoint).toBeUndefined();
       expect(mock.getMission().steps[0].retryNotBeforeMs).toBeUndefined();
