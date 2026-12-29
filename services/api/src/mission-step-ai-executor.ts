@@ -728,12 +728,12 @@ function buildExecutionMessage(
           "RÈGLE D'AUTONOMIE ÉDITORIALE : tu es responsable des choix éditoriaux de cette mission.",
           ...(isNarrativeStructureStep(step) ? [
             "RÈGLE DE STRUCTURE NARRATIVE DOCUMENTAIRE :",
-            "- Recherche et utilise les résultats scientifiques disponibles ainsi que les résultats des étapes documentaires terminées ; ne traite jamais une affirmation scientifique comme un simple choix créatif.",
-            "- Place une référence [Source N] immédiatement après chaque phrase ou proposition contenant un fait vérifiable. Une bibliographie finale seule ne suffit pas.",
-            "- Sépare explicitement « Faits établis », « Hypothèses/scénarios » et « Choix narratifs ». Présente les hypothèses comme des scénarios conditionnels, jamais comme des faits observés.",
-            "- Vérifie la cohérence de chaque fait d'un segment à l'autre et avec le script global. Distingue les effets immédiats de la disparition de la Lune des évolutions qui prendraient des milliers ou millions d'années ; n'affirme aucune accélération brutale de la rotation terrestre sans preuve.",
-            "- N'utilise aucun chiffre spectaculaire (par exemple un facteur d'assombrissement ou une durée précise) sans source qui établit précisément ce chiffre et son contexte. Sinon, retire-le ou qualifie-le d'hypothèse non quantifiée.",
-            "- Les choix de découpage, de rythme, de ton, de palette et de style visuel restent des décisions créatives et ne nécessitent pas de citation.",
+            "- Vise une vidéo grand public : explications simples, vocabulaire courant, ton captivant. Ne transforme pas la vidéo en cours de science.",
+            "- Garde seulement 2 ou 3 idées scientifiques utiles à l'histoire. Évite les détails techniques, calculs, longues explications et développements spéculatifs sur des millions d'années.",
+            "- Appuie chaque fait scientifique conservé sur une source fournie, avec [Source N] immédiatement après. Si la source ne prouve pas directement le fait, simplifie ou retire l'affirmation ; ne comble pas le manque par une estimation.",
+            "- Présente clairement les scénarios imaginés comme des hypothèses, sans les faire passer pour des conséquences certaines. N'ajoute pas de chiffres scientifiques s'ils ne sont pas indispensables et directement sourcés.",
+            "- Respecte exactement la durée totale indiquée dans la mission ou la consigne. Répartis cette durée entre les segments ; leurs durées doivent s'additionner au total. Ne réutilise pas un ancien découpage chiffré s'il contredit la durée demandée.",
+            "- Privilégie une narration fluide : une accroche, quelques conséquences faciles à visualiser, puis une conclusion marquante. Les choix créatifs n'ont pas besoin de citations.",
           ] : []),
           "- Choisis toi-même le format, le ton, le style, la structure narrative et les choix visuels les plus adaptés au sujet, au public, à la durée et aux plateformes indiquées.",
           "- Ne demande jamais à l'utilisateur de choisir entre animation, images réelles ou format mixte, ni de choisir un ton, un style, un montage ou une approche créative : prends une décision argumentée à partir du contexte.",
@@ -1273,11 +1273,11 @@ export async function executeMissionStepWithAI(
               ]
             : isNarrativeStructureStep(step)
             ? [
-                "Contrôle spécifique de la structure narrative : les faits scientifiques et affirmations vérifiables doivent avoir une référence [Source n] immédiatement après chaque affirmation, et chaque URL doit correspondre exactement aux résultats Web fournis.",
-                "Vérifie que les faits établis, les hypothèses/scénarios et les choix créatifs sont clairement séparés. Une hypothèse ne doit jamais être présentée comme une observation ou une certitude.",
-                "Contrôle les contradictions entre les segments et avec le script global, notamment les changements de sens sur la rotation terrestre, les effets immédiats et les évolutions à long terme.",
-                "Refuse tout chiffre spectaculaire ou effet climatique précis qui n'est pas directement étayé par une source pertinente. Une liste de sources en fin de résultat ne remplace pas les citations placées dans le texte.",
-                "N'exige aucune citation pour les choix de découpage, de rythme, de ton ou de style visuel.",
+                "Contrôle que le résultat reste simple et grand public : quelques idées fortes, sans surcharge de détails scientifiques ni jargon inutile.",
+                "Vérifie chaque fait scientifique conservé : il doit être directement soutenu par une source fournie et cité juste après avec [Source n]. Une source seulement liée au sujet ne suffit pas.",
+                "Les hypothèses doivent être présentées comme des possibilités, jamais comme des faits certains. Les affirmations trop techniques, secondaires ou non démontrées doivent être retirées plutôt que développées.",
+                "Vérifie que la durée totale et la répartition des segments correspondent à la durée explicitement demandée dans la mission et que la somme des segments est cohérente. Refuse toute durée contradictoire.",
+                "N'exige aucune citation pour les choix créatifs de narration, de découpage, de rythme ou de style visuel.",
               ]
             : isEditorialDecisionStep(step)
             ? [
