@@ -45,6 +45,20 @@ function errorResponse(
   );
 }
 
+function isValidShortVideoWorkflow(
+  steps: Array<{ skillIds: string[]; dependsOn: number[] }>
+): boolean {
+  return steps.length === 4 &&
+    steps[0].dependsOn.length === 0 &&
+    steps[1].dependsOn.length === 1 &&
+    steps[1].dependsOn[0] === 0 &&
+    steps[1].skillIds.includes("recherche") &&
+    steps[2].dependsOn.length === 1 &&
+    steps[2].dependsOn[0] === 1 &&
+    steps[3].dependsOn.length === 1 &&
+    steps[3].dependsOn[0] === 2;
+}
+
 export async function handleMissionPlanRequest(
   request: Request,
   env: MissionPlanEnvironment
@@ -262,6 +276,17 @@ export async function handleMissionPlanRequest(
         model: activeProvider.model,
       },
     });
+  }
+
+  if (
+    isShortVideoMission &&
+    !isValidShortVideoWorkflow(parsed.plan.steps)
+  ) {
+    return errorResponse(
+      "INVALID_AI_PLAN",
+      "Le plan vidéo doit contenir exactement quatre phases séquentielles, avec la recherche documentaire en phase 2. Relance la préparation.",
+      502
+    );
   }
 
   let mission;
