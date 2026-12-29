@@ -623,16 +623,19 @@ async function generateWithRateLimitRetry(
   provider: AIProvider,
   request: Parameters<AIProvider["generate"]>[0]
 ): Promise<string> {
-  try {
-    return await provider.generate(request);
-  } catch (error) {
-    const retryMatch = error instanceof ProviderError
-      ? error.detail?.match(/try again in ([\d.]+)s/i)
-      : null;
-    if (!retryMatch) throw error;
-    const delayMs = Math.min(Math.ceil(Number(retryMatch[1]) * 1000) + 250, 60000);
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return provider.generate(request);
+  const maxRetries = 2;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await provider.generate(request);
+    } catch (error) {
+      const retryMatch = error instanceof ProviderError
+        ? error.detail?.match(/try again in ([\d.]+)s/i)
+        : null;
+      if (!retryMatch || attempt >= maxRetries) throw error;
+      const requestedDelayMs = Math.ceil(Number(retryMatch[1]) * 1000) + 1000;
+      const delayMs = Math.min(Math.max(requestedDelayMs, 1000), 60000);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
   }
 }
 
