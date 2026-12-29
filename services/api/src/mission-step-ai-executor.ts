@@ -566,21 +566,33 @@ function buildResearchSearchQueries(mission: Mission, step: MissionStep): string
   ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
 }
 
-function buildFinalDeliverySearchQueries(mission: Mission, step: MissionStep): string[] {
-  const subject = `${mission.title} ${mission.objective}`.slice(0, 400);
+type FinalEvidenceQuery = { query: string; domains: string[] };
+
+function buildFinalDeliverySearchQueries(mission: Mission, step: MissionStep, explicitDomains: string[]): FinalEvidenceQuery[] {
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 340);
   const draft = mission.steps.filter(candidate =>
     candidate.status === "completed" && candidate.id !== step.id &&
     /script|storyboard|création du contenu/i.test(candidate.title)
   ).at(-1);
-  const facts = draft ? (typeof draft.result === "string" ? draft.result : JSON.stringify(draft.result) ?? "").replace(/https?:\/\/[^\s]+/g, "").slice(0, 500) : "";
+  const facts = draft ? (typeof draft.result === "string" ? draft.result : JSON.stringify(draft.result) ?? "").replace(/https?:\/\/[^\s]+/g, "").slice(0, 220) : "";
+  const feedback = (step.error ?? "").replace(/https?:\/\/[^\s]+/g, "").slice(0, 240);
+  const astronomy = /(?:\blune\b|\bmoon\b|\bmars\b|\bplanète|\bplanete|astronom|\bspatial|\bsoleil\b|\bsun\b)/i.test(subject);
+  const lunarRecession = /(?:\blune\b|\bmoon\b)/i.test(subject) && /(?:rythme|éloign|recul|disparaît|disparaîtra|avenir proche|recession)/i.test(feedback);
+  const official = explicitDomains.length ? explicitDomains : astronomy
+    ? ["nasa.gov", "esa.int", "noaa.gov", "obspm.fr", "cnrs.fr", "imcce.fr"]
+    : [];
+  const scientific = explicitDomains.length ? explicitDomains : astronomy
+    ? ["nasa.gov", "esa.int", "nature.com", "science.org", "pnas.org", "iop.org", "academic.oup.com", "aanda.org"]
+    : [];
+  const context = lunarRecession ? "Moon lunar laser ranging orbital recession tidal evolution Earth Moon long term" : `${facts} ${feedback}`;
   return [
-    `${subject} ${facts} sources institutionnelles officielles données scientifiques organisme public université`,
-    `${subject} ${facts} publications scientifiques évaluées par les pairs données preuves hypothèses limites`,
-  ].map(query => query.replace(/\s+/g, " ").trim().slice(0, 1000));
+    { query: `${subject} ${context} sources institutionnelles officielles données scientifiques organisme public université`, domains: official },
+    { query: `${subject} ${context} publications scientifiques évaluées par les pairs données preuves hypothèses limites`, domains: scientific },
+  ].map(item => ({...item, query: item.query.replace(/\s+/g, " ").trim().slice(0, 1000)}));
 }
 
 function isUnsuitableFinalSource(source: TavilySearchResult): boolean {
-  return sourceMatchesOfficialDomain(source, ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "reddit.com", "x.com", "twitter.com"]);
+  return sourceMatchesOfficialDomain(source, ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "reddit.com", "x.com", "twitter.com", "futura-sciences.com"]);
 }
 
 function materializeSearchCitations(
@@ -1062,9 +1074,8 @@ export async function executeMissionStepWithAI(
           : []),
         searchContext,
       ].join(" — ").slice(0, 1000);
-      const researchQueries = finalEvidenceStep
-        ? buildFinalDeliverySearchQueries(mission, step)
-        : projectAnalysisStep
+      const finalQueries = finalEvidenceStep ? buildFinalDeliverySearchQueries(mission, step, requiredOfficialDomains) : null;
+      const researchQueries = projectAnalysisStep
         ? buildProjectAnalysisSearchQueries(mission, step)
         : narrativeStructureStep
           ? buildNarrativeStructureSearchQueries(mission, step)
@@ -1075,13 +1086,13 @@ export async function executeMissionStepWithAI(
             : referenceRequestStep
               ? buildReferenceSearchQueries(mission, step)
               : [query];
+      const queries = finalQueries ?? researchQueries.map(query => ({ query, domains: requiredOfficialDomains }));
       const searchAttempts = await Promise.allSettled(
-        researchQueries.map((researchQuery) => input.searchWeb!(
-          researchQuery,
-          requiredOfficialDomains.length > 0
-            ? { includeDomains: requiredOfficialDomains }
-            : undefined
-        ))
+        queries.map(async ({ query, domains }) => {
+          const sources = await input.searchWeb!(query, domains.length ? { includeDomains: domains } : undefined);
+          // Ne pas faire confiance au filtre distant seul : contrôler chaque domaine retourné.
+          return domains.length ? sources.filter(source => sourceMatchesOfficialDomain(source, domains)) : sources;
+        })
       );
       const fetchedSources = searchAttempts.flatMap((attempt) =>
         attempt.status === "fulfilled" ? attempt.value : []
@@ -1359,12 +1370,13 @@ export async function executeMissionStepWithAI(
       return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
     }
 
-    const citedSourceIndexes = new Set(
-      [...result.content.matchAll(/\[Source\s+(\d+)\]/gi)]
+    function buildVerifierSources(candidateContent: string) {
+      const citedSourceIndexes = new Set(
+      [...candidateContent.matchAll(/\[Source\s+(\d+)\]/gi)]
         .map((match) => Number(match[1]) - 1)
         .filter((index) => Number.isInteger(index) && index >= 0)
     );
-    const verifierSources = webSearchResults.flatMap((source, index) =>
+      return webSearchResults.flatMap((source, index) =>
       citedSourceIndexes.has(index)
         ? [{
             reference: `[Source ${index + 1}]`,
@@ -1376,7 +1388,9 @@ export async function executeMissionStepWithAI(
         : []
     );
 
-    const verificationRequest = {
+    }
+
+    const buildVerificationRequest = () => ({
       message: [
         "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
         "Tu dois contrôler le résultat d'une étape, sans le modifier.",
@@ -1463,12 +1477,13 @@ export async function executeMissionStepWithAI(
           ...(serviceContext.toLowerCase().includes("open-meteo") ? ["Lien officiel Open-Meteo fourni au rédacteur : https://open-meteo.com/"] : []),
         ] : []),
         `Résultat à vérifier : ${JSON.stringify(result)}`,
-        `Sources citées à contrôler : ${JSON.stringify(verifierSources)}`,
+        `Sources citées à contrôler : ${JSON.stringify(buildVerifierSources(result.content))}`,
         `Instructions de vérification : ${verifier.instructions}`,
       ].join("\n"),
       mode: "conversation" as const,
       skills: [],
-    };
+    });
+    const verificationRequest = buildVerificationRequest();
 
     let verificationContent: string;
     let verificationProvider = activeProvider;
@@ -1536,6 +1551,39 @@ export async function executeMissionStepWithAI(
         error: errorMessage,
       });
       return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
+    }
+    // Une seule réparation éditoriale bornée, puis un nouveau verdict indépendant.
+    // Les étapes déjà terminées et toute action nécessitant une approbation restent inchangées.
+    if (parsed.verdict === "fail" && finalDeliveryStep && !requiresApproval && webSearchResults.length > 0 && executionRequest) {
+      const firstFeedback = String(parsed.feedback).slice(0, 1200);
+      try {
+        const repaired = await activeProvider.generate({
+          message: [
+            "RÉPARATION CIBLÉE DU DOSSIER FINAL — un seul essai.",
+            "Corrige le dossier ci-dessous conformément au refus du vérificateur.",
+            "Supprime toute affirmation factuelle qui ne peut être démontrée ; conserve la durée, le script, le storyboard et la distinction faits/hypothèses.",
+            "Ajoute [Source N] immédiatement après CHAQUE phrase factuelle. Les annotations ne sont pas prononcées dans la voix off.",
+            "Utilise uniquement les sources et extraits ci-dessous, sans inventer ni compléter une référence. Réponds avec le dossier complet corrigé.",
+            "Objectif : " + mission.objective.slice(0, 1500),
+            "Motif du refus : " + firstFeedback,
+            "Dossier à corriger : " + result.content,
+            "Sources disponibles : " + JSON.stringify(webSearchResults.map((source, i) => ({ reference: "[Source " + (i + 1) + "]", title: source.title, url: source.url, excerpt: source.content.slice(0, 1000) }))),
+          ].join("\n"),
+          mode: "conversation",
+          skills: [],
+        });
+        const revised = materializeSearchCitations(repaired.trim(), webSearchResults, false);
+        if (!revised.error && revised.content.trim()) {
+          result.content = revised.content;
+          result.provider = activeProvider.id;
+          result.model = activeProvider.model;
+          verificationProvider = activeProvider;
+          const second = JSON.parse((await verificationProvider.generate(buildVerificationRequest())).trim()) as { verdict?: unknown; feedback?: unknown };
+          if ((second.verdict === "pass" || second.verdict === "fail") && typeof second.feedback === "string" && second.feedback.trim()) parsed = second;
+        }
+      } catch {
+        // Un échec de réparation ne vaut jamais validation. Le refus reste enregistré.
+      }
     }
     if (parsed.verdict !== "pass") {
       const errorMessage = `Vérification refusée : ${(parsed.feedback as string).trim()}`;
