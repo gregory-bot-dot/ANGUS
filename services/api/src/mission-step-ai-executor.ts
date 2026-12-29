@@ -507,7 +507,7 @@ function buildNarrativeStructureSearchQueries(mission: Mission, step: MissionSte
     `${subject} ${details} conséquences scientifiques disparition de la Lune rotation terrestre marées éclairage nocturne climat sources NASA ESA études`,
     `${subject} ${dependencyContext} faits établis hypothèses incertitudes scientifiques rotation terrestre disparition Lune effets climatiques publications scientifiques`,
     `${subject} ${step.description} recommandations officielles TikTok Instagram Reels YouTube Shorts vidéo verticale durée narration structure`,
-  ].map((query) => query.replace(/\\s+/g, " ").trim().slice(0, 1000));
+  ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
 }
 
 function buildReferenceSearchQueries(mission: Mission, step: MissionStep): string[] {
