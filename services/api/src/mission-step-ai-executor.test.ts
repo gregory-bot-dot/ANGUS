@@ -2128,6 +2128,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(finalPrompt).toContain("RÉVISION FINALE AUTONOME");
     expect(finalPrompt).not.toContain("Vidéo non scientifique");
     expect(searchWeb.mock.calls[0][0]).toContain("sources institutionnelles officielles");
+    expect(searchWeb.mock.calls[0][1].includeDomains).toContain("nasa.gov");
     expect(searchWeb.mock.calls[1][0]).toContain("publications scientifiques évaluées par les pairs");
     expect(finalPrompt.length).toBeLessThan(18000);
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES");
@@ -2137,6 +2138,29 @@ describe("ANGUS — Mission step AI executor", () => {
       result: { content: expect.stringContaining("les marées solaires subsistent"), verification: { status: "passed" } },
     });
     expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
+  it("répare un refus de vérification finale avec les preuves officielles puis exige un nouveau verdict", async () => {
+    const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Dossier final de vidéo de 60 secondes";
+    mission.steps[0].title = "Vérification finale et livraison";
+    mission.steps[0].description = "Vérifier le script et les sources scientifiques.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([
+      { title: "Futura", url: "https://www.futura-sciences.com/article", content: "Vulgarisation", score: 1, publishedDate: null },
+      { title: "NASA — Tides", url: "https://science.nasa.gov/moon/tides/", content: "La Lune et le Soleil contribuent aux marées.", score: 0.9, publishedDate: null },
+    ]);
+    const provider = createProvider("groq", "final-model", vi.fn()
+      .mockResolvedValueOnce("Les marées sont causées par la Lune et le Soleil. [Source 1] La Lune disparaîtra bientôt.")
+      .mockResolvedValueOnce(JSON.stringify({ verdict: "fail", feedback: "La dernière phrase est sans source." }))
+      .mockResolvedValueOnce("Les marées sont dues à la Lune et au Soleil. [Source 1]")
+      .mockResolvedValueOnce(JSON.stringify({ verdict: "pass", feedback: "Les faits sont sourcés." })));
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult: true }, provider);
+    expect(provider.generate).toHaveBeenCalledTimes(4);
+    expect(provider.generate.mock.calls[0][0].message).not.toContain("Vulgarisation");
+    expect(provider.generate.mock.calls[2][0].message).toContain("La dernière phrase est sans source");
+    expect(result).toMatchObject({status: "completed", result: {verification: {status: "passed"}, content: expect.not.stringContaining("disparaîtra bientôt")}});
   });
 
   it("attend le délai indiqué par Groq avant une nouvelle tentative après un 429", async () => {
