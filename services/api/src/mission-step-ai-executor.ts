@@ -1519,7 +1519,7 @@ export async function executeMissionStepWithAI(
             title: source.title,
             url: source.url,
             publishedDate: source.publishedDate,
-            excerpt: source.content.slice(0, finalDeliveryStep ? 1000 : isShortVideoContentStep(mission, step) ? 950 : 320),
+            excerpt: source.content.slice(0, finalDeliveryStep ? 1000 : shortVideoContentStep ? 950 : 320),
           }]
         : []
     );
