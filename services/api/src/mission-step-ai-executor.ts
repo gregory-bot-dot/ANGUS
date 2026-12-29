@@ -1239,13 +1239,29 @@ export async function executeMissionStepWithAI(
       return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
     }
 
+    const citedSourceIndexes = new Set(
+      [...result.content.matchAll(/\[Source\s+(\d+)\]/gi)]
+        .map((match) => Number(match[1]) - 1)
+        .filter((index) => Number.isInteger(index) && index >= 0)
+    );
+    const verifierSources = webSearchResults.flatMap((source, index) =>
+      citedSourceIndexes.has(index)
+        ? [{
+            reference: `[Source ${index + 1}]`,
+            title: source.title,
+            url: source.url,
+            publishedDate: source.publishedDate,
+            excerpt: source.content.slice(0, 320),
+          }]
+        : []
+    );
+
     const verificationRequest = {
       message: [
         "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
         "Tu dois contrôler le résultat d'une étape, sans le modifier.",
         "Évalue sa conformité à l'objectif et à la consigne. Repère les erreurs, oublis, contradictions et affirmations non justifiées.",
         "Pour une recherche Web, contrôle chaque source : elle doit être directement pertinente pour la demande et provenir du domaine officiel explicitement demandé lorsque la mission exige une source officielle.",
-        "Pour une fiche de mairie, vérifie séparément l'adresse, le téléphone, le courriel, les horaires, les services et le site officiel. Chaque service ou prestation cité doit être explicitement étayé par une page officielle pertinente. N'exige pas une liste exhaustive des services : les services non documentés doivent être omis ou signalés comme « non confirmés », et leur absence ne constitue pas un motif d'échec si les limites sont clairement indiquées. Refuse toute affirmation de service générique, déduite ou sans preuve.",
         ...(webSearchResults.length > 0
           ? researchScopeStep
             ? [
@@ -1319,7 +1335,7 @@ export async function executeMissionStepWithAI(
           ...(serviceContext.toLowerCase().includes("open-meteo") ? ["Lien officiel Open-Meteo fourni au rédacteur : https://open-meteo.com/"] : []),
         ] : []),
         `Résultat à vérifier : ${JSON.stringify(result)}`,
-        `Résultats Web disponibles : ${JSON.stringify(webSearchResults.map((source) => ({ title: source.title, url: source.url, publishedDate: source.publishedDate, excerpt: source.content.slice(0, 600) })))}`,
+        `Sources citées à contrôler : ${JSON.stringify(verifierSources)}`,
         `Instructions de vérification : ${verifier.instructions}`,
       ].join("\n"),
       mode: "conversation" as const,
