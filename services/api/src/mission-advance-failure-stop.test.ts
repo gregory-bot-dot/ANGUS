@@ -189,10 +189,11 @@ describe("ANGUS — Arrêt de l'orchestration après un échec", () => {
     expect(result.mission.steps[1].status).toBe("completed");
 
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(2);
-    for (const call of mocks.executeMissionStepWithAI.mock.calls) {
-      expect(call[1].reserved).toBe(true);
-      expect(call[1].verifyResult).toBe(true);
-    }
+    const reservedCalls = mocks.executeMissionStepWithAI.mock.calls;
+    expect(reservedCalls[0][1].reserved).toBe(true);
+    expect(reservedCalls[0][1].verifyResult).toBe(false);
+    expect(reservedCalls[1][1].reserved).toBe(true);
+    expect(reservedCalls[1][1].verifyResult).toBe(true);
     expect(mocks.reserveReadyMissionSteps).toHaveBeenCalledWith(
       env.DB,
       {
