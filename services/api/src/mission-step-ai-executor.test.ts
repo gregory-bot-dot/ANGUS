@@ -1963,6 +1963,9 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(authorPrompt).toContain("2 ou 3 idées scientifiques utiles à l'histoire");
     expect(authorPrompt).toContain("Respecte exactement la durée totale");
     const verifierPrompt = provider.generate.mock.calls[1][0].message;
+    expect(verifierPrompt).toContain("https://science.nasa.gov/moon/facts/");
+    expect(verifierPrompt).toContain("https://example.org/tides-study");
+    expect(verifierPrompt).not.toContain("https://support.google.com/youtube/answer/10059070");
     expect(verifierPrompt).toContain("reste simple et grand public");
     expect(verifierPrompt).toContain("durée totale et la répartition des segments");
     expect(result).toMatchObject({
