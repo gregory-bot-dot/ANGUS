@@ -2073,6 +2073,66 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(prompt).not.toContain("F".repeat(400));
   });
 
+  it("corrige automatiquement les références inconnues avant la vérification finale", async () => {
+    const mission = createMission({
+      toolIds: ["web.search"],
+      dependsOn: ["step-dependency"],
+      dependencyStatus: "completed",
+    });
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Compiler un dossier final de vidéo de 60 secondes.";
+    mission.steps[0].title = "Vérification finale et livraison";
+    mission.steps[0].description =
+      "Contrôler le script et le storyboard, corriger les références et compiler le dossier final.";
+    mission.steps[1].result = {
+      content: "Recherche documentaire antérieure : marées lunaires et solaires. [Source 1]",
+    };
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([
+      {
+        title: "NASA — Tides",
+        url: "https://science.nasa.gov/moon/tides/",
+        content: "La Lune et le Soleil contribuent aux marées.",
+        score: 0.99,
+        publishedDate: null,
+      },
+      {
+        title: "NOAA — Tides",
+        url: "https://www.noaa.gov/education/resource-collections/ocean-coasts/tides",
+        content: "Les marées sont dues à la Lune et au Soleil.",
+        score: 0.98,
+        publishedDate: null,
+      },
+    ]);
+    const provider = createProvider(
+      "groq",
+      "final-model",
+      vi.fn()
+        .mockResolvedValueOnce("Script final : les marées s'arrêtent. [Source 7]")
+        .mockResolvedValueOnce("Script corrigé : les marées solaires subsistent, mais elles sont plus faibles. [Source 1]\nSources : NASA — Tides.")
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les références correspondent aux sources autorisées et le fait scientifique est corrigé.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(provider.generate).toHaveBeenCalledTimes(3);
+    expect(provider.generate.mock.calls[0][0].message).toContain("RÉVISION FINALE AUTONOME");
+    expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES");
+    expect(provider.generate.mock.calls[1][0].message).toContain("[Source 1] https://science.nasa.gov/moon/tides/");
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { content: expect.stringContaining("les marées solaires subsistent"), verification: { status: "passed" } },
+    });
+    expect(mock.getMission().steps[0].status).toBe("completed");
+  });
+
   it("attend le délai indiqué par Groq avant une nouvelle tentative après un 429", async () => {
     vi.useFakeTimers();
     try {
