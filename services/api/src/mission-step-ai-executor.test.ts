@@ -1964,7 +1964,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(authorPrompt).toContain("Faits établis");
     const verifierPrompt = provider.generate.mock.calls[1][0].message;
     expect(verifierPrompt).toContain("Contrôle spécifique de la structure narrative");
-    expect(verifierPrompt).toContain("Contradictions entre les segments");
+    expect(verifierPrompt).toContain("contradictions entre les segments");
     expect(result).toMatchObject({
       status: "completed",
       result: { verification: { status: "passed" } },
