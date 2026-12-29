@@ -2155,6 +2155,34 @@ describe("ANGUS — Mission step AI executor", () => {
     }
   });
 
+  it("applique un délai de secours si OpenRouter répond 429 sans indiquer de délai", async () => {
+    vi.useFakeTimers();
+    try {
+      const mock = createDatabase();
+      const primary = createProvider(
+        "groq",
+        "primary-model",
+        vi.fn().mockRejectedValue(new ProviderError("groq", 500))
+      );
+      const fallbackGenerate = vi.fn()
+        .mockRejectedValueOnce(new ProviderError("openrouter", 429, "Provider returned error"))
+        .mockResolvedValueOnce("Résultat obtenu après attente du secours.");
+      const fallback = createProvider("openrouter", "fallback-model", fallbackGenerate);
+
+      const pending = executeMissionStepWithAI(mock.database, input, primary, fallback);
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await pending;
+
+      expect(result).toMatchObject({
+        status: "completed",
+        result: { provider: "openrouter", content: "Résultat obtenu après attente du secours." },
+      });
+      expect(fallbackGenerate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("réessaie deux fois si Groq prolonge sa fenêtre de limitation", async () => {
     vi.useFakeTimers();
     try {
