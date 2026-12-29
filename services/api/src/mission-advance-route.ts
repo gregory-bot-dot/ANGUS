@@ -249,7 +249,7 @@ export async function handleMissionAdvanceRequest(
             permissions: context.permissions,
             agentId,
             preparationOnly: true,
-            verifyResult: true,
+            verifyResult: stepId === currentMission.steps[currentMission.steps.length - 1]?.id,
             reserved: true,
             searchWeb: (query, options) => searchWithTavily(
               env.DB,
@@ -396,7 +396,7 @@ export async function handleMissionAdvanceRequest(
           agentId: assignment.agentId,
           retry: isTransientRetry,
           preparationOnly: !isTransientRetry,
-          verifyResult: true,
+          verifyResult: step.id === mission.steps[mission.steps.length - 1]?.id,
           searchWeb: (query, options) => searchWithTavily(
             env.DB,
             identity.userId,
