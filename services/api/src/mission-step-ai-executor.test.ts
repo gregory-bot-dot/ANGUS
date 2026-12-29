@@ -2145,11 +2145,32 @@ describe("ANGUS — Mission step AI executor", () => {
       const provider = createProvider("groq", "retry-model", generate);
 
       const pending = executeMissionStepWithAI(mock.database, input, provider);
-      await vi.advanceTimersByTimeAsync(250);
+      await vi.advanceTimersByTimeAsync(1000);
       const result = await pending;
 
       expect(result).toMatchObject({ status: "completed" });
       expect(generate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("réessaie deux fois si Groq prolonge sa fenêtre de limitation", async () => {
+    vi.useFakeTimers();
+    try {
+      const mock = createDatabase();
+      const generate = vi.fn()
+        .mockRejectedValueOnce(new ProviderError("groq", 429, "Please try again in 0s."))
+        .mockRejectedValueOnce(new ProviderError("groq", 429, "Please try again in 0s."))
+        .mockResolvedValueOnce("Résultat obtenu après deux attentes.");
+      const provider = createProvider("groq", "retry-model", generate);
+
+      const pending = executeMissionStepWithAI(mock.database, input, provider);
+      await vi.advanceTimersByTimeAsync(2000);
+      const result = await pending;
+
+      expect(result).toMatchObject({ status: "completed" });
+      expect(generate).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }
