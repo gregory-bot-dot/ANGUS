@@ -2038,4 +2038,59 @@ describe("ANGUS — Mission step AI executor", () => {
     });
   });
 
+
+  it("réduit le contexte des étapes d'identification des thématiques", async () => {
+    const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Identifier les conséquences possibles pour la Terre.";
+    mission.steps[0].title = "Identification des thématiques scientifiques clés";
+    mission.steps[0].description = "Lister les domaines impactés par la disparition de la Lune.";
+    mission.steps[1].result = { content: "D".repeat(5000) };
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue(
+      Array.from({ length: 10 }, (_, index) => ({
+        title: `Source scientifique ${index + 1}`,
+        url: `https://example.org/source-${index + 1}`,
+        content: "F".repeat(1000),
+        score: 0.9,
+        publishedDate: null,
+      }))
+    );
+    const provider = createProvider("groq", "theme-model", vi.fn().mockResolvedValue("Les principaux thèmes sont les marées, les nuits et la stabilité de l'axe terrestre."));
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb },
+      provider
+    );
+
+    expect(result.status).toBe("completed");
+    const prompt = provider.generate.mock.calls[0][0].message;
+    expect(prompt.match(/Référence de citation : \\[Source/g)).toHaveLength(6);
+    expect(prompt).toContain("https://example.org/source-6");
+    expect(prompt).not.toContain("https://example.org/source-7");
+    expect(prompt).not.toContain("D".repeat(1300));
+    expect(prompt).not.toContain("F".repeat(400));
+  });
+
+  it("attend le délai indiqué par Groq avant une nouvelle tentative après un 429", async () => {
+    vi.useFakeTimers();
+    try {
+      const mock = createDatabase();
+      const generate = vi.fn()
+        .mockRejectedValueOnce(new ProviderError("groq", 429, "Rate limit reached. Please try again in 0s."))
+        .mockResolvedValueOnce("Résultat obtenu après la pause.");
+      const provider = createProvider("groq", "retry-model", generate);
+
+      const pending = executeMissionStepWithAI(mock.database, input, provider);
+      await vi.advanceTimersByTimeAsync(250);
+      const result = await pending;
+
+      expect(result).toMatchObject({ status: "completed" });
+      expect(generate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });
