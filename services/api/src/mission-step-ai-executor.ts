@@ -631,8 +631,11 @@ async function generateWithRateLimitRetry(
       const retryMatch = error instanceof ProviderError
         ? error.detail?.match(/try again in ([\d.]+)s/i)
         : null;
-      if (!retryMatch || attempt >= maxRetries) throw error;
-      const requestedDelayMs = Math.ceil(Number(retryMatch[1]) * 1000) + 1000;
+      const isRateLimit = error instanceof ProviderError && error.status === 429;
+      if ((!retryMatch && !isRateLimit) || attempt >= maxRetries) throw error;
+      const requestedDelayMs = retryMatch
+        ? Math.ceil(Number(retryMatch[1]) * 1000) + 1000
+        : 5000 * (attempt + 1);
       const delayMs = Math.min(Math.max(requestedDelayMs, 1000), 60000);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
