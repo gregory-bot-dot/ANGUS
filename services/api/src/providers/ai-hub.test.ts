@@ -4,12 +4,12 @@ import { AIHubProvider } from "./ai-hub.js";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AIHubProvider", () => {
-  it("affiche Gemini lorsque AI HUB choisit ce secours", async () => {
+  it.each([["gemini","gemini-helium"],["cloudflare","@cf/meta/llama-3.3-70b-instruct-fp8-fast"]])("affiche %s lorsque AI HUB choisit ce secours", async (selectedProvider,selectedModel) => {
     const fetchMock = vi.fn(async () => Response.json({
       status: "success",
       content: "OK",
-      provider: "gemini",
-      model: "gemini-helium",
+      provider: selectedProvider,
+      model: selectedModel,
       fallbackUsed: true,
     }));
     vi.stubGlobal("fetch", fetchMock);
@@ -18,8 +18,8 @@ describe("AIHubProvider", () => {
       AI_HUB_SERVICE_TOKEN: "test-token",
     }, "test-user");
     expect(await provider.generate({ message: "Vérifie", skills: [] })).toBe("OK");
-    expect(provider.id).toBe("gemini");
-    expect(provider.model).toBe("gemini-helium");
+    expect(provider.id).toBe(selectedProvider);
+    expect(provider.model).toBe(selectedModel);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
