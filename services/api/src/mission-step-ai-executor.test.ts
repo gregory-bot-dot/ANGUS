@@ -2125,7 +2125,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).toHaveBeenCalledTimes(3);
     expect(provider.generate.mock.calls[0][0].message).toContain("RÉVISION FINALE AUTONOME");
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES");
-    expect(provider.generate.mock.calls[1][0].message).toContain("[Source 1] https://science.nasa.gov/moon/tides/");
+    expect(provider.generate.mock.calls[1][0].message).toContain("[Source 1] NASA — Tides — https://science.nasa.gov/moon/tides/");
     expect(result).toMatchObject({
       status: "completed",
       result: { content: expect.stringContaining("les marées solaires subsistent"), verification: { status: "passed" } },
