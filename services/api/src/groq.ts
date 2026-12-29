@@ -232,7 +232,8 @@ export async function generateGroqResponse(
   );
 
   if (!response.ok) {
-    throw new ProviderError("groq", response.status);
+    const errorDetail = (await response.text()).slice(0, 1000);
+    throw new ProviderError("groq", response.status, errorDetail);
   }
 
   const data = (await response.json()) as GroqResponse;
