@@ -478,6 +478,12 @@ function isProjectAnalysisStep(step: MissionStep): boolean {
   );
 }
 
+function isNarrativeStructureStep(step: MissionStep): boolean {
+  return /format vidéo|structure narrative|découpage temporel|segments? de.{0,20}\d|structure.{0,30}vidéo/i.test(
+    `${step.title} ${step.description}`
+  );
+}
+
 function buildProjectAnalysisSearchQueries(mission: Mission, step: MissionStep): string[] {
   const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
   const details = step.description.slice(0, 500);
@@ -486,6 +492,22 @@ function buildProjectAnalysisSearchQueries(mission: Mission, step: MissionStep):
     `${subject} affirmations chiffrées durées chronologie faits à vérifier études scientifiques publications sources institutionnelles`,
     `${subject} droits utilisation licences médias images vidéos conditions officielles NASA ESA plateformes publication`,
   ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
+}
+
+function buildNarrativeStructureSearchQueries(mission: Mission, step: MissionStep): string[] {
+  const dependencyContext = step.dependsOn.flatMap((dependencyId) => {
+    const dependency = mission.steps.find((candidate) => candidate.id === dependencyId);
+    if (!dependency || dependency.status !== "completed" || dependency.result === undefined) return [];
+    const result = typeof dependency.result === "string" ? dependency.result : JSON.stringify(dependency.result);
+    return [result];
+  }).join(" ").slice(0, 1200);
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
+  const details = `${step.description} ${dependencyContext}`.slice(0, 900);
+  return [
+    `${subject} ${details} conséquences scientifiques disparition de la Lune rotation terrestre marées éclairage nocturne climat sources NASA ESA études`,
+    `${subject} ${dependencyContext} faits établis hypothèses incertitudes scientifiques rotation terrestre disparition Lune effets climatiques publications scientifiques`,
+    `${subject} ${step.description} recommandations officielles TikTok Instagram Reels YouTube Shorts vidéo verticale durée narration structure`,
+  ].map((query) => query.replace(/\\s+/g, " ").trim().slice(0, 1000));
 }
 
 function buildReferenceSearchQueries(mission: Mission, step: MissionStep): string[] {
@@ -704,6 +726,15 @@ function buildExecutionMessage(
     ...(isEditorialDecisionStep(step)
       ? [
           "RÈGLE D'AUTONOMIE ÉDITORIALE : tu es responsable des choix éditoriaux de cette mission.",
+          ...(isNarrativeStructureStep(step) ? [
+            "RÈGLE DE STRUCTURE NARRATIVE DOCUMENTAIRE :",
+            "- Recherche et utilise les résultats scientifiques disponibles ainsi que les résultats des étapes documentaires terminées ; ne traite jamais une affirmation scientifique comme un simple choix créatif.",
+            "- Place une référence [Source N] immédiatement après chaque phrase ou proposition contenant un fait vérifiable. Une bibliographie finale seule ne suffit pas.",
+            "- Sépare explicitement « Faits établis », « Hypothèses/scénarios » et « Choix narratifs ». Présente les hypothèses comme des scénarios conditionnels, jamais comme des faits observés.",
+            "- Vérifie la cohérence de chaque fait d'un segment à l'autre et avec le script global. Distingue les effets immédiats de la disparition de la Lune des évolutions qui prendraient des milliers ou millions d'années ; n'affirme aucune accélération brutale de la rotation terrestre sans preuve.",
+            "- N'utilise aucun chiffre spectaculaire (par exemple un facteur d'assombrissement ou une durée précise) sans source qui établit précisément ce chiffre et son contexte. Sinon, retire-le ou qualifie-le d'hypothèse non quantifiée.",
+            "- Les choix de découpage, de rythme, de ton, de palette et de style visuel restent des décisions créatives et ne nécessitent pas de citation.",
+          ] : []),
           "- Choisis toi-même le format, le ton, le style, la structure narrative et les choix visuels les plus adaptés au sujet, au public, à la durée et aux plateformes indiquées.",
           "- Ne demande jamais à l'utilisateur de choisir entre animation, images réelles ou format mixte, ni de choisir un ton, un style, un montage ou une approche créative : prends une décision argumentée à partir du contexte.",
           "- Si des recommandations ou références sont demandées, recherche-les toi-même sur le Web et cite les sources fournies ; ne demande jamais à l'utilisateur de les transmettre.",
@@ -929,7 +960,8 @@ export async function executeMissionStepWithAI(
     const referenceRequestStep = isReferenceRequestStep(step);
     const researchScopeStep = isResearchScopeStep(step);
     const projectAnalysisStep = isProjectAnalysisStep(step);
-    const requiresWebSearch = projectAnalysisStep || researchScopeStep || referenceRequestStep || (!serviceContext && (
+    const narrativeStructureStep = isNarrativeStructureStep(step);
+    const requiresWebSearch = projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -954,7 +986,9 @@ export async function executeMissionStepWithAI(
       ].join(" — ").slice(0, 1000);
       const researchQueries = projectAnalysisStep
         ? buildProjectAnalysisSearchQueries(mission, step)
-        : isDocumentaryResearchStep(step)
+        : narrativeStructureStep
+          ? buildNarrativeStructureSearchQueries(mission, step)
+          : isDocumentaryResearchStep(step)
           ? buildResearchSearchQueries(mission, step)
           : researchScopeStep
             ? buildScopeSearchQueries(mission, step)
@@ -1236,6 +1270,14 @@ export async function executeMissionStepWithAI(
                 "Vérifie que chaque source indique sa date de publication réelle ou « date non précisée » si le champ publishedDate est absent. N'invente jamais de date et ne confonds pas publication et mise à jour.",
                 "Exige un registre des licences et droits d'utilisation des contenus visuels/sonores envisagés. Une licence ne peut être marquée « vérifiée » que si les conditions officielles correspondantes sont présentes dans les résultats Web fournis ; sinon le contenu doit être explicitement marqué « non vérifié » et exclu des ressources prêtes à publier.",
                 "Une source de licence générique ne prouve pas automatiquement les droits sur chaque média précis ; contrôle les restrictions et exceptions.",
+              ]
+            : isNarrativeStructureStep(step)
+            ? [
+                "Contrôle spécifique de la structure narrative : les faits scientifiques et affirmations vérifiables doivent avoir une référence [Source n] immédiatement après chaque affirmation, et chaque URL doit correspondre exactement aux résultats Web fournis.",
+                "Vérifie que les faits établis, les hypothèses/scénarios et les choix créatifs sont clairement séparés. Une hypothèse ne doit jamais être présentée comme une observation ou une certitude.",
+                "Contrôle les contradictions entre les segments et avec le script global, notamment les changements de sens sur la rotation terrestre, les effets immédiats et les évolutions à long terme.",
+                "Refuse tout chiffre spectaculaire ou effet climatique précis qui n'est pas directement étayé par une source pertinente. Une liste de sources en fin de résultat ne remplace pas les citations placées dans le texte.",
+                "N'exige aucune citation pour les choix de découpage, de rythme, de ton ou de style visuel.",
               ]
             : isEditorialDecisionStep(step)
             ? [
