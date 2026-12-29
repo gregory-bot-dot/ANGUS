@@ -149,6 +149,20 @@ describe("Mission orchestrator", () => {
     });
   });
 
+
+  it("autorise une révision finale documentaire sans rejouer les dépendances, mais pas une action sensible", () => {
+    const done = createStep("research", "completed");
+    const final = createStep("final", "failed", ["research"]);
+    final.title = "Vérification finale et livraison";
+    final.error = "Vérification refusée : Sources non officielles et insuffisamment vérifiées.";
+    const mission = createMission([done, final], "failed");
+    expect(selectNextMissionAction(mission)).toEqual({action:"retry_revision",stepId:"final"});
+    final.requiredPermissions = ["modify"];
+    expect(selectNextMissionAction(mission)).toEqual({action:"retry_requires_approval",stepId:"final"});
+    final.requiredPermissions = ["prepare"];
+    done.status = "pending";
+    expect(selectNextMissionAction(mission)).toEqual({action:"retry_requires_approval",stepId:"final"});
+  });
   it("conserve l'approbation pour les échecs qui ne sont pas temporaires", () => {
     const mission = createMission(
       [createStep("step-001", "failed")],

@@ -10,6 +10,7 @@ export type MissionOrchestrationDecision =
   | { action: "awaiting_input"; stepId: string }
   | { action: "retry_requires_approval"; stepId: string }
   | { action: "retry_transient"; stepId: string }
+  | { action: "retry_revision"; stepId: string }
   | { action: "in_progress"; stepId: string }
   | { action: "waiting_dependencies"; stepIds: string[] }
   | { action: "paused" }
@@ -229,6 +230,20 @@ function dependenciesCompleted(
   );
 }
 
+/** Reprendre uniquement une vérification finale documentaire, jamais une action sensible. */
+export function canReviseFinalVerification(mission: Mission, step: MissionStep): boolean {
+  const safe = (candidate: MissionStep) => candidate.requiredPermissions.every(
+    permission => permission === "read" || permission === "prepare"
+  );
+  const finalSafe = mission.steps.filter(safe).at(-1);
+  return mission.status === "failed" && step.status === "failed" &&
+    finalSafe?.id === step.id && safe(step) &&
+    /vérification finale|livraison|dossier final/i.test(step.title) &&
+    /^Vérification refusée\s*:/i.test(step.error ?? "") &&
+    step.toolIds.every(tool => tool === "web.search") &&
+    dependenciesCompleted(step, mission.steps);
+}
+
 /**
  * Retourne toutes les étapes prêtes dont les dépendances
  * sont terminées. Plusieurs étapes indépendantes peuvent
@@ -351,6 +366,7 @@ export function selectNextMissionAction(
     );
 
     if (!failedStep) return { action: "failed" };
+    if (canReviseFinalVerification(mission, failedStep)) return { action: "retry_revision", stepId: failedStep.id };
     return /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(
       failedStep.error ?? ""
     )

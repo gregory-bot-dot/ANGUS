@@ -111,6 +111,7 @@ export function prepareMissionWithAgents(
 
 export {
   getReadyMissionStepIds,
+  canReviseFinalVerification,
   selectNextMissionAction,
   type MissionOrchestrationDecision,
 } from "./mission-orchestrator.js";

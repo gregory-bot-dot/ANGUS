@@ -2089,6 +2089,7 @@ describe("ANGUS — Mission step AI executor", () => {
     };
     const mock = createDatabase(mission);
     const searchWeb = vi.fn().mockResolvedValue([
+      { title: "Vidéo non scientifique", url: "https://www.youtube.com/watch?v=test", content: "Opinion non vérifiée", score: 1, publishedDate: null },
       {
         title: "NASA — Tides",
         url: "https://science.nasa.gov/moon/tides/",
@@ -2125,6 +2126,9 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(provider.generate).toHaveBeenCalledTimes(3);
     const finalPrompt = provider.generate.mock.calls[0][0].message;
     expect(finalPrompt).toContain("RÉVISION FINALE AUTONOME");
+    expect(finalPrompt).not.toContain("Vidéo non scientifique");
+    expect(searchWeb.mock.calls[0][0]).toContain("sources institutionnelles officielles");
+    expect(searchWeb.mock.calls[1][0]).toContain("publications scientifiques évaluées par les pairs");
     expect(finalPrompt.length).toBeLessThan(18000);
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES");
     expect(provider.generate.mock.calls[1][0].message).toContain("[Source 1] NASA — Tides — https://science.nasa.gov/moon/tides/");

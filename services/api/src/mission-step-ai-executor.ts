@@ -566,6 +566,23 @@ function buildResearchSearchQueries(mission: Mission, step: MissionStep): string
   ].map((query) => query.replace(/\s+/g, " ").trim().slice(0, 1000));
 }
 
+function buildFinalDeliverySearchQueries(mission: Mission, step: MissionStep): string[] {
+  const subject = `${mission.title} ${mission.objective}`.slice(0, 400);
+  const draft = mission.steps.filter(candidate =>
+    candidate.status === "completed" && candidate.id !== step.id &&
+    /script|storyboard|création du contenu/i.test(candidate.title)
+  ).at(-1);
+  const facts = draft ? (typeof draft.result === "string" ? draft.result : JSON.stringify(draft.result) ?? "").replace(/https?:\/\/[^\s]+/g, "").slice(0, 500) : "";
+  return [
+    `${subject} ${facts} sources institutionnelles officielles données scientifiques organisme public université`,
+    `${subject} ${facts} publications scientifiques évaluées par les pairs données preuves hypothèses limites`,
+  ].map(query => query.replace(/\s+/g, " ").trim().slice(0, 1000));
+}
+
+function isUnsuitableFinalSource(source: TavilySearchResult): boolean {
+  return sourceMatchesOfficialDomain(source, ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "reddit.com", "x.com", "twitter.com"]);
+}
+
 function materializeSearchCitations(
   content: string,
   sources: TavilySearchResult[],
@@ -744,8 +761,9 @@ function buildExecutionMessage(
           ...webSearchResults.flatMap((source, index) => [
             `Référence de citation : [Source ${index + 1}]`,
             `Titre : ${source.title}`,
+            ...(finalDeliveryStep ? [`Domaine / URL de provenance : ${source.url}`] : []),
             `Date de publication : ${source.publishedDate ?? "date non précisée"}`,
-            `Extrait : ${source.content.slice(0, isThemeIdentificationStep(step) ? 350 : researchScopeStep ? 600 : finalDeliveryStep ? 650 : projectAnalysisStep ? 1000 : 1500)}`,
+            `Extrait : ${source.content.slice(0, isThemeIdentificationStep(step) ? 350 : researchScopeStep ? 600 : finalDeliveryStep ? 1000 : projectAnalysisStep ? 1000 : 1500)}`,
           ]),
         ]
       : []),
@@ -758,6 +776,8 @@ function buildExecutionMessage(
     ...(finalDeliveryStep
       ? [
           "RÉVISION FINALE AUTONOME :",
+          ...(step.error?.startsWith("Vérification refusée :") ? ["MOTIF DU REFUS PRÉCÉDENT À CORRIGER : " + step.error.slice(0, 700)] : []),
+          "- Réserve les affirmations factuelles aux preuves institutionnelles, universitaires ou publications scientifiques pertinentes. Une vidéo, une discussion sociale ou une source seulement liée au sujet ne constitue pas une preuve.",
           "- Reprends les résultats de toutes les étapes préalables terminées, notamment la recherche documentaire et la création du contenu. Ne demande aucune information à l'utilisateur.",
           "- Corrige le script et le storyboard existants au lieu de recommencer la mission. Vérifie la durée, la cohérence et la distinction faits/hypothèses.",
           "- Corrige toute affirmation factuellement fausse ou trop catégorique. Si une affirmation n'est pas étayée par les sources disponibles, retire-la ou indique clairement son incertitude.",
@@ -1018,7 +1038,8 @@ export async function executeMissionStepWithAI(
     const researchScopeStep = isResearchScopeStep(step);
     const projectAnalysisStep = isProjectAnalysisStep(step);
     const narrativeStructureStep = isNarrativeStructureStep(step);
-    const requiresWebSearch = projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
+    const finalEvidenceStep = finalDeliveryStep && /vérification finale|livraison|dossier final/i.test(step.title) && (/sources?|références?|scientifiques?|documentaire/i.test(step.description) || step.toolIds.includes("web.search"));
+    const requiresWebSearch = finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -1041,7 +1062,9 @@ export async function executeMissionStepWithAI(
           : []),
         searchContext,
       ].join(" — ").slice(0, 1000);
-      const researchQueries = projectAnalysisStep
+      const researchQueries = finalEvidenceStep
+        ? buildFinalDeliverySearchQueries(mission, step)
+        : projectAnalysisStep
         ? buildProjectAnalysisSearchQueries(mission, step)
         : narrativeStructureStep
           ? buildNarrativeStructureSearchQueries(mission, step)
@@ -1071,6 +1094,7 @@ export async function executeMissionStepWithAI(
       webSearchResults = [...uniqueSources.values()]
         .filter((source) => requiredOfficialDomains.length === 0 ||
           sourceMatchesOfficialDomain(source, requiredOfficialDomains))
+        .filter(source => !finalEvidenceStep || !isUnsuitableFinalSource(source))
         .slice(0, isThemeIdentificationStep(step) ? 6 : researchScopeStep ? 9 : finalDeliveryStep ? 8 : 15);
       if (webSearchResults.length === 0) {
         const firstFailure = searchAttempts.find((attempt) => attempt.status === "rejected");
@@ -1165,7 +1189,7 @@ export async function executeMissionStepWithAI(
 
   const researchScopeStep = isResearchScopeStep(step);
   const projectAnalysisStep = isProjectAnalysisStep(step);
-  const autonomousStep = isDocumentaryResearchStep(step) ||
+  const autonomousStep = finalDeliveryStep || isDocumentaryResearchStep(step) ||
     researchScopeStep ||
     projectAnalysisStep ||
     isReferenceRequestStep(step) ||
@@ -1347,7 +1371,7 @@ export async function executeMissionStepWithAI(
             title: source.title,
             url: source.url,
             publishedDate: source.publishedDate,
-            excerpt: source.content.slice(0, 320),
+            excerpt: source.content.slice(0, finalDeliveryStep ? 1000 : 320),
           }]
         : []
     );
