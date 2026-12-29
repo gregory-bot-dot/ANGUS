@@ -1960,7 +1960,7 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(queries).toContain("youtube shorts");
     const authorPrompt = provider.generate.mock.calls[0][0].message;
     expect(authorPrompt).toContain("RÈGLE DE STRUCTURE NARRATIVE DOCUMENTAIRE");
-    expect(authorPrompt).toContain("quelques idées scientifiques utiles à l'histoire");
+    expect(authorPrompt).toContain("2 ou 3 idées scientifiques utiles à l'histoire");
     expect(authorPrompt).toContain("Respecte exactement la durée totale");
     const verifierPrompt = provider.generate.mock.calls[1][0].message;
     expect(verifierPrompt).toContain("reste simple et grand public");
