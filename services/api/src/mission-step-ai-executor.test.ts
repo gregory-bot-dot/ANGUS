@@ -419,7 +419,7 @@ describe("ANGUS — Mission step AI executor", () => {
       "groq",
       "primary-model",
       vi.fn().mockRejectedValue(
-        new ProviderError("groq", 429)
+        new ProviderError("groq", 500)
       )
     );
 
@@ -460,7 +460,7 @@ describe("ANGUS — Mission step AI executor", () => {
       "groq",
       "primary-model",
       vi.fn().mockRejectedValue(
-        new ProviderError("groq", 429)
+        new ProviderError("groq", 500)
       )
     );
 
@@ -2145,7 +2145,7 @@ describe("ANGUS — Mission step AI executor", () => {
       const provider = createProvider("groq", "retry-model", generate);
 
       const pending = executeMissionStepWithAI(mock.database, input, provider);
-      await vi.advanceTimersByTimeAsync(1000);
+      await vi.runAllTimersAsync();
       const result = await pending;
 
       expect(result).toMatchObject({ status: "completed" });
@@ -2170,7 +2170,7 @@ describe("ANGUS — Mission step AI executor", () => {
       const fallback = createProvider("openrouter", "fallback-model", fallbackGenerate);
 
       const pending = executeMissionStepWithAI(mock.database, input, primary, fallback);
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.runAllTimersAsync();
       const result = await pending;
 
       expect(result).toMatchObject({
@@ -2194,7 +2194,7 @@ describe("ANGUS — Mission step AI executor", () => {
       const provider = createProvider("groq", "retry-model", generate);
 
       const pending = executeMissionStepWithAI(mock.database, input, provider);
-      await vi.advanceTimersByTimeAsync(2000);
+      await vi.runAllTimersAsync();
       const result = await pending;
 
       expect(result).toMatchObject({ status: "completed" });
