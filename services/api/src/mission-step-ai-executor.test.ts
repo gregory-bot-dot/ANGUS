@@ -2056,7 +2056,7 @@ describe("ANGUS — Mission step AI executor", () => {
         publishedDate: null,
       }))
     );
-    const provider = createProvider("groq", "theme-model", vi.fn().mockResolvedValue("Les principaux thèmes sont les marées, les nuits et la stabilité de l'axe terrestre."));
+    const provider = createProvider("groq", "theme-model", vi.fn().mockResolvedValue("Les principaux thèmes sont les marées, les nuits et la stabilité de l'axe terrestre. [Source 1]"));
 
     const result = await executeMissionStepWithAI(
       mock.database,
