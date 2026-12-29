@@ -502,6 +502,19 @@ describe("ANGUS API — Préparation des missions", () => {
   });
 
   it("demande exactement quatre phases pour une mission de vidéo courte", async () => {
+    mocks.parseAIPlannedMission.mockReturnValue({
+      status: "ready",
+      plan: {
+        ...plan,
+        steps: [
+          { title: "Préparation et cadrage", description: "Cadrer le sujet.", skillIds: ["organisation"], dependsOn: [] },
+          { title: "Recherche documentaire", description: "Rechercher les faits.", skillIds: ["recherche"], dependsOn: [0] },
+          { title: "Création du contenu", description: "Écrire le script et le storyboard.", skillIds: ["organisation"], dependsOn: [1] },
+          { title: "Vérification finale et livraison", description: "Vérifier et livrer.", skillIds: ["organisation"], dependsOn: [2] },
+        ],
+      },
+    });
+
     await handleMissionPlanRequest(
       createRequest({
         message: "Créer une vidéo verticale de 60 secondes pour TikTok et Reels sur la disparition de la Lune.",
