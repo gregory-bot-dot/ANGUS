@@ -621,7 +621,7 @@ async function generateWithRateLimitRetry(
     return await provider.generate(request);
   } catch (error) {
     const retryMatch = error instanceof ProviderError
-      ? error.detail?.match(/try again in ([\\d.]+)s/i)
+      ? error.detail?.match(/try again in ([\d.]+)s/i)
       : null;
     if (!retryMatch) throw error;
     const delayMs = Math.min(Math.ceil(Number(retryMatch[1]) * 1000) + 250, 60000);
