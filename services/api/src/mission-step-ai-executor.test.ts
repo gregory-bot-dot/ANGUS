@@ -2123,7 +2123,9 @@ describe("ANGUS — Mission step AI executor", () => {
     );
 
     expect(provider.generate).toHaveBeenCalledTimes(3);
-    expect(provider.generate.mock.calls[0][0].message).toContain("RÉVISION FINALE AUTONOME");
+    const finalPrompt = provider.generate.mock.calls[0][0].message;
+    expect(finalPrompt).toContain("RÉVISION FINALE AUTONOME");
+    expect(finalPrompt.length).toBeLessThan(18000);
     expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES");
     expect(provider.generate.mock.calls[1][0].message).toContain("[Source 1] NASA — Tides — https://science.nasa.gov/moon/tides/");
     expect(result).toMatchObject({
