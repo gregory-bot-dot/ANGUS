@@ -358,7 +358,7 @@ describe("ANGUS — Orchestration des missions", () => {
         agentId: "planner",
         preparationOnly: true,
         retry: false,
-        verifyResult: true,
+        verifyResult: false,
         searchWeb: expect.anything(),
         loadAIHubServiceContext: expect.anything(),
       },
@@ -685,7 +685,7 @@ describe("ANGUS — Orchestration des missions", () => {
         stepId: "step-002",
         retry: true,
         preparationOnly: false,
-        verifyResult: true,
+        verifyResult: false,
       }),
       expect.any(Object),
       null
@@ -776,7 +776,7 @@ describe("ANGUS — Orchestration des missions", () => {
         stepId: "step-002",
         retry: true,
         preparationOnly: false,
-        verifyResult: true,
+        verifyResult: false,
       }),
       expect.any(Object),
       null
@@ -1150,9 +1150,11 @@ describe("ANGUS — Orchestration des missions", () => {
       { missionId: "mission-001", stepIds: ["step-001", "step-002"], userId: identity.userId }
     );
     expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(2);
-    for (const call of mocks.executeMissionStepWithAI.mock.calls) {
+    const parallelCalls = mocks.executeMissionStepWithAI.mock.calls;
+    expect(parallelCalls[0][1].verifyResult).toBe(false);
+    expect(parallelCalls[1][1].verifyResult).toBe(true);
+    for (const call of parallelCalls) {
       expect(call[1].reserved).toBe(true);
-      expect(call[1].verifyResult).toBe(true);
       expect(call[1].preparationOnly).toBe(true);
     }
   });
