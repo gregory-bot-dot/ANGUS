@@ -190,6 +190,21 @@ export async function handleMissionPlanRequest(
   const allowedSkillIds = skills.map((skill) => skill.id);
 
   const planningContext = await buildAIHubMissionPlanningContext(message, env);
+  const isShortVideoMission = /vidéo|video|tiktok|reels|shorts|format vertical|60\\s*(?:s|secondes)/i.test(message);
+  const videoWorkflowInstructions = isShortVideoMission
+    ? [
+        "",
+        "WORKFLOW VIDÉO COURTE — OBLIGATOIRE :",
+        "Crée exactement quatre étapes visibles, dans cet ordre, avec une seule étape par phase et des dépendances strictement séquentielles :",
+        "1. Préparation et cadrage : comprendre le sujet, le public, la durée, les plateformes et les livrables. Aucun développement scientifique inutile.",
+        "2. Recherche documentaire : ANGUS recherche lui-même les sources fiables avec Tavily, rassemble les faits utiles, distingue faits établis et hypothèses et conserve les titres et URL exactes des sources.",
+        "3. Création du contenu : produire un script grand public fluide et captivant ainsi qu'un storyboard/découpage adapté à la durée demandée.",
+        "4. Vérification finale et livraison : contrôler les faits et les sources, la distinction faits/hypothèses, la durée et la simplicité du script, puis réunir le dossier final.",
+        "La phase 2 doit utiliser la compétence de recherche et l'outil Web autorisé. Les phases 1, 3 et 4 ne doivent pas relancer une recherche déjà effectuée, sauf lacune factuelle précise.",
+        "Ne crée pas de sous-étapes supplémentaires. Regroupe les tâches internes dans la description de leur phase. La phase 4 est l'unique vérification globale finale.",
+        "Évite le jargon, les longues explications et l'accumulation de chiffres : quelques faits fiables suffisent pour une vidéo grand public.",
+      ]
+    : [];
   const providerRequest = {
     message: [
       message,
@@ -198,6 +213,7 @@ export async function handleMissionPlanRequest(
       "Ne demande jamais à l'utilisateur de fournir des sources, références, liens, articles, publications ou données documentaires. ANGUS effectuera lui-même les recherches Web pendant les étapes de la mission.",
       "Ne transforme jamais un besoin de recherche documentaire en question de clarification. Prévois les étapes de recherche nécessaires dans le plan.",
       "N'utilise clarificationQuestions que lorsqu'une information personnelle ou une décision de l'utilisateur est réellement indispensable pour commencer la mission et ne peut pas être raisonnablement déduite du contexte.",
+      ...videoWorkflowInstructions,
     ].join("\n"),
     mode: "mission_plan" as const,
     skills,
