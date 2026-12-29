@@ -1897,6 +1897,84 @@ describe("ANGUS — Mission step AI executor", () => {
   });
 
 
+  it("recherche les faits scientifiques et contrôle les citations et la cohérence de la structure narrative", async () => {
+    const mission = createMission();
+    mission.title = "Et si la Lune disparaissait demain ?";
+    mission.objective = "Créer une vidéo documentaire de 60 secondes pour TikTok, Reels et Shorts.";
+    mission.steps[0].title = "Définir le format vidéo et la structure narrative";
+    mission.steps[0].description = "Choisir le découpage temporel en 3 segments d'environ 20 secondes et un style mixte animation et images réelles.";
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn()
+      .mockResolvedValueOnce([{
+        title: "NASA — Moon facts",
+        url: "https://science.nasa.gov/moon/facts/",
+        content: "Informations scientifiques sur la Lune et ses effets.",
+        score: 0.98,
+        publishedDate: "2025-01-10",
+      }])
+      .mockResolvedValueOnce([{
+        title: "Étude sur les marées terrestres",
+        url: "https://example.org/tides-study",
+        content: "Étude sur les interactions gravitationnelles et les marées.",
+        score: 0.96,
+        publishedDate: "2024-06-01",
+      }])
+      .mockResolvedValueOnce([{
+        title: "YouTube Shorts guidance",
+        url: "https://support.google.com/youtube/answer/10059070",
+        content: "Conseils officiels pour les vidéos Shorts.",
+        score: 0.94,
+        publishedDate: null,
+      }]);
+    const provider = createProvider(
+      "groq",
+      "narrative-model",
+      vi.fn()
+        .mockResolvedValueOnce([
+          "## Structure en trois segments",
+          "### Segment 1 — La disparition",
+          "Fait établi : la Lune contribue aux marées terrestres [Source 1].",
+          "Hypothèse : les nuits seraient plus sombres, sans quantifier cet effet faute de mesure sourcée.",
+          "### Segment 2 — Les océans",
+          "Fait établi : les interactions gravitationnelles Terre-Lune participent aux marées [Source 2].",
+          "### Segment 3 — Le temps long",
+          "Hypothèse : sans le freinage de marée lunaire, l'évolution future de la rotation terrestre serait différente ; aucun changement brutal immédiat n'est affirmé.",
+          "Choix narratif : conclure sur les conséquences possibles à long terme.",
+        ].join("\\n"))
+        .mockResolvedValueOnce(JSON.stringify({
+          verdict: "pass",
+          feedback: "Les faits sont sourcés, les hypothèses séparées et les segments cohérents.",
+        }))
+    );
+
+    const result = await executeMissionStepWithAI(
+      mock.database,
+      { ...input, searchWeb, verifyResult: true },
+      provider
+    );
+
+    expect(searchWeb).toHaveBeenCalledTimes(3);
+    const queries = searchWeb.mock.calls.map((call) => call[0].toLowerCase()).join(" ");
+    expect(queries).toContain("disparition de la lune");
+    expect(queries).toContain("rotation terrestre");
+    expect(queries).toContain("youtube shorts");
+    const authorPrompt = provider.generate.mock.calls[0][0].message;
+    expect(authorPrompt).toContain("RÈGLE DE STRUCTURE NARRATIVE DOCUMENTAIRE");
+    expect(authorPrompt).toContain("chaque phrase ou proposition contenant un fait vérifiable");
+    expect(authorPrompt).toContain("Faits établis");
+    const verifierPrompt = provider.generate.mock.calls[1][0].message;
+    expect(verifierPrompt).toContain("Contrôle spécifique de la structure narrative");
+    expect(verifierPrompt).toContain("Contradictions entre les segments");
+    expect(result).toMatchObject({
+      status: "completed",
+      result: { verification: { status: "passed" } },
+    });
+    if (result.status === "completed") {
+      expect(result.result.content).toContain("https://science.nasa.gov/moon/facts/");
+      expect(result.result.content).toContain("https://example.org/tides-study");
+    }
+  });
+
   it("recherche les preuves, dates et licences pendant l'analyse du projet et contrôle les quatre livrables", async () => {
     const mission = createMission();
     mission.title = "Et si la Lune disparaissait demain ?";
