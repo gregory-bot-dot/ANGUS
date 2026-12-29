@@ -142,7 +142,7 @@ export class AIHubProvider implements AIProvider {
           : "AI HUB a retourné une réponse invalide.",
       );
     }
-    if (result.provider === "groq" || result.provider === "openrouter") {
+    if (result.provider === "groq" || result.provider === "openrouter" || result.provider === "gemini") {
       this.activeProviderId = result.provider;
     }
     if (typeof result.model === "string" && result.model.trim()) {
