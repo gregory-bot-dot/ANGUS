@@ -91,6 +91,7 @@ import {
 import type {
   ConversationDatabase,
 } from "./conversation-store.js";
+import { handleMissionJobRequest, processMissionJob, type MissionJobMessage } from "./mission-job-route.js";
 const API_PREFIX = "/api/v1";
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
@@ -115,6 +116,7 @@ interface ApiEnvironment {
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_TARGET_BRANCH?: string;
+  MISSION_QUEUE?: { send(message: MissionJobMessage): Promise<void> };
 }
 function errorResponse(
   code: string,
@@ -179,6 +181,7 @@ export default {
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/execute-ai$/.test(pathname);
     const isMissionAdvancePath =
       /^\/api\/v1\/missions\/[^/]+\/advance$/.test(pathname);
+    const isMissionJobPath = /^\/api\/v1\/missions\/[^/]+\/job$/.test(pathname);
     const isMissionInputPath =
       /^\/api\/v1\/missions\/[^/]+\/steps\/[^/]+\/answer$/.test(pathname);
     if (
@@ -196,6 +199,7 @@ export default {
         isMissionPlanPath ||
         isMissionReadPath ||
         isMissionAdvancePath ||
+        isMissionJobPath ||
         isMissionInputPath
       )
     ) {
@@ -215,6 +219,7 @@ export default {
                     ? "GET, POST, DELETE, OPTIONS"
                     : isProjectPath
                       ? "GET, POST, PUT, OPTIONS"
+                      : isMissionJobPath ? "GET, POST, OPTIONS"
                       : isMissionAdvancePath || isMissionInputPath || isMissionPreparationPath || isMissionPlanPath
                         ? "POST, OPTIONS"
                         : isMissionReadPath
@@ -594,6 +599,8 @@ export default {
     if (githubRepositoryFileResponse) {
       return withCors(githubRepositoryFileResponse, origin);
     }
+    const missionJobResponse = await handleMissionJobRequest(request, env);
+    if (missionJobResponse) return withCors(missionJobResponse, origin);
     const missionAdvanceResponse =
       await handleMissionAdvanceRequest(
         request,
@@ -714,5 +721,15 @@ export default {
       ),
       origin
     );
+  },
+  async queue(batch: { messages: readonly { body: MissionJobMessage; ack(): void; retry(): void }[] }, env: ApiEnvironment): Promise<void> {
+    for (const message of batch.messages) {
+      try {
+        await processMissionJob(env, message.body);
+        message.ack();
+      } catch {
+        message.retry(); // DB/queue transport failure; atomic claim prevents replay.
+      }
+    }
   },
 };
