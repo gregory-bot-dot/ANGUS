@@ -808,8 +808,13 @@ function buildExecutionMessage(
   const dependencyResults = contextSteps.flatMap((dependency) => {
     if (remainingContextChars <= 0) return [];
     const result = dependency.result;
+    // Structured evidence is supplied separately in the current source list.
+    // Avoid duplicating excerpts and consuming the dependency text budget.
+    const contextResult = result && typeof result === "object" && !Array.isArray(result) && "sources" in result && Array.isArray(result.sources)
+      ? Object.fromEntries(Object.entries(result).filter(([key]) => key !== "sources"))
+      : result;
     const serialized = shortVideoContentStep && result && typeof result === "object" && "content" in result && typeof result.content === "string"
-      ? result.content : JSON.stringify(result) ?? String(result);
+      ? result.content : JSON.stringify(contextResult) ?? String(contextResult);
     const limit = finalDeliveryStep ? Math.min(3000, remainingContextChars) :
       shortVideoContentStep ? Math.min(5500, remainingContextChars) : isThemeIdentificationStep(step) ? 1200 : 12000;
     const excerpt = serialized.slice(0, limit);
