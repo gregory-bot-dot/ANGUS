@@ -1736,7 +1736,7 @@ export async function executeMissionStepWithAI(
           `Données brutes AI Hub à contrôler : ${serviceContext}`,
           ...(serviceContext.toLowerCase().includes("open-meteo") ? ["Lien officiel Open-Meteo fourni au rédacteur : https://open-meteo.com/"] : []),
         ] : []),
-        `Résultat à vérifier : ${JSON.stringify(result)}`,
+        `Résultat à vérifier : ${JSON.stringify({ content: result.content, provider: result.provider, model: result.model })}`,
         `Sources citées à contrôler : ${JSON.stringify(buildVerifierSources(result.content))}`,
         `Instructions de vérification : ${verifier.instructions}`,
       ].join("\n"),
