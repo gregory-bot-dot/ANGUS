@@ -1252,14 +1252,31 @@ export async function executeMissionStepWithAI(
             { query: "rôle de la Lune dans les marées attraction gravitationnelle forces génératrices de marée", domains: ["shom.fr", "obspm.fr", "imcce.fr", "cnrs.fr"] },
           ]
         : finalQueries ?? researchQueries.map(query => ({ query, domains: requiredOfficialDomains }));
-      const searchAttempts = await Promise.allSettled(
+      // Reuse evidence only for final synthesis, from completed direct dependencies.
+      // Fresh research and explicit homepage requests retain their original path.
+      const inheritedSources = finalEvidenceStep && !isOfficialHomepageRequest(searchContext) &&
+        !/\b(?:nouvelles? sources?|actualis\w*|récentes?|fresh|latest)\b/i.test(step.description)
+        ? mission.steps.filter(candidate => step.dependsOn.includes(candidate.id) && candidate.status === "completed")
+          .flatMap(candidate => {
+            const result = candidate.result;
+            if (!result || typeof result !== "object" || !("sources" in result) || !Array.isArray(result.sources)) return [];
+            return (result.sources as TavilySearchResult[]).filter(source =>
+              source && typeof source.url === "string" && /^https?:\/\//i.test(source.url) &&
+              typeof source.title === "string" && typeof source.content === "string" && source.content.trim() &&
+              !isUnsuitableFinalSource(source) &&
+              (!requiredOfficialDomains.length || sourceMatchesOfficialDomain(source, requiredOfficialDomains)));
+          })
+        : [];
+      const reuseEvidence = new Set(inheritedSources.map(source => source.url)).size >= 2 &&
+        requiredOfficialDomains.every(domain => inheritedSources.some(source => sourceMatchesOfficialDomain(source, [domain])));
+      const searchAttempts = reuseEvidence ? [] : await Promise.allSettled(
         queries.map(async ({ query, domains }) => {
           const sources = await input.searchWeb!(query, domains.length ? { includeDomains: domains } : undefined);
           // Ne pas faire confiance au filtre distant seul : contrôler chaque domaine retourné.
           return domains.length ? sources.filter(source => sourceMatchesOfficialDomain(source, domains)) : sources;
         })
       );
-      const fetchedSources = searchAttempts.flatMap((attempt) =>
+      const fetchedSources = reuseEvidence ? inheritedSources : searchAttempts.flatMap((attempt) =>
         attempt.status === "fulfilled" ? attempt.value : []
       );
       const uniqueSources = new Map<string, TavilySearchResult>();
