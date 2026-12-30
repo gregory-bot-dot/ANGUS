@@ -329,3 +329,22 @@ export async function buildAIHubServiceContext(
   }
 }
 
+
+/** Return only public encyclopedia evidence for the opt-in creative discovery protocol. */
+export function creativeDiscoveryEvidence(message: string, context: string): { title: string; url: string; content: string; attribution: string; license: string }[] | undefined {
+  if (!message.startsWith("WHAT_IF_LAB_DISCOVERY_V1\n")) return undefined;
+  if (!context.startsWith("SOURCE AI HUB — Wikipedia ;")) return [];
+  const marker = "DONNÉES : ";
+  const offset = context.indexOf(marker);
+  if (offset < 0) return [];
+  try {
+    const data = JSON.parse(context.slice(offset + marker.length));
+    if (data.success !== true || data.service !== "wikipedia" || !Array.isArray(data.results)) return [];
+    return data.results.slice(0, 3).flatMap((item: Record<string, unknown>) => {
+      if (!item || typeof item.url !== "string" || typeof item.title !== "string" || typeof item.content !== "string" || !item.content.trim()) return [];
+      const url = new URL(item.url);
+      if (url.protocol !== "https:" || !["fr.wikipedia.org","en.wikipedia.org"].includes(url.hostname) || !url.pathname.startsWith("/wiki/") || url.username || url.password) return [];
+      return [{ title:item.title.slice(0,200),url:url.href,content:item.content.slice(0,1000),attribution:typeof item.attribution==="string"?item.attribution.slice(0,250):"Wikipedia",license:typeof item.license==="string"?item.license.slice(0,100):"Licence de la page à vérifier" }];
+    });
+  } catch { return []; }
+}

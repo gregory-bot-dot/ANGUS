@@ -10,7 +10,7 @@ import {
 import { AIHubProvider } from "./providers/ai-hub.js";
 import { shouldSearchWeb } from "./web-search-intent.js";
 import { searchWithTavily } from "./tavily-search.js";
-import { buildAIHubServiceContext } from "./ai-hub-services.js";
+import { buildAIHubServiceContext, creativeDiscoveryEvidence } from "./ai-hub-services.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
@@ -399,7 +399,9 @@ export default {
           );
           let webSearchContext = "";
 
-          if (shouldSearchWeb(coreRequest.message)) {
+          const creativeDraft = coreRequest.message.startsWith("WHAT IF LAB — atelier d’écriture.");
+          const creativeDiscovery = coreRequest.message.startsWith("WHAT_IF_LAB_DISCOVERY_V1\n");
+          if (!creativeDraft && !creativeDiscovery && shouldSearchWeb(coreRequest.message)) {
             try {
               const searchResults = await searchWithTavily(
                 env.DB,
@@ -423,7 +425,7 @@ export default {
                 "Ne prétends pas avoir consulté des sources récentes.";
             }
           }
-          const externalServiceContext = await buildAIHubServiceContext(
+          const externalServiceContext = creativeDraft ? "" : await buildAIHubServiceContext(
             coreRequest.message,
             env,
           );
@@ -538,6 +540,7 @@ export default {
             stage: "ai-response",
             provider: activeProvider.id,
             model: activeProvider.model,
+            ...(coreRequest.message.startsWith("WHAT_IF_LAB_DISCOVERY_V1\n") ? { creativeEvidence: creativeDiscoveryEvidence(coreRequest.message, externalServiceContext) ?? [] } : {}),
             ...(actionProposalMetadata
               ? { actionProposal: actionProposalMetadata }
               : {}),
