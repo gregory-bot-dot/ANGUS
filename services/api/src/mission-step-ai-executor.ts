@@ -497,6 +497,33 @@ function isFinalDeliveryStep(step: MissionStep): boolean {
   );
 }
 
+// A documentary deliverable is not necessarily a video dossier. In particular,
+// assembly-only steps may mention links and summaries rather than "sources".
+function isResearchDeliveryStep(mission: Mission, step: MissionStep): boolean {
+  const objective = mission.title + " " + mission.objective;
+  const task = step.title + " " + step.description;
+  return !/\b(?:script|storyboard|tiktok|reels|shorts|vid[ée]o)\b/i.test(objective) &&
+    /sources?|r[ée]f[ée]rences?|documents?/i.test(objective) &&
+    /assembl|compil|livrable final|synth[èe]se finale|livraison|rapport final/i.test(task) &&
+    /r[ée]sum[ée]|sources?|liens?|r[ée]f[ée]rences?/i.test(task);
+}
+
+function priorResearchLinks(mission: Mission, step: MissionStep): string[] {
+  // Previous text supplies search hints, never trusted source records.
+  // Prefer the most recent dependency with a complete pair.
+  const completed = mission.steps.filter(s => s.id !== step.id && s.status === "completed" &&
+    s.result && !isSourceCriteriaStep(s) && !isSearchListingStep(s));
+  for (const candidate of [...completed].reverse()) {
+    const result = candidate.result;
+    const content = typeof result === "string" ? result :
+      result && typeof result === "object" && "content" in result && typeof result.content === "string" ? result.content : "";
+    const urls = [...new Set([...content.matchAll(/\[Source\s+\d+\]\s*<?(https?:\/\/[^\s<>()\]}|*]+)/gi)]
+      .map(m => m[1].replace(/[.,;]+$/, "")))];
+    if (urls.length >= 2) return urls.slice(0, 4);
+  }
+  return [];
+}
+
 function isDocumentaryResearchStep(step: MissionStep): boolean {
   const stepText = `${step.title} ${step.description}`;
   return step.skillIds.includes("recherche") &&
@@ -787,6 +814,7 @@ function buildExecutionMessage(
 ): string {
   const finalDeliveryStep = isFinalDeliveryStep(step);
   const shortVideoContentStep = isShortVideoContentStep(mission, step);
+  const researchDeliveryStep = isResearchDeliveryStep(mission, step);
   const contextSteps = finalDeliveryStep
     ? mission.steps.filter((candidate) =>
         candidate.id !== step.id &&
@@ -902,7 +930,13 @@ function buildExecutionMessage(
     "- Si une dépendance terminée contient déjà un résultat vérifié (verification.status = passed), utilise ce résultat pour rédiger la synthèse sans relancer la recherche ; conserve ses faits et sources exactes.",
     "- Utilise les résultats des dépendances comme contexte.",
     "- Respecte les compétences fournies.",
-    ...(finalDeliveryStep
+    ...(researchDeliveryStep ? [
+      "SYNTHÈSE DOCUMENTAIRE FINALE :",
+      "- Compile les résumés déjà rédigés en un livrable directement lisible. Conserve les sources exactes retrouvées ; ne fais ni script ni storyboard.",
+      "- Présente un résumé court par source distincte, le nom de l'organisme et [Source N] immédiatement après les faits. Chaque référence doit correspondre à la liste de CETTE étape ; le serveur insère le lien exact.",
+      "- Ne produis jamais de placeholder de lien, de titre fictif ou de citation non fournie. Si une preuve manque, signale la limite."
+    ] : []),
+    ...(finalDeliveryStep && !researchDeliveryStep
       ? [
           "RÉVISION FINALE AUTONOME :",
           ...(step.error?.startsWith("Vérification refusée :") ? ["MOTIF DU REFUS PRÉCÉDENT À CORRIGER : " + step.error.slice(0, 700)] : []),
@@ -1086,6 +1120,7 @@ export async function executeMissionStepWithAI(
   const searchListingStep = isSearchListingStep(step);
   const officialLunarTideResearch = isOfficialLunarTideResearch(mission);
   const finalDeliveryStep = isFinalDeliveryStep(step);
+  const researchDeliveryStep = isResearchDeliveryStep(mission, step);
   const shortVideoContentStep = isShortVideoContentStep(mission, step);
   const requiresApproval = step.requiredPermissions.some(
     (permission) =>
@@ -1208,7 +1243,7 @@ export async function executeMissionStepWithAI(
     const projectAnalysisStep = isProjectAnalysisStep(step);
     const narrativeStructureStep = isNarrativeStructureStep(step);
     const finalEvidenceStep = finalDeliveryStep && /vérification finale|livraison|dossier final/i.test(step.title) && (/sources?|références?|scientifiques?|documentaire/i.test(step.description) || step.toolIds.includes("web.search"));
-    const requiresWebSearch = !researchPreparationStep && (searchListingStep || shortVideoContentStep || finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
+    const requiresWebSearch = !researchPreparationStep && (researchDeliveryStep || searchListingStep || shortVideoContentStep || finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -1246,7 +1281,12 @@ export async function executeMissionStepWithAI(
             : referenceRequestStep
               ? buildReferenceSearchQueries(mission, step)
               : [query];
-      const queries = officialLunarTideResearch && explicitOfficialDomains.length === 0 && !finalEvidenceStep && !shortVideoContentStep && !projectAnalysisStep
+      const preferredLinks = researchDeliveryStep ? priorResearchLinks(mission, step) : [];
+      const preferredQueries = preferredLinks.map(url => ({
+        query: `${url} ${mission.objective.slice(0, 400)}`,
+        domains: requiredOfficialDomains,
+      }));
+      const queries = preferredQueries.length > 0 ? preferredQueries : officialLunarTideResearch && explicitOfficialDomains.length === 0 && !finalEvidenceStep && !shortVideoContentStep && !projectAnalysisStep
         ? [
             { query: "Moon gravity causes ocean tides lunar solar tidal forces scientific explanation", domains: ["noaa.gov", "nasa.gov"] },
             { query: "rôle de la Lune dans les marées attraction gravitationnelle forces génératrices de marée", domains: ["shom.fr", "obspm.fr", "imcce.fr", "cnrs.fr"] },
@@ -1272,6 +1312,12 @@ export async function executeMissionStepWithAI(
           sourceMatchesOfficialDomain(source, requiredOfficialDomains))
         .filter(source => (!finalEvidenceStep && !shortVideoContentStep) || !isUnsuitableFinalSource(source))
         .slice(0, isThemeIdentificationStep(step) ? 6 : researchScopeStep ? 9 : finalDeliveryStep || shortVideoContentStep ? 8 : 15);
+      if (researchDeliveryStep && preferredLinks.length > 0) {
+        const normalize = (url: string) => url.replace(/#.*$/, "").replace(/\/$/, "");
+        const ranked = preferredLinks.flatMap(url => webSearchResults.filter(source => normalize(source.url) === normalize(url)));
+        // If two exact pages were selected earlier, do not silently substitute others.
+        webSearchResults = [...new Map(ranked.map(source => [normalize(source.url), source])).values()];
+      }
       if (webSearchResults.length === 0) {
         const firstFailure = searchAttempts.find((attempt) => attempt.status === "rejected");
         if (firstFailure?.status === "rejected") throw firstFailure.reason;
@@ -1281,10 +1327,10 @@ export async function executeMissionStepWithAI(
           ? `Aucune source n'a été trouvée sur les domaines officiels demandés : ${requiredOfficialDomains.join(", ")}.`
           : "La recherche Web n'a retourné aucune source exploitable.", "UPSTREAM_ERROR");
       }
-      if (searchListingStep && officialLunarTideResearch && /\b(?:deux|2|two)\s+sources?/i.test(mission.title + " " + mission.objective) && webSearchResults.length < 2) {
+      if ((researchDeliveryStep || (searchListingStep && officialLunarTideResearch)) && /\b(?:deux|2|two)\s+sources?/i.test(mission.title + " " + mission.objective) && webSearchResults.length < 2) {
         throw new TavilySearchError("Moins de deux pages institutionnelles ont été trouvées ; aucune source non officielle ne sera substituée.", "UPSTREAM_ERROR");
       }
-      if (!searchListingStep && isDocumentaryResearchStep(step) && !finalEvidenceStep && !shortVideoContentStep && input.enrichWebSources) {
+      if (!searchListingStep && (researchDeliveryStep || isDocumentaryResearchStep(step)) && !finalEvidenceStep && !shortVideoContentStep && input.enrichWebSources) {
         webSearchResults = await input.enrichWebSources(webSearchResults);
       }
       if (
@@ -1382,7 +1428,7 @@ export async function executeMissionStepWithAI(
 
   const researchScopeStep = isResearchScopeStep(step);
   const projectAnalysisStep = isProjectAnalysisStep(step);
-  const autonomousStep = researchPreparationStep || finalDeliveryStep || isDocumentaryResearchStep(step) ||
+  const autonomousStep = researchPreparationStep || researchDeliveryStep || finalDeliveryStep || isDocumentaryResearchStep(step) ||
     researchScopeStep ||
     projectAnalysisStep ||
     isReferenceRequestStep(step) ||
@@ -1449,12 +1495,20 @@ export async function executeMissionStepWithAI(
     };
   }
 
-  let citationMaterialization = checkpoint
+  const requiresTwoReferences = researchDeliveryStep && /\b(?:deux|2|two)\s+sources?/i.test(mission.title + " " + mission.objective);
+  const enforceResearchCount = (candidate: { content: string; error: string | null }) => {
+    if (!candidate.error && requiresTwoReferences &&
+        new Set([...candidate.content.matchAll(/\[Source\s+(\d+)\]/gi)].map(m => Number(m[1]))).size < 2) {
+      return { ...candidate, error: "Le livrable doit citer deux sources distinctes." };
+    }
+    return candidate;
+  };
+  let citationMaterialization = enforceResearchCount(checkpoint
     ? { content: checkpoint.content, error: validateSearchCitations(checkpoint.content, webSearchResults) }
     : materializeSearchCitations(content.trim(), webSearchResults,
-      researchScopeStep || (isEditorialDecisionStep(step) && !shortVideoContentStep));
+      researchScopeStep || (isEditorialDecisionStep(step) && !shortVideoContentStep && !researchDeliveryStep)));
   if (
-    finalDeliveryStep &&
+    (finalDeliveryStep || researchDeliveryStep) &&
     citationMaterialization.error &&
     executionRequest
   ) {
@@ -1481,11 +1535,11 @@ export async function executeMissionStepWithAI(
       });
       if (correctedContent.trim()) {
         content = correctedContent;
-        citationMaterialization = materializeSearchCitations(
+        citationMaterialization = enforceResearchCount(materializeSearchCitations(
           content.trim(),
           webSearchResults,
           false
-        );
+        ));
       }
     } catch {
       // The original validation error is returned below; no unverified content is accepted.
@@ -1585,7 +1639,7 @@ export async function executeMissionStepWithAI(
             title: source.title,
             url: source.url,
             publishedDate: source.publishedDate,
-            excerpt: source.content.slice(0, finalDeliveryStep ? 1000 : shortVideoContentStep ? 950 : 320),
+            excerpt: source.content.slice(0, finalDeliveryStep || researchDeliveryStep ? 1000 : shortVideoContentStep ? 950 : 320),
           }]
         : []
     );
@@ -1621,6 +1675,15 @@ export async function executeMissionStepWithAI(
         `Étape : ${step.title}`,
         `Consigne : ${step.description}`,
         `Résultat à vérifier : ${JSON.stringify(result.content)}`,
+      ].join("\n") : researchDeliveryStep ? [
+        "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
+        "Contrôle exclusivement la synthèse documentaire demandée : un résumé par source, pertinence des faits, organisme éditeur et liens exacts. Vérifie chaque affirmation contre les extraits effectivement fournis. Refuse les placeholders, citations inventées, faits non étayés et sources non officielles si demandées. N'exige aucun script, storyboard ni date inventée.",
+        "Réponds uniquement en JSON valide : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
+        `Objectif : ${mission.objective}`,
+        `Étape : ${step.title}`,
+        `Consigne : ${step.description}`,
+        `Résultat à vérifier : ${result.content}`,
+        `Sources citées à contrôler : ${JSON.stringify(buildVerifierSources(result.content))}`,
       ].join("\n") : shortVideoContentStep && !serviceContext && webSearchResults.length > 0 ? [
         "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
         "Contrôle le livrable compact, sans le réécrire. Un seul tableau script/storyboard est valable si les temps, la voix-off, les visuels et le texte à l'écran y figurent ; vérifie la durée totale, le ton et la liste des références utilisées.",
@@ -1807,7 +1870,7 @@ export async function executeMissionStepWithAI(
     }
     // Une seule réparation éditoriale bornée, puis un nouveau verdict indépendant.
     // Les étapes déjà terminées et toute action nécessitant une approbation restent inchangées.
-    if (parsed.verdict === "fail" && finalDeliveryStep && !requiresApproval && webSearchResults.length > 0 && executionRequest) {
+    if (parsed.verdict === "fail" && finalDeliveryStep && !researchDeliveryStep && !requiresApproval && webSearchResults.length > 0 && executionRequest) {
       const firstFeedback = String(parsed.feedback).slice(0, 1200);
       let repairedDraftReady = false;
       try {
