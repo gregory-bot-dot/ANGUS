@@ -5,9 +5,9 @@ import { getMission } from "./mission-store.js";
 import { transitionMissionStep } from "./mission-step-store.js";
 import { runMissionAdvance, type MissionAdvanceEnvironment } from "./mission-advance-route.js";
 
-export interface MissionJobMessage { jobId: string }
+export interface MissionJobMessage { jobId: string; attempt?: number }
 export interface MissionJobEnvironment extends MissionAdvanceEnvironment {
-  MISSION_QUEUE?: { send(message: MissionJobMessage): Promise<void> };
+  MISSION_QUEUE?: { send(message: MissionJobMessage, options?: { delaySeconds?: number }): Promise<void> };
 }
 interface JobRow {
   id: string;
@@ -148,6 +148,28 @@ export async function processMissionJob(env: MissionJobEnvironment, body: Missio
     const response = await runMissionAdvance(env, identity, row.mission_id, row.retry_step_id ?? undefined);
     const payload = await response.json() as { outcome?: string; message?: string; status?: string };
     const failed = !response.ok || payload.status === "error" || payload.outcome === "step_failed";
+    const attempt = body.attempt ?? 0;
+    if (failed && payload.outcome === "step_failed" && env.MISSION_QUEUE &&
+        Number.isInteger(attempt) && attempt >= 0 && attempt < 3) {
+      const current = await getMission(env.DB, row.user_id, row.mission_id);
+      const now = Date.now();
+      const candidate = current?.steps.find(step => step.status === "failed" &&
+        typeof step.retryNotBeforeMs === "number" && step.retryNotBeforeMs > now &&
+        step.retryNotBeforeMs <= now + 600_000 &&
+        !step.requiredPermissions.some(p => p === "modify" || p === "sensitive") &&
+        step.dependsOn.every(id => current.steps.some(dep => dep.id === id && dep.status === "completed")));
+      if (candidate && !current?.steps.some(step => step.status === "running")) {
+        const nextId = crypto.randomUUID();
+        const delaySeconds = Math.ceil((candidate.retryNotBeforeMs! - now) / 1000) + 2;
+        const scheduled = await env.DB.prepare("UPDATE ai_mission_jobs SET id = ?, retry_step_id = ?, status = 'queued', outcome = 'retry_scheduled', error = NULL, updated_at = ? WHERE id = ? AND status = 'running'")
+          .bind(nextId, candidate.id, now, row.id).run();
+        if (scheduled.meta?.changes === 1) {
+          try { await env.MISSION_QUEUE.send({ jobId: nextId, attempt: attempt + 1 }, { delaySeconds }); }
+          catch { await transitionJob(env, nextId, "queued", "failed", "enqueue_failed", "Reprise automatique indisponible. Relance manuellement."); }
+          return;
+        }
+      }
+    }
     await transitionJob(env, row.id, "running", failed ? "failed" : "completed", payload.outcome ?? null,
       failed ? (payload.message ?? "Une étape a échoué. Consulte la mission.").slice(0, 1000) : null);
   } catch {

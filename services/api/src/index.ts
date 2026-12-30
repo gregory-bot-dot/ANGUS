@@ -116,7 +116,7 @@ interface ApiEnvironment {
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_TARGET_BRANCH?: string;
-  MISSION_QUEUE?: { send(message: MissionJobMessage): Promise<void> };
+  MISSION_QUEUE?: { send(message: MissionJobMessage, options?: { delaySeconds?: number }): Promise<void> };
 }
 function errorResponse(
   code: string,

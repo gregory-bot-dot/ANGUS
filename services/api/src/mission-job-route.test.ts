@@ -34,6 +34,12 @@ function fixture() {
           row = { id, mission_id, user_id, issuer, authenticated_at, retry_step_id, created_at, updated_at, status: "queued", outcome: null, error: null };
           return { meta: { changes: 1 } };
         }
+        if (sql.startsWith("UPDATE ai_mission_jobs SET id = ?")) {
+          const [id, retry_step_id, updated_at, oldId] = values;
+          if (!row || row.id !== oldId || row.status !== "running") return { meta: { changes: 0 } };
+          row = { ...row, id, retry_step_id, updated_at, status: "queued", outcome: "retry_scheduled", error: null };
+          return { meta: { changes: 1 } };
+        }
         const [status, outcome, error, updated_at, id, from] = values;
         if (!row || row.id !== id || row.status !== from) return { meta: { changes: 0 } };
         row = { ...row, status, outcome, error, updated_at };
@@ -76,6 +82,22 @@ describe("mission background jobs", () => {
     expect(mocks.runMissionAdvance).toHaveBeenCalledTimes(1);
     const status = await handleMissionJobRequest(request("GET"), env);
     expect((await status?.json()).job).toMatchObject({ status: "completed", outcome: "mission_completed" });
+  });
+
+  it("schedules a bounded delayed retry for a safe step with a cooldown", async () => {
+    const { env, send, row } = fixture();
+    const response = await handleMissionJobRequest(request(), env);
+    const job = (await response?.json()).job;
+    mocks.runMissionAdvance.mockResolvedValueOnce(Response.json({ status: "success", outcome: "step_failed" }));
+    mocks.getMission.mockResolvedValueOnce(safeMission).mockResolvedValueOnce({
+      ...safeMission, status: "failed", steps: [{ ...safeMission.steps[0], status: "failed", retryNotBeforeMs: Date.now() + 60_000 }],
+    });
+    await processMissionJob(env, { jobId: job.id });
+    expect(row()?.status).toBe("queued");
+    expect(row()?.id).not.toBe(job.id);
+    expect(send).toHaveBeenLastCalledWith({ jobId: row()?.id, attempt: 1 }, { delaySeconds: expect.any(Number) });
+    await processMissionJob(env, { jobId: job.id });
+    expect(mocks.runMissionAdvance).toHaveBeenCalledTimes(1);
   });
 
   it("does not enqueue jobs without permission or for an inaccessible mission", async () => {
