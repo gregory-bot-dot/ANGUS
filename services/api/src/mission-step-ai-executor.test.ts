@@ -2266,6 +2266,27 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
+  it("réutilise les sources conservées sans relancer Tavily lors de la livraison finale", async () => {
+    const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+    mission.title = "Dossier documentaire sur les océans";
+    mission.objective = "Compiler un dossier documentaire sur les océans.";
+    mission.steps[0].title = "Vérification finale et livraison";
+    mission.steps[0].description = "Compiler le dossier et vérifier les sources.";
+    const sources = [
+      { title: "NOAA", url: "https://www.noaa.gov/ocean", content: "Les océans couvrent la majorité de la surface terrestre.", score: 0.99, publishedDate: null },
+      { title: "NASA", url: "https://science.nasa.gov/earth/", content: "Les océans jouent un rôle dans le climat.", score: 0.98, publishedDate: null },
+    ];
+    mission.steps[1].result = { content: "Recherche documentaire terminée.", sources };
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([]);
+    const provider = createProvider("groq", "final-model", vi.fn()
+      .mockResolvedValueOnce("Les océans couvrent la majorité de la surface terrestre. [Source 1]")
+      .mockResolvedValueOnce(JSON.stringify({ verdict: "pass", feedback: "Source pertinente." })));
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult: true }, provider);
+    expect(searchWeb).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: "completed", result: { sources, verification: { status: "passed" } } });
+  });
+
   it("répare un refus de vérification finale avec les preuves officielles puis exige un nouveau verdict", async () => {
     const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
     mission.title = "Et si la Lune disparaissait demain ?";
