@@ -93,6 +93,8 @@ export interface MissionStepAIExecutionInput {
   reserved?: boolean;
   /** Recherche Web en lecture seule, injectée par le serveur. */
   searchWeb?: (query: string, options?: TavilySearchOptions) => Promise<TavilySearchResult[]>;
+  /** Lecture directe facultative après déduplication des sources documentaires. */
+  enrichWebSources?: (sources: TavilySearchResult[]) => Promise<TavilySearchResult[]>;
   /** Services externes autorisés via AI Hub, injectés par le serveur. */
   loadAIHubServiceContext?: (message: string) => Promise<string>;
 
@@ -1226,6 +1228,9 @@ export async function executeMissionStepWithAI(
         throw new TavilySearchError(requiredOfficialDomains.length > 0
           ? `Aucune source n'a été trouvée sur les domaines officiels demandés : ${requiredOfficialDomains.join(", ")}.`
           : "La recherche Web n'a retourné aucune source exploitable.", "UPSTREAM_ERROR");
+      }
+      if (isDocumentaryResearchStep(step) && !finalEvidenceStep && !shortVideoContentStep && input.enrichWebSources) {
+        webSearchResults = await input.enrichWebSources(webSearchResults);
       }
       if (
         requiredOfficialDomains.length > 0 &&
