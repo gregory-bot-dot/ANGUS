@@ -37,7 +37,7 @@ function fixture() {
         if (sql.startsWith("UPDATE ai_mission_jobs SET id = ?")) {
           const [id, retry_step_id, updated_at, oldId] = values;
           if (!row || row.id !== oldId || row.status !== "running") return { meta: { changes: 0 } };
-          row = { ...row, id, retry_step_id, updated_at, status: "queued", outcome: "retry_scheduled", error: null };
+          row = { ...row, id, retry_step_id, updated_at, status: "queued", outcome: sql.includes("continuation_scheduled") ? "continuation_scheduled" : "retry_scheduled", error: null };
           return { meta: { changes: 1 } };
         }
         const [status, outcome, error, updated_at, id, from] = values;
@@ -76,7 +76,7 @@ describe("mission background jobs", () => {
     expect((await duplicate?.json()).job.id).toBe(job.id);
     expect(send).toHaveBeenCalledTimes(1);
     await processMissionJob(env, { jobId: job.id });
-    expect(mocks.runMissionAdvance).toHaveBeenCalledWith(env, identity, "mission", undefined);
+    expect(mocks.runMissionAdvance).toHaveBeenCalledWith(env, identity, "mission", undefined, { background: true });
     expect(row()?.status).toBe("completed");
     await processMissionJob(env, { jobId: job.id });
     expect(mocks.runMissionAdvance).toHaveBeenCalledTimes(1);
@@ -108,7 +108,33 @@ describe("mission background jobs", () => {
     await processMissionJob(env, { jobId: job.id });
     expect(row()?.status).toBe("queued");
     expect(row()?.retry_step_id).toBeNull();
+    expect(row()?.outcome).toBe("continuation_scheduled");
     expect(send).toHaveBeenLastCalledWith({ jobId: row()?.id, attempt: 0, continuation: 1 });
+  });
+
+  it("does not chain a stale ready decision after a new clarification or approval", async () => {
+    const { env, send, row } = fixture();
+    const response = await handleMissionJobRequest(request(), env);
+    const job = (await response?.json()).job;
+    mocks.runMissionAdvance.mockResolvedValueOnce(Response.json({ status: "success", outcome: "step_limit_reached", nextAction: { action: "execute", stepId: "s1" } }));
+    mocks.getMission.mockResolvedValueOnce(safeMission).mockResolvedValueOnce({
+      ...safeMission, status: "awaiting_input", steps: [{ ...safeMission.steps[0], status: "needs_input" }],
+    });
+    await processMissionJob(env, { jobId: job.id });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(row()?.status).toBe("completed");
+  });
+
+  it("allows all twenty planned steps but bounds continuation", async () => {
+    const { env, send, row } = fixture();
+    const response = await handleMissionJobRequest(request(), env);
+    const job = (await response?.json()).job;
+    mocks.runMissionAdvance.mockImplementation(async () => Response.json({ status: "success", outcome: "step_limit_reached", nextAction: { action: "execute", stepId: "s1" } }));
+    await processMissionJob(env, { jobId: job.id, continuation: 18 });
+    expect(send).toHaveBeenLastCalledWith({ jobId: row()?.id, attempt: 0, continuation: 19 });
+    await processMissionJob(env, { jobId: row()!.id, continuation: 19 });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(row()?.status).toBe("completed");
   });
 
   it("does not enqueue jobs without permission or for an inaccessible mission", async () => {

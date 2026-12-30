@@ -36,7 +36,7 @@ vi.mock("./providers/ai-hub.js", () => ({
   AIHubProvider: mocks.AIHubProvider,
 }));
 
-import { handleMissionAdvanceRequest } from "./mission-advance-route.js";
+import { handleMissionAdvanceRequest, runMissionAdvance } from "./mission-advance-route.js";
 
 const missionId = "mission-step-limit-001";
 
@@ -128,6 +128,19 @@ describe("ANGUS — Limite d'exécution des missions", () => {
         },
       })
     );
+  });
+
+  it("traite une seule étape par livraison en arrière-plan sans réserver un lot parallèle", async () => {
+    mocks.getMission.mockReset().mockResolvedValueOnce(createMission(0)).mockResolvedValueOnce(createMission(1));
+    const response = await runMissionAdvance(env, identity, missionId, undefined, { background: true });
+    const result = await response.json();
+    expect(response.status).toBe(200);
+    expect(result.outcome).toBe("step_limit_reached");
+    expect(result.executionLimit).toBe(1);
+    expect(result.processedStepIds).toEqual(["step-001"]);
+    expect(result.nextAction).toEqual({ action: "execute", stepId: "step-002" });
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+    expect(mocks.reserveReadyMissionSteps).not.toHaveBeenCalled();
   });
 
   it("limite un appel à cinq étapes et laisse la suivante prête", async () => {

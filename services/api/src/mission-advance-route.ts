@@ -154,8 +154,12 @@ export async function runMissionAdvance(
   env: MissionAdvanceEnvironment,
   identity: AuthenticatedIdentity,
   missionId: string,
-  retryStepId?: string
+  retryStepId?: string,
+  options: { background?: boolean } = {}
 ): Promise<Response> {
+  // A queue delivery executes one durable step. This avoids bursts of free-tier
+  // AI calls and gives the next delivery a fresh execution budget.
+  const executionLimit = options.background ? 1 : MAX_STEPS_PER_ADVANCE;
   let context;
 
   try {
@@ -263,10 +267,10 @@ export async function runMissionAdvance(
 
     for (
       let index = 0;
-      index < MAX_STEPS_PER_ADVANCE;
+      index < executionLimit;
       index += 1
     ) {
-      if (processedSteps.length >= MAX_STEPS_PER_ADVANCE) {
+      if (processedSteps.length >= executionLimit) {
         break;
       }
       if (!mission) {
@@ -280,10 +284,10 @@ export async function runMissionAdvance(
           (permission) => permission === "modify" || permission === "sensitive"
         );
       });
-      const remainingCapacity = MAX_STEPS_PER_ADVANCE - processedSteps.length;
+      const remainingCapacity = executionLimit - processedSteps.length;
       const batchIds = retryStepId ? [] : safeReadyIds.slice(0, Math.max(0, Math.min(
         remainingCapacity,
-        MAX_STEPS_PER_ADVANCE - currentMission.steps.filter((step) => step.status === "running").length
+        executionLimit - currentMission.steps.filter((step) => step.status === "running").length
       )));
 
       if (batchIds.length > 1) {
@@ -555,7 +559,7 @@ export async function runMissionAdvance(
     } else if (nextAction.action === "completed") {
       outcome = "mission_completed";
     } else if (
-      processedSteps.length >= MAX_STEPS_PER_ADVANCE &&
+      processedSteps.length >= executionLimit &&
       nextAction.action === "execute"
     ) {
       outcome = "step_limit_reached";
@@ -580,7 +584,7 @@ export async function runMissionAdvance(
       mission,
       nextAction: stopAction ?? nextAction,
       progress: calculateMissionProgress(mission),
-      executionLimit: retryStepId ? 1 : MAX_STEPS_PER_ADVANCE,
+      executionLimit: retryStepId ? 1 : executionLimit,
     });
   } catch (error) {
     console.error("[MISSIONS] advance failed", {
