@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
 import { AIHubProvider } from "./providers/ai-hub.js";
+import { createAIHubResearch } from "./ai-hub-research.js";
 import { registerMissionStepAIActionHandler } from "./mission-step-ai-action-handler.js";
 import {
   handleActionApprovalRequest,
@@ -11,6 +12,8 @@ import {
 import {
   handleGitHubRepositoryRequest,
 } from "./github-repository-routes.js";
+
+vi.mock("./ai-hub-research.js", () => ({ createAIHubResearch: vi.fn() }));
 
 vi.mock("./auth.js", () => ({
   authenticateRequest: vi.fn(),
@@ -752,6 +755,82 @@ describe("ANGUS API", () => {
     );
     expect(response.status).toBe(204);
     expect(response.headers.get("Access-Control-Allow-Methods")).toBe("POST, OPTIONS");
+  });
+
+
+  it("supports Flash without tools or external search, preserving existing Assistant defaults", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue({ identity: validIdentity, permissions: ["read", "modify"] });
+    const generate = vi.fn().mockResolvedValue("Réponse courte.");
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
+    });
+    const response = await exports.default.fetch(new Request("https://angus.local/api/v1/requests", {
+      method: "POST",
+      body: JSON.stringify({ message: "Cherche sur internet aujourd’hui", workMode: "flash" }),
+    }));
+    expect(response.status).toBe(200);
+    expect(generate).toHaveBeenCalledOnce();
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining("Mode Flash"),
+      skills: [], tools: [], webSearchContext: "",
+    }));
+    expect(createAIHubResearch).not.toHaveBeenCalled();
+    expect((await response.json()).metadata.workMode).toBe("flash");
+  });
+
+  it("forces explicit research via AI HUB and attaches actual source links", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
+    const generate = vi.fn().mockResolvedValue("Synthèse [Source 1].");
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider";
+      model = "test-model";
+      generate = generate;
+    });
+    const source = { title: "Source officielle", url: "https://example.org/article", content: "Faits documentés", publishedDate: null, score: 0.9 };
+    const search = vi.fn().mockResolvedValue([source, {...source, url:"javascript:alert(1)"}]);
+    vi.mocked(createAIHubResearch).mockReturnValue({ search, enrich: vi.fn() });
+    const response = await exports.default.fetch(new Request("https://angus.local/api/v1/requests", {
+      method: "POST",
+      body: JSON.stringify({ message: "Les marées", workMode: "research" }),
+    }));
+    expect(response.status).toBe(200);
+    expect(search).toHaveBeenCalledExactlyOnceWith("Les marées");
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({tools: [], webSearchContext: expect.stringContaining(source.url)}));
+    const data = await response.json();
+    expect(data.metadata.researchSources).toEqual([{title:source.title,url:source.url,publishedDate:null}]);
+    expect(data.message).toContain(source.url);
+    expect(data.message).not.toContain("javascript:");
+  });
+
+  it("does not spend generation tokens if explicit research fails", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    mockedBuildContext.mockResolvedValue(validContext);
+    const generate = vi.fn();
+    vi.mocked(AIHubProvider).mockImplementation(class {
+      id = "test-provider"; model = "test-model"; generate = generate;
+    });
+    vi.mocked(createAIHubResearch).mockReturnValue({search: vi.fn().mockRejectedValue(new Error("quota")), enrich: vi.fn()});
+    const response = await exports.default.fetch(new Request("https://angus.local/api/v1/requests", {
+      method: "POST",
+      body: JSON.stringify({message: "Les marées", workMode: "research"}),
+    }));
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("RESEARCH_UNAVAILABLE");
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown modes rather than accidentally starting a mission", async () => {
+    mockedAuthenticate.mockResolvedValue(validIdentity);
+    const response = await exports.default.fetch(new Request("https://angus.local/api/v1/requests", {
+      method: "POST",
+      body: JSON.stringify({message:"Objectif", workMode:"mission"}),
+    }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("INVALID_WORK_MODE");
   });
 
 });

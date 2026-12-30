@@ -24,8 +24,11 @@ export interface RequestImageInput {
   name?: string;
 }
 
+export type RequestWorkMode = "assistant" | "flash" | "research";
+
 export interface RequestInput {
   message: string;
+  workMode?: RequestWorkMode;
   conversationId?: string;
   images?: RequestImageInput[];
 }

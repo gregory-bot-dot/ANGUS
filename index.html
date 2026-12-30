@@ -509,6 +509,13 @@ button.repo-tree-item:active {
   line-height: 1.6;
   resize: vertical;
 }
+#chat-work-mode {
+  width: 100%; padding: 12px; border: 1px solid #8b7cff66;
+  border-radius: 12px; background: var(--panel2); color: var(--text);
+  font: inherit; font-size: 16px;
+}
+#chat-messages .chat-source-link { display:block; color:var(--teal); overflow-wrap:anywhere; margin-top:8px; }
+#chat-work-mode-help { color: var(--muted); font-size: 13px; margin: 0; line-height: 1.5; }
 #chat-form button {
   min-height: 48px;
   border-radius: 12px;
@@ -579,6 +586,14 @@ button.repo-tree-item:active {
     <p>Bonjour ! Que souhaites-tu faire aujourd'hui ?</p>
   </div>
   <form id="chat-form">
+    <label for="chat-work-mode">Mode de travail</label>
+    <select id="chat-work-mode" aria-describedby="chat-work-mode-help">
+      <option value="assistant">Assistant — conversation</option>
+      <option value="flash">Flash — réponse rapide</option>
+      <option value="research">Recherche — sources Web</option>
+      <option value="mission">Mission — travail en arrière-plan</option>
+    </select>
+    <p id="chat-work-mode-help">Conversation classique, outils autorisés selon la demande.</p>
     <textarea id="chat-input"
   placeholder="Écris ton message à ANGUS…"
   maxlength="10000" required></textarea>
@@ -872,6 +887,8 @@ mainNavigation.querySelectorAll(".nav-tab").forEach((button) => {
 
 const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
+const chatWorkMode = document.getElementById("chat-work-mode");
+const chatWorkModeHelp = document.getElementById("chat-work-mode-help");
 const chatImages = document.getElementById("chat-images");
 const chatImageStatus = document.getElementById("chat-image-status");
 const chatMessages = document.getElementById("chat-messages");
@@ -1720,6 +1737,17 @@ async function readImageAsBase64(file) {
   });
 }
 
+chatWorkMode.addEventListener("change", () => {
+  const mode = chatWorkMode.value;
+  chatWorkModeHelp.textContent = {
+    assistant: "Conversation classique, outils autorisés selon la demande.",
+    flash: "Réponse courte, sans recherche externe ni proposition d’action.",
+    research: "Recherche via AI HUB et synthèse avec les liens réellement recueillis.",
+    mission: "Prépare un plan que tu valideras avant l’exécution en arrière-plan."
+  }[mode];
+  chatForm.querySelector('button[type="submit"]').textContent = mode === "mission" ? "Ouvrir le planificateur" : "Envoyer";
+});
+
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
 
@@ -1728,6 +1756,21 @@ chatForm.addEventListener("submit", async (event) => {
     (files.length ? "Analyse cette photo et décris ce que tu observes." : "");
 
   if (!message || !auth.currentUser) return;
+  const workMode = chatWorkMode.value;
+  if (workMode === "mission") {
+    if (files.length) {
+      chatStatus.textContent = "Les photos sont traitées dans la discussion. Retire-les pour préparer une mission textuelle.";
+      return;
+    }
+    if (missionInput.value.trim() && missionInput.value.trim() !== message) {
+      chatStatus.textContent = "Un autre objectif est déjà saisi dans Missions. Termine-le ou efface-le avant de transférer ce message.";
+      return;
+    }
+    missionInput.value = message;
+    showNavigationPanel("mission-panel");
+    missionStatus.textContent = "Objectif importé. Prépare le plan pour le vérifier avant de lancer.";
+    return;
+  }
 
   if (files.length > 3) {
     chatImageStatus.textContent = "3 photos maximum.";
@@ -1779,6 +1822,7 @@ chatForm.addEventListener("submit", async (event) => {
         body: JSON.stringify({
           message,
           images,
+          workMode,
           ...(conversationId ? { conversationId } : {})
         })
       }
@@ -1802,7 +1846,9 @@ chatForm.addEventListener("submit", async (event) => {
         const item = document.createElement("p");
         item.className =
           role === "Vous" ? "chat-user" : "chat-assistant";
-        item.textContent = role + " : " + content;
+        const sources = role === "ANGUS" && Array.isArray(result.metadata?.researchSources) ? result.metadata.researchSources : [];
+        const sourceListStart = sources.length ? content.lastIndexOf("\n\nSources recueillies :\n") : -1;
+        item.textContent = role + " : " + (sourceListStart >= 0 ? content.slice(0, sourceListStart) : content);
 
         if (role === "ANGUS" && result.metadata) {
           const provider = result.metadata.provider;
@@ -1823,6 +1869,26 @@ chatForm.addEventListener("submit", async (event) => {
           }
         }
 
+        if (sources.length) {
+          const label = document.createElement("strong");
+          label.textContent = "Sources recueillies";
+          label.style.display = "block";
+          label.style.marginTop = "12px";
+          item.append(label);
+          sources.forEach((source, i) => {
+            try {
+              const url = new URL(source.url);
+              if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+              const link = document.createElement("a");
+              link.className = "chat-source-link";
+              link.href = url.href;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.textContent = "[Source " + (i + 1) + "] " + source.title;
+              item.append(link);
+            } catch {}
+          });
+        }
         chatMessages.append(item);
       }
     );

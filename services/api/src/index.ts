@@ -9,7 +9,9 @@ import {
 } from "../../../packages/core/src/skills.js";
 import { AIHubProvider } from "./providers/ai-hub.js";
 import { shouldSearchWeb } from "./web-search-intent.js";
-import { searchWithTavily } from "./tavily-search.js";
+import { searchWithTavily, type TavilySearchResult } from "./tavily-search.js";
+import { createAIHubResearch } from "./ai-hub-research.js";
+import { parseWorkMode, workModeMessage, usableResearchSources } from "./work-mode.js";
 import { buildAIHubServiceContext, creativeDiscoveryEvidence } from "./ai-hub-services.js";
 import { authenticateRequest } from "./auth.js";
 import { buildAuthenticatedContext } from "./context.js";
@@ -288,6 +290,13 @@ export default {
           origin
         );
       }
+      if (!input || typeof input !== "object" || Array.isArray(input)) {
+        return withCors(errorResponse("INVALID_REQUEST", "Corps de requête invalide.", 400), origin);
+      }
+      const workMode = parseWorkMode(input.workMode);
+      if (!workMode) {
+        return withCors(errorResponse("INVALID_WORK_MODE", "Mode inconnu. Pour une mission, utilise le planificateur.", 400), origin);
+      }
       const images = input.images ?? [];
       const allowedImageTypes = [
         "image/jpeg",
@@ -376,14 +385,14 @@ export default {
       if (result.status === "success") {
         try {
           const provider = new AIHubProvider(env, identity.userId);
-          const selectedSkills = getSkillsForMessage(
+          const selectedSkills = workMode === "assistant" ? getSkillsForMessage(
             coreRequest.message,
             context.permissions
-          );
-          const selectedTools = getToolsForSkills(
+          ) : [];
+          const selectedTools = workMode === "assistant" ? getToolsForSkills(
             selectedSkills,
             context.permissions
-          );
+          ) : [];
           const conversationHistory =
             await getConversationHistory(
               env.DB,
@@ -398,10 +407,28 @@ export default {
             coreRequest.message
           );
           let webSearchContext = "";
+          let researchSources: TavilySearchResult[] = [];
 
           const creativeDraft = coreRequest.message.startsWith("WHAT IF LAB — atelier d’écriture.");
           const creativeDiscovery = coreRequest.message.startsWith("WHAT_IF_LAB_DISCOVERY_V1\n");
-          if (!creativeDraft && !creativeDiscovery && shouldSearchWeb(coreRequest.message)) {
+          if (workMode === "research") {
+            try {
+              const research = createAIHubResearch(env, (query, options) => searchWithTavily(env.DB, identity.userId, env, query, options));
+              researchSources = usableResearchSources(await research.search(coreRequest.message.slice(0, 1000)));
+            } catch {
+              return withCors(errorResponse("RESEARCH_UNAVAILABLE", "La recherche via AI HUB est indisponible. Aucune synthèse non vérifiée n’a été générée.", 503), origin);
+            }
+            if (!researchSources.length) {
+              return withCors(errorResponse("RESEARCH_EMPTY", "Aucune source exploitable trouvée. Précise la recherche et réessaie.", 422), origin);
+            }
+            webSearchContext = researchSources.map((item, index) => [
+              `SOURCE ${index + 1}`,
+              `Titre : ${item.title}`,
+              `URL : ${item.url}`,
+              `Date : ${item.publishedDate ?? "Non précisée"}`,
+              `Contenu : ${item.content.slice(0, 1200)}`,
+            ].join("\n")).join("\n\n");
+          } else if (workMode === "assistant" && !creativeDraft && !creativeDiscovery && shouldSearchWeb(coreRequest.message)) {
             try {
               const searchResults = await searchWithTavily(
                 env.DB,
@@ -425,7 +452,7 @@ export default {
                 "Ne prétends pas avoir consulté des sources récentes.";
             }
           }
-          const externalServiceContext = creativeDraft ? "" : await buildAIHubServiceContext(
+          const externalServiceContext = workMode !== "assistant" || creativeDraft ? "" : await buildAIHubServiceContext(
             coreRequest.message,
             env,
           );
@@ -435,7 +462,7 @@ export default {
               .join("\n\n");
           }
           const providerRequest = {
-            message: coreRequest.message,
+            message: workModeMessage(workMode, coreRequest.message),
             mode: images.length > 0
               ? ("image_analysis" as const)
               : ("conversation" as const),
@@ -447,7 +474,7 @@ export default {
               name: tool.name,
               description: tool.description,
             })),
-            history: conversationHistory,
+            history: workMode === "flash" ? conversationHistory.slice(-4) : conversationHistory,
           };
           const activeProvider = provider;
           result.message = await provider.generate(providerRequest);
@@ -537,6 +564,8 @@ export default {
           }
           result.metadata = {
             ...result.metadata,
+            ...(input.workMode !== undefined ? { workMode } : {}),
+            ...(workMode === "research" ? { researchSources: researchSources.map(({title,url,publishedDate}) => ({title,url,publishedDate})) } : {}),
             stage: "ai-response",
             provider: activeProvider.id,
             model: activeProvider.model,
@@ -545,6 +574,9 @@ export default {
               ? { actionProposal: actionProposalMetadata }
               : {}),
           };
+          if (workMode === "research") {
+            result.message += "\n\nSources recueillies :\n" + researchSources.map((source, i) => `[Source ${i + 1}] ${source.title} — ${source.url}`).join("\n");
+          }
           await saveConversationMessage(
             env.DB,
             identity.userId,
