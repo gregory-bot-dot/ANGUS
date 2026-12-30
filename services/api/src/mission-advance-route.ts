@@ -109,6 +109,24 @@ export async function handleMissionAdvanceRequest(
     );
   }
 
+  // A retry is an explicit user action, not an automatic retry of any failed work.
+  let retryStepId: string | undefined;
+  try {
+    const raw = await request.text();
+    if (raw.trim()) {
+      const body = JSON.parse(raw);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).some(key => key !== "retryStepId") ||
+          (body.retryStepId !== undefined && (typeof body.retryStepId !== "string" ||
+            !body.retryStepId.trim() || body.retryStepId.length > 128 || body.retryStepId.includes("/")))) {
+        return jsonError("INVALID_RETRY_REQUEST", "Identifiant d’étape à relancer invalide.", 400);
+      }
+      retryStepId = body.retryStepId;
+    }
+  } catch {
+    return jsonError("INVALID_RETRY_REQUEST", "Demande de reprise invalide.", 400);
+  }
+
   const identity = await authenticateRequest(request, env);
 
   if (!identity) {
@@ -160,6 +178,21 @@ export async function handleMissionAdvanceRequest(
       );
     }
 
+    if (retryStepId) {
+      const retryStep = mission.steps.find(candidate => candidate.id === retryStepId);
+      if (!retryStep) return jsonError("NOT_FOUND", "Étape introuvable.", 404);
+      if (!["failed", "running", "planned"].includes(mission.status) ||
+          retryStep.status !== "failed" ||
+          mission.steps.some(candidate => candidate.status === "running") ||
+          retryStep.requiredPermissions.some(permission => permission === "modify" || permission === "sensitive") ||
+          !retryStep.dependsOn.every(id => mission!.steps.some(candidate => candidate.id === id && candidate.status === "completed"))) {
+        return jsonError("STEP_NOT_READY", "Seule une étape en échec, non sensible, avec toutes ses dépendances terminées peut être relancée.", 409);
+      }
+      if (typeof retryStep.retryNotBeforeMs === "number" && retryStep.retryNotBeforeMs > Date.now()) {
+        return jsonError("RETRY_COOLDOWN", "Reprise possible après " + new Date(retryStep.retryNotBeforeMs).toISOString() + " (UTC).", 409);
+      }
+    }
+
     // Le planificateur doit aussi affecter un agent à une étape
     // relançable après une panne temporaire du fournisseur.
     const originalMission = mission;
@@ -167,7 +200,7 @@ export async function handleMissionAdvanceRequest(
       ...mission,
       steps: mission.steps.map((step) =>
         step.status === "failed" &&
-        (/(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(step.error ?? "") || canReviseFinalVerification(originalMission, step))
+        (step.id === retryStepId || /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(step.error ?? "") || canReviseFinalVerification(originalMission, step))
           ? { ...step, status: "ready" as const }
           : step
       ),
@@ -229,7 +262,7 @@ export async function handleMissionAdvanceRequest(
         );
       });
       const remainingCapacity = MAX_STEPS_PER_ADVANCE - processedSteps.length;
-      const batchIds = safeReadyIds.slice(0, Math.max(0, Math.min(
+      const batchIds = retryStepId ? [] : safeReadyIds.slice(0, Math.max(0, Math.min(
         remainingCapacity,
         MAX_STEPS_PER_ADVANCE - currentMission.steps.filter((step) => step.status === "running").length
       )));
@@ -328,7 +361,7 @@ export async function handleMissionAdvanceRequest(
         continue;
       }
 
-      let decision = selectNextMissionAction(mission);
+      let decision = retryStepId ? { action: "retry_revision" as const, stepId: retryStepId } : selectNextMissionAction(mission);
       if (batchIds.length === 1) {
         decision = { action: "execute", stepId: batchIds[0] };
       }
@@ -477,6 +510,7 @@ export async function handleMissionAdvanceRequest(
         stopOutcome = "awaiting_input";
         break;
       }
+      if (retryStepId) break; // Exactly one explicit retry; never replay another step.
     }
 
     const nextAction = selectNextMissionAction(mission);
@@ -527,7 +561,7 @@ export async function handleMissionAdvanceRequest(
       mission,
       nextAction: stopAction ?? nextAction,
       progress: calculateMissionProgress(mission),
-      executionLimit: MAX_STEPS_PER_ADVANCE,
+      executionLimit: retryStepId ? 1 : MAX_STEPS_PER_ADVANCE,
     });
   } catch (error) {
     console.error("[MISSIONS] advance failed", {
