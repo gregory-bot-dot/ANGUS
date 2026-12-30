@@ -3,7 +3,9 @@
   "name": "angus-api",
   "main": "services/api/src/index.ts",
   "compatibility_date": "2026-12-10",
-  "compatibility_flags": ["global_fetch_strictly_public"],
+  "compatibility_flags": [
+    "global_fetch_strictly_public"
+  ],
   "vars": {
     "ANGUS_FIREBASE_PROJECT_ID": "angus-55e6d",
     "GITHUB_APP_ID": "6262912",
@@ -20,5 +22,22 @@
       "migrations_dir": "migrations"
     }
   ],
-  "keep_vars": true
+  "keep_vars": true,
+  "queues": {
+    "producers": [
+      {
+        "binding": "MISSION_QUEUE",
+        "queue": "angus-mission-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "angus-mission-jobs",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 2,
+        "max_concurrency": 1
+      }
+    ]
+  }
 }

@@ -898,6 +898,34 @@ const missionList = document.getElementById("mission-list");
 let activeMissionId = null;
 let activeMission = null;
 let missionExecutionBusy = false;
+let missionJob = null;
+let missionJobOwner = null;
+let missionPollTimer = null;
+let missionLoadSequence = 0;
+function backgroundActive(missionId) {
+  return missionJobOwner === missionId && ["queued", "running"].includes(missionJob?.status);
+}
+function jobPath(missionId) { return "/missions/" + encodeURIComponent(missionId) + "/job"; }
+function stopMissionPolling() {
+  if (missionPollTimer !== null) clearTimeout(missionPollTimer);
+  missionPollTimer = null;
+}
+function scheduleMissionPoll(missionId) {
+  stopMissionPolling();
+  if (activeMissionId !== missionId || document.hidden || !backgroundActive(missionId)) return;
+  missionPollTimer = setTimeout(() => loadMission(missionId), 4000);
+}
+function missionJobStatus(job) {
+  if (!job) return "";
+  if (job.status === "queued") return "Mission enregistrée en arrière-plan. Tu peux quitter cette page.";
+  if (job.status === "running") return "ANGUS travaille en arrière-plan. Tu peux quitter cette page.";
+  if (job.status === "interrupted") return "Le travail précédent est interrompu. Récupère la mission si le bouton apparaît.";
+  if (job.status === "failed") return job.error || "Une étape a échoué. Les résultats sont conservés.";
+  if (job.outcome === "mission_completed") return "Mission terminée.";
+  if (job.outcome === "awaiting_input") return "ANGUS attend des précisions.";
+  if (job.outcome === "action_execution_required") return "Une approbation est nécessaire.";
+  return "Traitement terminé. Tu peux continuer la mission si des étapes restent à traiter.";
+}
 
 const missionApi = "https://angus-api.pasquet-gregory.workers.dev/api/v1";
 
@@ -988,7 +1016,7 @@ function renderMission(mission, details = {}) {
       retryButton.dataset.missionRetry = "true";
       retryButton.dataset.stepId = step.id;
       const cooling = Number.isFinite(step.retryNotBeforeMs) && step.retryNotBeforeMs > Date.now();
-      retryButton.disabled = missionExecutionBusy || cooling;
+      retryButton.disabled = missionExecutionBusy || cooling || backgroundActive(mission.id);
       if (cooling) card.append(missionElement("small", "mission-muted", "Reprise possible après " + new Date(step.retryNotBeforeMs).toLocaleString("fr-FR") + " · Actualise ensuite."));
       retryButton.addEventListener("click", () => retryMissionStep(mission.id, step.id));
       card.append(retryButton);
@@ -1044,10 +1072,20 @@ function renderMission(mission, details = {}) {
       step.status === "awaiting_approval" || step.status === "needs_input"
     );
   missionRunButton.hidden = terminal || mission.status === "awaiting_approval";
-  missionRunButton.disabled = terminal || waiting || missionExecutionBusy;
+  missionRunButton.disabled = terminal || waiting || missionExecutionBusy || backgroundActive(mission.id);
   missionRunButton.textContent = mission.status === "running"
     ? "Continuer la mission"
     : "Valider le plan et lancer";
+  if (details.canRecover) {
+    const recover = missionElement("button", "mission-retry-button", "Récupérer le traitement interrompu");
+    recover.type = "button";
+    recover.disabled = missionExecutionBusy || backgroundActive(mission.id);
+    recover.addEventListener("click", async () => {
+      if (!confirm("Marquer les étapes interrompues comme échouées pour permettre leur reprise ? Les étapes terminées seront conservées.")) return;
+      await startMissionJob(mission.id, { recover: true });
+    });
+    missionSteps.append(recover);
+  }
   if (mission.status === "failed" && missionSteps.querySelector("[data-mission-retry]")) {
     missionStatus.textContent = "Tu peux relancer uniquement l’étape échouée. Les résultats déjà terminés sont conservés.";
   } else if (mission.status === "awaiting_approval" ||
@@ -1083,6 +1121,10 @@ async function loadMissionList() {
         try {
           await missionRequest("/missions/" + encodeURIComponent(mission.id), { method: "DELETE" });
           if (activeMissionId === mission.id) {
+            stopMissionPolling();
+            ++missionLoadSequence;
+            missionJob = null;
+            missionJobOwner = null;
             activeMissionId = null;
             activeMission = null;
             missionCurrent.hidden = true;
@@ -1103,15 +1145,38 @@ async function loadMissionList() {
 }
 
 async function loadMission(missionId) {
-  missionStatus.textContent = "Chargement de la mission…";
+  stopMissionPolling();
+  const sequence = ++missionLoadSequence;
+  activeMissionId = missionId;
+  if (missionJobOwner !== missionId) {
+    missionJob = null;
+    missionJobOwner = missionId;
+  }
   try {
-    const result = await missionRequest("/missions/" + encodeURIComponent(missionId));
-    renderMission(result.mission, result);
-    missionStatus.textContent = "Mission actualisée.";
+    const [result, jobResult] = await Promise.all([
+      missionRequest("/missions/" + encodeURIComponent(missionId)),
+      missionRequest(jobPath(missionId)).catch(error => ({ jobError: error.message }))
+    ]);
+    if (sequence !== missionLoadSequence || activeMissionId !== missionId) return;
+    if (!jobResult.jobError) missionJob = jobResult.job;
+    renderMission(result.mission, { ...result, canRecover: jobResult.canRecover });
+    const text = missionJobStatus(missionJob);
+    if (jobResult.jobError) missionStatus.textContent = "Suivi en arrière-plan indisponible : " + jobResult.jobError;
+    else if (text) missionStatus.textContent = text;
+    else if (result.mission.steps.some(step => step.status === "running")) missionStatus.textContent = "Une étape est en cours. Si elle reste bloquée, actualise plus tard pour la récupérer.";
+    else if (result.mission.status !== "failed" && result.mission.status !== "awaiting_approval" && result.mission.status !== "awaiting_input") missionStatus.textContent = "Mission actualisée.";
+    scheduleMissionPoll(missionId);
   } catch (error) {
+    if (sequence !== missionLoadSequence) return;
     missionStatus.textContent = error.message;
+    scheduleMissionPoll(missionId);
   }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopMissionPolling();
+  else if (activeMissionId && auth.currentUser) loadMission(activeMissionId);
+});
 
 missionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1130,6 +1195,10 @@ missionForm.addEventListener("submit", async (event) => {
         " Ajoute tes réponses à l'objectif puis relance la préparation.";
       return;
     }
+    stopMissionPolling();
+    ++missionLoadSequence;
+    missionJob = null;
+    missionJobOwner = result.mission.id;
     renderMission(result.mission, result);
     missionStatus.textContent =
       "Plan préparé et enregistré. Vérifie les étapes avant de lancer la mission.";
@@ -1141,73 +1210,34 @@ missionForm.addEventListener("submit", async (event) => {
   }
 });
 
-async function retryMissionStep(missionId, stepId) {
-  if (missionExecutionBusy || activeMissionId !== missionId) return;
+async function startMissionJob(missionId, body = {}) {
+  if (missionExecutionBusy || activeMissionId !== missionId || backgroundActive(missionId)) return;
   missionExecutionBusy = true;
   missionRunButton.disabled = true;
   missionSteps.querySelectorAll("[data-mission-retry]").forEach(button => button.disabled = true);
-  missionStatus.textContent = "ANGUS relance uniquement cette étape…";
-  let result;
+  missionStatus.textContent = "Enregistrement de la mission…";
   let failure;
   try {
-    result = await missionRequest(
-      "/missions/" + encodeURIComponent(missionId) + "/advance",
-      { method: "POST", body: JSON.stringify({ retryStepId: stepId }) }
-    );
-  } catch (error) {
-    failure = error.message;
-  } finally {
-    missionExecutionBusy = false;
-  }
+    const result = await missionRequest(jobPath(missionId), { method: "POST", body: JSON.stringify(body) });
+    if (activeMissionId === missionId) {
+      missionJobOwner = missionId;
+      missionJob = result.job ?? null;
+      missionStatus.textContent = missionJobStatus(missionJob) || "Traitement récupéré. Relance l’étape échouée.";
+    }
+  } catch (error) { failure = error.message; }
+  finally { missionExecutionBusy = false; }
   if (activeMissionId === missionId) {
     await loadMission(missionId);
-    missionStatus.textContent = failure || (result?.outcome === "step_failed"
-      ? "L’étape a de nouveau échoué. Les résultats terminés sont conservés."
-      : result?.outcome === "mission_completed"
-        ? "Mission terminée."
-        : result?.outcome === "awaiting_input"
-          ? "ANGUS attend des précisions pour cette étape."
-          : "Étape relancée avec succès. Tu peux continuer la mission.");
+    if (failure) missionStatus.textContent = failure;
   }
   await loadMissionList();
 }
 
-missionRunButton.addEventListener("click", async () => {
-  if (!activeMissionId || missionExecutionBusy) return;
-  missionExecutionBusy = true;
-  missionRunButton.disabled = true;
-  missionSteps.querySelectorAll("[data-mission-retry]").forEach(button => button.disabled = true);
-  missionStatus.textContent = "ANGUS orchestre la mission et vérifie les résultats…";
-  try {
-    const result = await missionRequest(
-      "/missions/" + encodeURIComponent(activeMissionId) + "/advance",
-      { method: "POST" }
-    );
-    missionExecutionBusy = false;
-    await loadMission(activeMissionId);
-    if (result.outcome === "mission_completed") {
-      missionStatus.textContent = "Mission terminée. Les résultats des étapes ont été vérifiés.";
-    } else if (result.outcome === "action_execution_required") {
-      missionStatus.textContent = "Une étape nécessite une approbation avant toute action sensible.";
-    } else if (result.outcome === "step_failed") {
-      missionStatus.textContent = "Une étape a échoué. Utilise « Relancer cette étape » pour conserver les résultats précédents."
-    } else if (result.outcome === "awaiting_input") {
-      missionStatus.textContent = "ANGUS a besoin de précisions. Réponds aux questions affichées pour poursuivre.";
-    } else {
-      missionStatus.textContent =
-        `Traitement effectué · mode ${result.collaborationMode || "automatique"} · résultat : ${result.outcome || "en cours"}. Tu peux continuer la mission si des étapes restent à traiter.`;
-    }
-    await loadMissionList();
-  } catch (error) {
-    missionStatus.textContent = error.message;
-  } finally {
-    missionExecutionBusy = false;
-    missionRunButton.disabled = !activeMission || ["completed", "failed", "cancelled", "awaiting_approval", "awaiting_input"].includes(activeMission.status) || activeMission.steps.some(step => step.status === "awaiting_approval" || step.status === "needs_input");
-    missionSteps.querySelectorAll("[data-mission-retry]").forEach(button => {
-      const step = activeMission?.steps.find(item => item.id === button.dataset.stepId);
-      if (step) button.disabled = Number.isFinite(step.retryNotBeforeMs) && step.retryNotBeforeMs > Date.now();
-    });
-  }
+async function retryMissionStep(missionId, stepId) {
+  await startMissionJob(missionId, { retryStepId: stepId });
+}
+missionRunButton.addEventListener("click", () => {
+  if (activeMissionId) startMissionJob(activeMissionId);
 });
 
 missionRefreshButton.addEventListener("click", () => {
@@ -1219,6 +1249,10 @@ missionListClear.addEventListener("click", async () => {
   try {
     const result = await missionRequest("/missions", { method: "DELETE" });
     if (activeMission && activeMission.status !== "running") {
+      stopMissionPolling();
+      ++missionLoadSequence;
+      missionJob = null;
+      missionJobOwner = null;
       activeMissionId = null;
       activeMission = null;
       missionCurrent.hidden = true;
