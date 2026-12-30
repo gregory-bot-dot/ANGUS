@@ -1,5 +1,6 @@
 
 import { authenticateRequest } from "./auth.js";
+import type { AuthenticatedIdentity } from "../../../packages/contracts/src/index.js";
 import { buildAuthenticatedContext } from "./context.js";
 import type { PermissionsDatabase } from "./permissions.js";
 import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
@@ -27,7 +28,7 @@ import {
   type MissionStepAIExecutionDatabase,
 } from "./mission-step-ai-executor.js";
 
-interface MissionAdvanceEnvironment {
+export interface MissionAdvanceEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
   DB: PermissionsDatabase
     & MissionDatabase
@@ -36,6 +37,7 @@ interface MissionAdvanceEnvironment {
   AI_PROVIDER_ENCRYPTION_KEY?: string;
   AI_HUB_API_URL?: string;
   AI_HUB_SERVICE_TOKEN?: string;
+  MISSION_QUEUE?: { send(message: { jobId: string }): Promise<void> };
 }
 
 const ROUTE_PATTERN =
@@ -137,6 +139,23 @@ export async function handleMissionAdvanceRequest(
     );
   }
 
+  if (env.MISSION_QUEUE) {
+    try {
+      const current = await env.DB.prepare("SELECT id FROM ai_mission_jobs WHERE user_id = ? AND mission_id = ? AND status IN ('queued','running')")
+        .bind(identity.userId, missionId).all<{id:string}>();
+      if (current.results?.length) return jsonError("BACKGROUND_ACTIVE", "Une mission est déjà en cours en arrière-plan.", 409);
+    } catch { return jsonError("MISSION_JOB_UNAVAILABLE", "Suivi de mission indisponible.", 503); }
+  }
+  return runMissionAdvance(env, identity, missionId, retryStepId);
+}
+
+/** Internal entry point for authenticated HTTP requests and trusted queue jobs. */
+export async function runMissionAdvance(
+  env: MissionAdvanceEnvironment,
+  identity: AuthenticatedIdentity,
+  missionId: string,
+  retryStepId?: string
+): Promise<Response> {
   let context;
 
   try {
