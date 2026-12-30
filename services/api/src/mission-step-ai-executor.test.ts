@@ -2443,4 +2443,55 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(generate.mock.calls[2][0].message).not.toContain("RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS");
   });
 
+  it("assemble les deux résumés avec les liens exacts déjà sélectionnés, même sans outil web déclaré", async () => {
+    const mission = createMission({ dependsOn: ["step-dependency"], dependencyStatus: "completed", stepStatus: "failed" });
+    mission.title = "Recherche de deux sources scientifiques officielles sur le rôle de la Lune dans les marées";
+    mission.objective = "Identifier, consulter et résumer deux sources scientifiques officielles sur la Lune et les marées, avec les liens exacts.";
+    mission.steps[0].title = "Assembler le livrable final";
+    mission.steps[0].description = "Compiler les deux résumés et les liens dans le format demandé, prêt à être remis à l'utilisateur.";
+    mission.steps[0].error = "Vérification refusée : Les liens ne sont pas fournis.";
+    mission.steps[1].title = "Résumer les pages";
+    mission.steps[1].result = { content: "NOAA : la gravité lunaire influence les marées. [Source 1] https://www.noaa.gov/test-tides\nNASA : attraction différentielle. [Source 2] https://science.nasa.gov/test-tides", provider: "groq", model: "test" };
+    const sources = [
+      { title: "NASA", url: "https://science.nasa.gov/test-tides", content: "Attraction différentielle.", score: 0.9, publishedDate: null },
+      { title: "NOAA", url: "https://www.noaa.gov/test-tides", content: "La gravité lunaire influence les marées.", score: 0.9, publishedDate: null },
+      { title: "Autre", url: "https://www.noaa.gov/unrelated", content: "Autre page.", score: 1, publishedDate: null },
+    ];
+    const searchWeb = vi.fn().mockResolvedValue(sources);
+    const generate = vi.fn()
+      .mockResolvedValueOnce("NOAA : [lien] ; NASA : [lien]")
+      .mockResolvedValueOnce("NOAA : la gravité lunaire influence les marées. [Source 1]\nNASA : attraction différentielle. [Source 2]")
+      .mockResolvedValueOnce(JSON.stringify({ verdict: "pass", feedback: "Les deux résumés correspondent aux extraits." }));
+    const provider = createProvider("groq", "test", generate);
+    const mock = createDatabase(mission);
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, retry: true, verifyResult: true }, provider);
+    expect(result).toMatchObject({ status: "completed", result: { verification: { status: "passed" } } });
+    expect(JSON.stringify(result)).toContain("[Source 1] https://www.noaa.gov/test-tides");
+    expect(JSON.stringify(result)).toContain("[Source 2] https://science.nasa.gov/test-tides");
+    expect(JSON.stringify(result)).not.toContain("unrelated");
+    expect(searchWeb).toHaveBeenCalledTimes(2);
+    expect(searchWeb.mock.calls[0][0]).toContain("https://www.noaa.gov/test-tides");
+    expect(generate.mock.calls[0][0].message).toContain("SYNTHÈSE DOCUMENTAIRE FINALE");
+    expect(generate.mock.calls[2][0].message).toContain("Contrôle exclusivement la synthèse documentaire");
+    expect(mock.getMission().steps[1].status).toBe("completed");
+  });
+
+  it("ne livre pas un résumé à deux sources si une des pages précédemment sélectionnées ne peut pas être retrouvée", async () => {
+    const mission = createMission({ dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+    mission.title = "Recherche de deux sources scientifiques officielles";
+    mission.objective = "Résumer deux sources scientifiques officielles sur les marées de la Lune.";
+    mission.steps[0].title = "Assembler le livrable final";
+    mission.steps[0].description = "Compiler les deux résumés et les liens.";
+    mission.steps[1].result = { content: "[Source 1] https://www.noaa.gov/test-tides\n[Source 2] https://science.nasa.gov/test-tides" };
+    const searchWeb = vi.fn().mockResolvedValue([
+      { title: "NOAA", url: "https://www.noaa.gov/test-tides", content: "Marées.", score: 0.9, publishedDate: null },
+      { title: "Autre", url: "https://www.noaa.gov/unrelated", content: "Autre.", score: 1, publishedDate: null },
+    ]);
+    const generate = vi.fn();
+    const provider = createProvider("groq", "test", generate);
+    const result = await executeMissionStepWithAI(createDatabase(mission).database, { ...input, searchWeb, verifyResult: true }, provider);
+    expect(result.status).toBe("failed");
+    expect(generate).not.toHaveBeenCalled();
+  });
+
 });
