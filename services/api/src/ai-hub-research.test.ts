@@ -10,6 +10,8 @@ describe("AI HUB managed documentary research",()=>{
     const calls:Record<string,unknown>[]=[];
     const fetcher=vi.fn(async (url:string,options:RequestInit)=>{
       expect((options.headers as Record<string,string>).Authorization).toBe("Bearer test-only");
+      // Cloudflare Workers without fetch_redirect_error reject redirect:"error".
+      if(options.redirect!=="manual")throw new TypeError("Invalid redirect value");
       if(url.endsWith("/services"))return Response.json({managed_tavily:{state:"enabled",service_id:"tavily-owner"}});
       const body=JSON.parse(String(options.body));calls.push(body);
       return Response.json({results:body.action==="research-search"?[{...source,published_date:null}]:[{url:source.url,content:"Texte officiel"},{url:"https://other.example/",content:"Ignore"}]});
@@ -36,5 +38,28 @@ describe("AI HUB managed documentary research",()=>{
   it("keeps snippets on failed optional extraction",async()=>{
     vi.stubGlobal("fetch",vi.fn(async(url:string)=>url.endsWith("/services")?Response.json({managed_tavily:{state:"enabled",service_id:"id"}}):new Response("",{status:429})));
     expect(await createAIHubResearch(env,async()=>[]).enrich([source])).toEqual([source]);
+  });
+  it("rejects redirect responses at discovery and execution without following or invoking legacy",async()=>{
+    const legacy=vi.fn(async()=>[source]);
+    for(const status of [301,302,303,307,308]){
+      const redirect=()=>new Response(null,{status,headers:{Location:"https://other.example/"}});
+      const fetcher=vi.fn(async(_url:string,options:RequestInit)=>{expect(options.redirect).toBe("manual");return redirect()});
+      vi.stubGlobal("fetch",fetcher);
+      await expect(createAIHubResearch(env,legacy).search("Lune")).rejects.toMatchObject({code:"UPSTREAM_ERROR",message:expect.stringContaining("Redirection AI HUB refusée")});
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      const execute=vi.fn(async(url:string,options:RequestInit)=>{expect(options.redirect).toBe("manual");return url.endsWith("/services")?Response.json({managed_tavily:{state:"enabled",service_id:"id"}}):redirect()});
+      vi.stubGlobal("fetch",execute);
+      await expect(createAIHubResearch(env,legacy).search("Lune")).rejects.toMatchObject({code:"UPSTREAM_ERROR",message:expect.stringContaining("Redirection AI HUB refusée")});
+      expect(execute).toHaveBeenCalledTimes(2);
+    }
+    expect(legacy).not.toHaveBeenCalled();
+  });
+  it("distinguishes registry timeouts from network failures without using another key",async()=>{
+    const legacy=vi.fn(async()=>[source]);
+    vi.stubGlobal("fetch",vi.fn(async()=>{throw new DOMException("timeout","TimeoutError")}));
+    await expect(createAIHubResearch(env,legacy).search("Lune")).rejects.toMatchObject({code:"TIMEOUT"});
+    vi.stubGlobal("fetch",vi.fn(async()=>{throw new TypeError("network detail with secret")}));
+    await expect(createAIHubResearch(env,legacy).search("Lune")).rejects.toMatchObject({code:"UPSTREAM_ERROR",message:expect.not.stringContaining("secret")});
+    expect(legacy).not.toHaveBeenCalled();
   });
 });

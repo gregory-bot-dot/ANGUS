@@ -6,6 +6,7 @@ function normalizedURL(value:unknown):string|null {
   try { const url=new URL(value);if(url.protocol!=="https:"||url.username||url.password)return null;url.hash="";return url.href; }catch{return null;}
 }
 function error(status:number){
+  if(status>=300&&status<400)return new TavilySearchError("Redirection AI HUB refusée (HTTP "+status+"). Aucun autre compte appelé.","UPSTREAM_ERROR");
   return new TavilySearchError(status===429?"Quota Tavily AI HUB atteint. Aucun recours à une autre clé.":status===403?"Recherche Tavily centralisée non autorisée dans AI HUB.":"Recherche centralisée AI HUB indisponible (HTTP "+status+").",status===429?"RATE_LIMITED":status===403?"NOT_ACTIVE":"UPSTREAM_ERROR");
 }
 // One discovery per advance request. The old independent connection remains
@@ -18,7 +19,7 @@ export function createAIHubResearch(env:ResearchEnvironment,legacy:LegacySearch)
     if(!selected)selected=(async()=>{
       if(!base||!token)return null;
       let response:Response;
-      try{response=await fetch(base+"/api/v1/apps/angus/services",{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(8000),redirect:"error"});}catch{throw new TavilySearchError("Registre AI HUB indisponible ; aucune autre clé n’est utilisée.","UPSTREAM_ERROR");}
+      try{response=await fetch(base+"/api/v1/apps/angus/services",{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(8000),redirect:"manual"});}catch(e){const timeout=e instanceof Error&&(e.name==="TimeoutError"||e.name==="AbortError");throw new TavilySearchError(timeout?"Délai du registre AI HUB dépassé ; aucune autre clé n’est utilisée.":"Connexion au registre AI HUB impossible (réseau) ; aucune autre clé n’est utilisée.",timeout?"TIMEOUT":"UPSTREAM_ERROR");}
       if(!response.ok)throw error(response.status);
       const data=await response.json() as {managed_tavily?:{state?:string;service_id?:string}};
       if(!data.managed_tavily||data.managed_tavily.state==="not_configured")return null;
@@ -29,7 +30,7 @@ export function createAIHubResearch(env:ResearchEnvironment,legacy:LegacySearch)
   };
   const call=async(id:string,payload:Record<string,unknown>,timeout:number)=>{
     let response:Response;
-    try{response=await fetch(base+"/api/v1/apps/angus/services/execute",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({service_id:id,...payload}),signal:AbortSignal.timeout(timeout),redirect:"error"});}catch(e){throw new TavilySearchError("Délai ou réseau AI HUB indisponible ; aucun autre compte appelé.",e instanceof Error&&(e.name==="TimeoutError"||e.name==="AbortError")?"TIMEOUT":"UPSTREAM_ERROR");}
+    try{response=await fetch(base+"/api/v1/apps/angus/services/execute",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({service_id:id,...payload}),signal:AbortSignal.timeout(timeout),redirect:"manual"});}catch(e){throw new TavilySearchError("Délai ou réseau AI HUB indisponible ; aucun autre compte appelé.",e instanceof Error&&(e.name==="TimeoutError"||e.name==="AbortError")?"TIMEOUT":"UPSTREAM_ERROR");}
     if(!response.ok){if(response.status===429)rateLimited=true;throw error(response.status);}
     const data=await response.json() as {results?:Array<Record<string,unknown>>};
     if(!Array.isArray(data.results))throw new TavilySearchError("Résultats AI HUB invalides.","UPSTREAM_ERROR");
