@@ -681,8 +681,8 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(searchWeb).toHaveBeenCalledTimes(2);
     expect(searchWeb.mock.calls[0][1]).toEqual({ includeDomains: ["noaa.gov", "nasa.gov"] });
     expect(searchWeb.mock.calls[1][1]).toEqual({ includeDomains: ["shom.fr", "obspm.fr", "imcce.fr", "cnrs.fr"] });
-    expect(provider.generate).toHaveBeenCalledTimes(1);
-    expect(provider.generate.mock.calls[0][0].message).toContain("liste de pages candidates");
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ result: { verification: { provider: "angus", model: "deterministic-link-check" } } });
   });
 
   it("prépare les requêtes sans appeler le registre ni Tavily et sans exiger de citations", async () => {

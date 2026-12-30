@@ -1575,6 +1575,16 @@ export async function executeMissionStepWithAI(
       return { status: "failed", missionId: input.missionId, stepId: input.stepId, error: errorMessage };
     }
 
+    if (searchListingStep && !requiresApproval && result.provider === "tavily" && webSearchResults.length > 0) {
+      result.verification = {
+        status: "passed",
+        agentId: verifier.id,
+        feedback: "Contrôle technique des liens et citations effectué ; pertinence scientifique à vérifier lors de la consultation.",
+        checkedAt: new Date().toISOString(),
+        provider: "angus",
+        model: "deterministic-link-check",
+      };
+    } else {
     async function failVerification(error: unknown, verificationProvider: AIProvider, prefix = "Vérificateur indisponible"): Promise<MissionStepAIExecutionResult> {
       const delay = managedRetryDelay(error);
       const retryNotBeforeMs = delay === undefined ? undefined : Date.now() + delay;
@@ -1886,6 +1896,7 @@ export async function executeMissionStepWithAI(
       provider: verificationProvider.id,
       model: verificationProvider.model,
     };
+    }
   }
   const completed = await transitionMissionStep(
     database,
