@@ -638,6 +638,44 @@ describe("ANGUS — Mission step AI executor", () => {
   });
 
 
+  it("prépare les requêtes sans appeler le registre ni Tavily et sans exiger de citations", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.title = "Recherche de deux sources scientifiques officielles sur le rôle de la Lune dans les marées";
+    mission.objective = "Identifier, consulter et résumer deux sources scientifiques officielles.";
+    mission.steps[0].title = "Formuler les requêtes de recherche";
+    mission.steps[0].description = 'Déterminer les termes de recherche pertinents (ex. "Moon tidal forces official scientific source", "NASA lunar tides") afin de cibler des documents scientifiques officiels.';
+    mission.steps[0].skillIds = ["recherche"];
+    const mock = createDatabase(mission);
+    const provider = createProvider("groq", "research-model", vi.fn()
+      .mockResolvedValueOnce("- Moon tidal forces site:noaa.gov\n- NASA lunar tides")
+      .mockResolvedValueOnce(JSON.stringify({ verdict: "pass", feedback: "Requêtes pertinentes." })));
+    const searchWeb = vi.fn().mockRejectedValue(new Error("Ne doit pas être appelé"));
+    const loadAIHubServiceContext = vi.fn().mockRejectedValue(new Error("Ne doit pas être appelé"));
+    const result = await executeMissionStepWithAI(mock.database, {
+      ...input, searchWeb, loadAIHubServiceContext, verifyResult: true,
+    }, provider);
+    expect(result).toMatchObject({ status: "completed", result: { verification: { status: "passed" } } });
+    expect(searchWeb).not.toHaveBeenCalled();
+    expect(loadAIHubServiceContext).not.toHaveBeenCalled();
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+    expect(provider.generate.mock.calls[0][0].message).toContain("PRÉPARATION DES REQUÊTES UNIQUEMENT");
+    expect(provider.generate.mock.calls[1][0].message).toContain("N'exige aucune citation bibliographique");
+  });
+
+  it("maintient les citations obligatoires pour la recherche documentaire réelle", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Effectuer la recherche documentaire";
+    mission.steps[0].description = "Collecter deux sources scientifiques officielles sur les marées.";
+    const mock = createDatabase(mission);
+    const provider = createProvider("groq", "research-model", vi.fn().mockResolvedValue("Synthèse sans référence."));
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title: "Documentation officielle", url: "https://example.com/tides", content: "Extrait scientifique", score: 0.95, publishedDate: null,
+    }]);
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult: true }, provider);
+    expect(searchWeb).toHaveBeenCalled();
+    expect(result).toMatchObject({ status: "failed", error: expect.stringContaining("[Source N]") });
+  });
+
   it("valide le cadrage de recherche sans exiger de citations pour les questions et refuse les questions tronquées", async () => {
     const mission = createMission({ toolIds: ["web.search"] });
     mission.steps[0].title = "Définir le périmètre de recherche";
