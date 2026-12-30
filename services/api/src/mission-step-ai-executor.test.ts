@@ -638,6 +638,53 @@ describe("ANGUS — Mission step AI executor", () => {
   });
 
 
+  it("définit les critères sans effectuer de recherche ni classer des pages non consultées", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Définir les critères de sélection des sources";
+    mission.steps[0].description = "Établir les critères pour identifier des sources scientifiques officielles qui expliquent le rôle de la Lune dans les marées.";
+    mission.steps[0].skillIds = ["recherche"];
+    const mock = createDatabase(mission);
+    const provider = createProvider("groq", "research-model", vi.fn()
+      .mockResolvedValueOnce("Autorité réelle, pertinence, traçabilité, accès et rigueur.")
+      .mockResolvedValueOnce(JSON.stringify({ verdict: "pass", feedback: "Critères adaptés." })));
+    const searchWeb = vi.fn().mockRejectedValue(new Error("Ne doit pas être appelé"));
+    const loadAIHubServiceContext = vi.fn().mockRejectedValue(new Error("Ne doit pas être appelé"));
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, loadAIHubServiceContext, verifyResult: true }, provider);
+    expect(result).toMatchObject({ status: "completed", result: { verification: { status: "passed" } } });
+    expect(searchWeb).not.toHaveBeenCalled();
+    expect(loadAIHubServiceContext).not.toHaveBeenCalled();
+    expect(provider.generate.mock.calls[0][0].message).toContain("PRÉPARATION DES CRITÈRES UNIQUEMENT");
+    expect(provider.generate.mock.calls[1][0].message).toContain("sans exiger de citations");
+  });
+
+  it("collecte les URLs institutionnelles exactes de Tavily sans génération redondante et rejette les domaines imposteurs", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.title = "Recherche de deux sources scientifiques officielles sur le rôle de la Lune dans les marées";
+    mission.objective = "Identifier, consulter et résumer deux sources scientifiques officielles expliquant le rôle de la Lune dans les marées.";
+    mission.steps[0].title = "Effectuer la recherche web";
+    mission.steps[0].description = 'Utiliser le service Tavily pour rechercher des pages correspondant aux critères avec la requête appropriée (ex. "Moon tidal forces scientific source").';
+    const mock = createDatabase(mission);
+    const provider = createProvider("groq", "research-model", vi.fn().mockResolvedValue(JSON.stringify({ verdict: "pass", feedback: "Liens pertinents." })));
+    const searchWeb = vi.fn().mockResolvedValue([
+      { title: "NOAA tides", url: "https://oceanservice.noaa.gov/test-tides", content: "Moon and tides", score: 0.9, publishedDate: null },
+      { title: "SHOM marées", url: "https://shom.fr/test-marees", content: "Lune et marées", score: 0.9, publishedDate: null },
+      { title: "Faux SHOM", url: "https://www.pleine-lune.org/pleine-lune-marees", content: "Mention SHOM", score: 0.99, publishedDate: null },
+      { title: "Faux NOAA", url: "https://noaa.gov.example.com/tides", content: "Domain imposteur", score: 0.99, publishedDate: null },
+    ]);
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult: true }, provider);
+    expect(result).toMatchObject({ status: "completed", result: { provider: "tavily", model: "search", verification: { status: "passed" } } });
+    const output = JSON.stringify(result);
+    expect(output).toContain("[Source 1] https://oceanservice.noaa.gov/test-tides");
+    expect(output).toContain("[Source 2] https://shom.fr/test-marees");
+    expect(output).not.toContain("pleine-lune.org");
+    expect(output).not.toContain("noaa.gov.example.com");
+    expect(searchWeb).toHaveBeenCalledTimes(2);
+    expect(searchWeb.mock.calls[0][1]).toEqual({ includeDomains: ["noaa.gov", "nasa.gov"] });
+    expect(searchWeb.mock.calls[1][1]).toEqual({ includeDomains: ["shom.fr", "obspm.fr", "imcce.fr", "cnrs.fr"] });
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(provider.generate.mock.calls[0][0].message).toContain("liste de pages candidates");
+  });
+
   it("prépare les requêtes sans appeler le registre ni Tavily et sans exiger de citations", async () => {
     const mission = createMission({ toolIds: ["web.search"] });
     mission.title = "Recherche de deux sources scientifiques officielles sur le rôle de la Lune dans les marées";
