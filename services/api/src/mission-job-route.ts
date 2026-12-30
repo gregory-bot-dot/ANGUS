@@ -5,7 +5,7 @@ import { getMission } from "./mission-store.js";
 import { transitionMissionStep } from "./mission-step-store.js";
 import { runMissionAdvance, type MissionAdvanceEnvironment } from "./mission-advance-route.js";
 
-export interface MissionJobMessage { jobId: string; attempt?: number }
+export interface MissionJobMessage { jobId: string; attempt?: number; continuation?: number }
 export interface MissionJobEnvironment extends MissionAdvanceEnvironment {
   MISSION_QUEUE?: { send(message: MissionJobMessage, options?: { delaySeconds?: number }): Promise<void> };
 }
@@ -146,7 +146,7 @@ export async function processMissionJob(env: MissionJobEnvironment, body: Missio
     }
     const identity: AuthenticatedIdentity = { userId: row.user_id, issuer: row.issuer, authenticatedAt: row.authenticated_at };
     const response = await runMissionAdvance(env, identity, row.mission_id, row.retry_step_id ?? undefined);
-    const payload = await response.json() as { outcome?: string; message?: string; status?: string };
+    const payload = await response.json() as { outcome?: string; message?: string; status?: string; nextAction?: { action?: string; stepId?: string } };
     const failed = !response.ok || payload.status === "error" || payload.outcome === "step_failed";
     const attempt = body.attempt ?? 0;
     if (failed && payload.outcome === "step_failed" && env.MISSION_QUEUE &&
@@ -164,8 +164,27 @@ export async function processMissionJob(env: MissionJobEnvironment, body: Missio
         const scheduled = await env.DB.prepare("UPDATE ai_mission_jobs SET id = ?, retry_step_id = ?, status = 'queued', outcome = 'retry_scheduled', error = NULL, updated_at = ? WHERE id = ? AND status = 'running'")
           .bind(nextId, candidate.id, now, row.id).run();
         if (scheduled.meta?.changes === 1) {
-          try { await env.MISSION_QUEUE.send({ jobId: nextId, attempt: attempt + 1 }, { delaySeconds }); }
+          try { await env.MISSION_QUEUE.send({ jobId: nextId, attempt: attempt + 1, ...(body.continuation ? { continuation: body.continuation } : {}) }, { delaySeconds }); }
           catch { await transitionJob(env, nextId, "queued", "failed", "enqueue_failed", "Reprise automatique indisponible. Relance manuellement."); }
+          return;
+        }
+      }
+    }
+    const continuation = body.continuation ?? 0;
+    if (!failed && payload.status === "success" && env.MISSION_QUEUE &&
+        ["step_completed", "steps_completed", "step_limit_reached"].includes(payload.outcome ?? "") &&
+        payload.nextAction?.action === "execute" && Number.isInteger(continuation) && continuation >= 0 && continuation < 10) {
+      const current = await getMission(env.DB, row.user_id, row.mission_id);
+      const next = current?.steps.find(step => step.id === payload.nextAction?.stepId);
+      if (next && current && !current.steps.some(step => step.status === "running") &&
+          !next.requiredPermissions.some(p => p === "modify" || p === "sensitive") &&
+          next.dependsOn.every(id => current.steps.some(dep => dep.id === id && dep.status === "completed"))) {
+        const nextId = crypto.randomUUID();
+        const scheduled = await env.DB.prepare("UPDATE ai_mission_jobs SET id = ?, retry_step_id = ?, status = 'queued', outcome = 'retry_scheduled', error = NULL, updated_at = ? WHERE id = ? AND status = 'running'")
+          .bind(nextId, null, Date.now(), row.id).run();
+        if (scheduled.meta?.changes === 1) {
+          try { await env.MISSION_QUEUE.send({ jobId: nextId, attempt: 0, continuation: continuation + 1 }); }
+          catch { await transitionJob(env, nextId, "queued", "failed", "enqueue_failed", "Poursuite automatique indisponible. Relance manuellement."); }
           return;
         }
       }

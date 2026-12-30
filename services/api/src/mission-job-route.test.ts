@@ -100,6 +100,17 @@ describe("mission background jobs", () => {
     expect(mocks.runMissionAdvance).toHaveBeenCalledTimes(1);
   });
 
+  it("continues safe ready work after a successful batch", async () => {
+    const { env, send, row } = fixture();
+    const response = await handleMissionJobRequest(request(), env);
+    const job = (await response?.json()).job;
+    mocks.runMissionAdvance.mockResolvedValueOnce(Response.json({ status: "success", outcome: "step_completed", nextAction: { action: "execute", stepId: "s1" } }));
+    await processMissionJob(env, { jobId: job.id });
+    expect(row()?.status).toBe("queued");
+    expect(row()?.retry_step_id).toBeNull();
+    expect(send).toHaveBeenLastCalledWith({ jobId: row()?.id, attempt: 0, continuation: 1 });
+  });
+
   it("does not enqueue jobs without permission or for an inaccessible mission", async () => {
     const { env, send } = fixture();
     mocks.buildAuthenticatedContext.mockResolvedValueOnce({ permissions: ["read"] });
