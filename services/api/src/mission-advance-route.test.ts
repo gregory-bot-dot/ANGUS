@@ -615,6 +615,49 @@ describe("ANGUS — Orchestration des missions", () => {
     expect(mocks.getMission).toHaveBeenCalledTimes(1);
   });
 
+  it("relance uniquement l’étape en échec choisie explicitement et conserve les étapes terminées", async () => {
+    const first = createMission().steps[0];
+    const done = { ...first, status: "completed", result: { content: "Résultat à conserver" } };
+    const failed = { ...first, id: "step-002", status: "failed", error: "Vérification refusée : citation absente", dependsOn: [first.id] };
+    const next = { ...first, id: "step-003", status: "pending", dependsOn: [failed.id] };
+    const before = createMission({ status: "failed", steps: [done, failed, next] });
+    const after = createMission({ status: "running", steps: [done, { ...failed, status: "completed", result: { content: "Corrigé" } }, { ...next, status: "ready" }] });
+    mocks.getMission.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+    const request = new Request("https://angus.test/api/v1/missions/mission-001/advance", {
+      method: "POST", headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ retryStepId: failed.id }),
+    });
+    const response = await handleMissionAdvanceRequest(request, env);
+    expect(response?.status).toBe(200);
+    const result = await response?.json();
+    expect(result.outcome).toBe("step_completed");
+    expect(result.processedStepIds).toEqual(["step-002"]);
+    expect(result.executionLimit).toBe(1);
+    expect(result.mission.steps[0]).toEqual(done);
+    expect(result.mission.steps[2].status).toBe("ready");
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledTimes(1);
+    expect(mocks.executeMissionStepWithAI).toHaveBeenCalledWith(env.DB, expect.objectContaining({ stepId: failed.id, retry: true, preparationOnly: false }), expect.any(Object), null);
+    expect(mocks.reserveReadyMissionSteps).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { status: "completed" },
+    { requiredPermissions: ["modify"] },
+    { requiredPermissions: ["sensitive"] },
+    { dependsOn: ["unfinished"] },
+    { retryNotBeforeMs: Date.now() + 3600000 },
+  ])("refuse la reprise explicite interdite (%j)", async (override) => {
+    const step = { ...createMission().steps[0], status: "failed", ...override };
+    mocks.getMission.mockResolvedValue(createMission({ status: "failed", steps: [step] }));
+    const response = await handleMissionAdvanceRequest(new Request("https://angus.test/api/v1/missions/mission-001/advance", {
+      method: "POST", headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ retryStepId: step.id }),
+    }), env);
+    expect(response?.status).toBe(409);
+    expect(mocks.executeMissionStepWithAI).not.toHaveBeenCalled();
+    expect(mocks.AIHubProvider).not.toHaveBeenCalled();
+  });
+
   it("reprend automatiquement un échec HTTP 502 puis poursuit sans rejouer les étapes terminées", async () => {
     const first = createMission().steps[0];
     const failed = {
