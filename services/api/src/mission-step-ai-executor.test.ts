@@ -721,6 +721,38 @@ describe("ANGUS — Mission step AI executor", () => {
     const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult: true }, provider);
     expect(searchWeb).toHaveBeenCalled();
     expect(result).toMatchObject({ status: "failed", error: expect.stringContaining("[Source N]") });
+    expect(provider.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("corrige une recherche documentaire sans citations sans relancer Tavily", async () => {
+    const mission = createMission({ toolIds: ["web.search"] });
+    mission.steps[0].title = "Recherche documentaire";
+    mission.steps[0].description = "Collecter des sources scientifiques sur les volcans et distinguer faits et hypothèses.";
+    const mock = createDatabase(mission);
+    const provider = createProvider("groq", "research-model", vi.fn()
+      .mockResolvedValueOnce("Les volcans émettent du CO₂, sans référence.")
+      .mockResolvedValueOnce("Les volcans émettent du CO₂. [Source 1]\nHypothèse : ils parlent, par métaphore.")
+      .mockResolvedValueOnce(JSON.stringify({verdict:"pass",feedback:"Référence contrôlée."})));
+    const searchWeb = vi.fn().mockResolvedValue([{
+      title:"Volcanic gases", url:"https://example.com/volcanic-gases", content:"Les volcans émettent du CO₂.", score:0.99, publishedDate:null,
+    }]);
+    const result = await executeMissionStepWithAI(mock.database, {...input,searchWeb,verifyResult:true}, provider);
+    expect(provider.generate).toHaveBeenCalledTimes(3);
+    expect(provider.generate.mock.calls[1][0].message).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES DOCUMENTAIRES");
+    expect(provider.generate.mock.calls[1][0].message).toContain("[Source 1] Volcanic gases");
+    expect(searchWeb).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({status:"completed",result:{content:expect.stringContaining("[Source 1] https://example.com/volcanic-gases"),verification:{status:"passed"}}});
+  });
+
+  it("conserve un marqueur de citation dans un lien Markdown et substitue l’URL exacte", async () => {
+    const mission = createMission({toolIds:["web.search"]});
+    mission.steps[0].title = "Recherche documentaire";
+    const mock = createDatabase(mission);
+    const provider = createProvider("groq","research-model",vi.fn().mockResolvedValue("Fait sourcé. [Source 1](https://example.com/source)"));
+    const searchWeb = vi.fn().mockResolvedValue([{title:"Source",url:"https://example.com/source",content:"Fait sourcé.",score:0.9,publishedDate:null}]);
+    const result = await executeMissionStepWithAI(mock.database,{...input,searchWeb},provider);
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({status:"completed",result:{content:expect.stringContaining("[Source 1] https://example.com/source")}});
   });
 
   it("valide le cadrage de recherche sans exiger de citations pour les questions et refuse les questions tronquées", async () => {
