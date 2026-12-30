@@ -5,6 +5,7 @@ import type { PermissionsDatabase } from "./permissions.js";
 import type { ProviderConnectionDatabase } from "./provider-connection-store.js";
 import { AIHubProvider } from "./providers/ai-hub.js";
 import { searchWithTavily } from "./tavily-search.js";
+import { createAIHubResearch } from "./ai-hub-research.js";
 import { buildAIHubServiceContext } from "./ai-hub-services.js";
 import {
   getMission,
@@ -201,6 +202,7 @@ export async function handleMissionAdvanceRequest(
     let stopOutcome: string | null = null;
     let stopAction: unknown = null;
 
+    const research=createAIHubResearch(env,(query,options)=>searchWithTavily(env.DB,identity.userId,env,query,options));
     let provider:
       import("./providers/types.js").AIProvider | null = null;
 
@@ -264,13 +266,8 @@ export async function handleMissionAdvanceRequest(
             preparationOnly: true,
             verifyResult: stepId === getFinalVerificationStepId(currentMission.steps),
             reserved: true,
-            searchWeb: (query, options) => searchWithTavily(
-              env.DB,
-              identity.userId,
-              env,
-              query,
-              options
-            ),
+            searchWeb: research.search,
+            enrichWebSources: research.enrich,
             loadAIHubServiceContext: (message) => buildAIHubServiceContext(message, env),
           }, provider!, fallbackProvider);
         }));
@@ -410,13 +407,8 @@ export async function handleMissionAdvanceRequest(
           retry: isTransientRetry,
           preparationOnly: !isTransientRetry,
           verifyResult: step.id === getFinalVerificationStepId(mission.steps),
-          searchWeb: (query, options) => searchWithTavily(
-            env.DB,
-            identity.userId,
-            env,
-            query,
-            options
-          ),
+          searchWeb: research.search,
+            enrichWebSources: research.enrich,
           loadAIHubServiceContext: (message) => buildAIHubServiceContext(message, env),
         },
         provider,
