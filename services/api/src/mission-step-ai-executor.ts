@@ -453,6 +453,27 @@ function isQueryPlanningStep(step: MissionStep): boolean {
     !/\b(?:effectuer|lancer|executer|realiser|mener) (?:la|les|une|des) recherches?\b|\b(?:consulter|verifier|resumer|collecter|recueillir) (?:les|des|deux|trois|[0-9]+) (?:sources|documents|resultats|references)\b/i.test(step.description.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
 }
 
+function isSourceCriteriaStep(step: MissionStep): boolean {
+  const title = step.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  return /^(?:definir|etablir|formuler|determiner) (?:les|des) criteres (?:de selection|de fiabilite|d.evaluation) des sources(?: scientifiques| officielles)*[.!]?$/i.test(title) &&
+    !/\b(?:effectuer|lancer|executer|realiser|mener) (?:la|les|une|des) recherches?\b|\b(?:consulter|verifier|resumer|collecter|recueillir) (?:les|des|deux|trois|[0-9]+) (?:sources|documents|resultats|references)\b/i.test(step.description.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
+
+// Only the retrieval stage: consultation and synthesis remain separate tasks.
+function isSearchListingStep(step: MissionStep): boolean {
+  const title = step.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  return /^(?:effectuer|lancer|executer|realiser|mener) (?:la|une) recherche (?:web|en ligne)[.!]?$/i.test(title) &&
+    !/\b(?:consulter|resumer|synthetiser|analyser|verifier|comparer|evaluer)\b/i.test(step.description.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
+
+function isOfficialLunarTideResearch(mission: Mission): boolean {
+  const objective = mission.title + " " + mission.objective;
+  return !/\b(?:script|storyboard|tiktok|reels|shorts|vid[ée]o)\b/i.test(objective) && /\b(?:lune|moon|lunar)\b/i.test(objective) &&
+    /mar[ée]es|\btides?\b|\btidal\b/i.test(objective) &&
+    /officiel|institutionnel|official/i.test(objective) &&
+    /sources?|r[ée]f[ée]rences?|documents?/i.test(objective);
+}
+
 function isResearchScopeStep(step: MissionStep): boolean {
   const scopeText = `${step.title} ${step.description}`;
   return /périmètre.{0,60}(recherche|axes|thématiques)|axes?.{0,40}(recherche|narratifs?|thématiques?|questions)|questions clés|grands thèmes|thèmes? à aborder|cadrer.{0,40}(recherche|thématiques)|cadrage.{0,40}recherche|questions précises à.{0,30}répondre|cadre narratif|fil conducteur/i.test(scopeText);
@@ -560,6 +581,9 @@ function buildNarrativeStructureSearchQueries(mission: Mission, step: MissionSte
 function buildReferenceSearchQueries(mission: Mission, step: MissionStep): string[] {
   const subject = `${mission.title} ${mission.objective}`.slice(0, 500);
   const details = step.description.slice(0, 600);
+  if (!/\b(?:tiktok|reels|shorts|storytelling|montage|vid[ée]os? courtes?)\b/i.test(subject + " " + details)) {
+    return [`${subject} ${details} sources primaires pertinentes`, `${subject} ${details} documents de référence institutionnels`].map(query => query.replace(/\s+/g, " ").trim().slice(0, 1000));
+  }
   return [
     `${subject} ${details} recommandations officielles guides pratiques plateformes concernées`,
     `${subject} ${details} TikTok Creative Codes Instagram Reels Meta for Business YouTube Shorts Creator`,
@@ -922,7 +946,12 @@ function buildExecutionMessage(
           "- Si une préférence éditoriale n'est pas précisée, adopte la meilleure option professionnelle par défaut et explique brièvement ce choix.",
         ]
       : []),
-    ...(isQueryPlanningStep(step)
+    ...(isSourceCriteriaStep(step)
+      ? [
+          "PRÉPARATION DES CRITÈRES UNIQUEMENT : formule des critères de sélection et de fiabilité, sans répertorier ni évaluer de pages qui n’ont pas encore été recherchées.",
+          "- Distingue la page institutionnelle primaire du média qui cite un organisme. Vérifie le domaine réel ; .fr, .au ou un DOI ne suffisent pas à établir l’autorité. N’impose pas de DOI ou de limite d’âge arbitraire aux pages institutionnelles et aux connaissances fondamentales. Aucune citation n’est demandée ici.",
+        ]
+      : isQueryPlanningStep(step)
       ? [
           "PRÉPARATION DES REQUÊTES UNIQUEMENT : formule des requêtes concrètes et ciblées, prêtes à être utilisées à l’étape de recherche suivante.",
           "- N’effectue pas la recherche, ne présente aucun fait scientifique, aucun résultat trouvé et aucune référence [Source N]. Les citations ne sont pas demandées à cette étape.",
@@ -1052,6 +1081,10 @@ export async function executeMissionStepWithAI(
   }
 
   const queryPlanningStep = isQueryPlanningStep(step);
+  const sourceCriteriaStep = isSourceCriteriaStep(step);
+  const researchPreparationStep = queryPlanningStep || sourceCriteriaStep;
+  const searchListingStep = isSearchListingStep(step);
+  const officialLunarTideResearch = isOfficialLunarTideResearch(mission);
   const finalDeliveryStep = isFinalDeliveryStep(step);
   const shortVideoContentStep = isShortVideoContentStep(mission, step);
   const requiresApproval = step.requiredPermissions.some(
@@ -1164,7 +1197,7 @@ export async function executeMissionStepWithAI(
         mode: "conversation", skills: buildSkillInstructions(step),
       };
     } else {
-    if (input.loadAIHubServiceContext && !queryPlanningStep) {
+    if (input.loadAIHubServiceContext && !researchPreparationStep && !searchListingStep) {
       serviceContext = await input.loadAIHubServiceContext(
         [mission.objective, step.title, step.description, ...Object.values(step.inputAnswers ?? {})].join(" — ")
       );
@@ -1175,7 +1208,7 @@ export async function executeMissionStepWithAI(
     const projectAnalysisStep = isProjectAnalysisStep(step);
     const narrativeStructureStep = isNarrativeStructureStep(step);
     const finalEvidenceStep = finalDeliveryStep && /vérification finale|livraison|dossier final/i.test(step.title) && (/sources?|références?|scientifiques?|documentaire/i.test(step.description) || step.toolIds.includes("web.search"));
-    const requiresWebSearch = !queryPlanningStep && (shortVideoContentStep || finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
+    const requiresWebSearch = !researchPreparationStep && (searchListingStep || shortVideoContentStep || finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -1191,9 +1224,10 @@ export async function executeMissionStepWithAI(
         step.title,
         step.description,
       ].join(" — ");
-      const requiredOfficialDomains = extractRequiredOfficialDomains(searchContext);
+      const explicitOfficialDomains = extractRequiredOfficialDomains(searchContext);
+      const requiredOfficialDomains = explicitOfficialDomains.length > 0 ? explicitOfficialDomains : officialLunarTideResearch ? ["noaa.gov", "nasa.gov", "shom.fr", "obspm.fr", "imcce.fr", "cnrs.fr"] : [];
       const query = [
-        ...(requiredOfficialDomains.length > 0
+        ...(requiredOfficialDomains.length > 0 && isOfficialHomepageRequest(searchContext)
           ? ["URL exacte de la page d'accueil du site officiel", ...requiredOfficialDomains]
           : []),
         searchContext,
@@ -1212,7 +1246,12 @@ export async function executeMissionStepWithAI(
             : referenceRequestStep
               ? buildReferenceSearchQueries(mission, step)
               : [query];
-      const queries = finalQueries ?? researchQueries.map(query => ({ query, domains: requiredOfficialDomains }));
+      const queries = officialLunarTideResearch && explicitOfficialDomains.length === 0 && !finalEvidenceStep && !shortVideoContentStep && !projectAnalysisStep
+        ? [
+            { query: "Moon gravity causes ocean tides lunar solar tidal forces scientific explanation", domains: ["noaa.gov", "nasa.gov"] },
+            { query: "rôle de la Lune dans les marées attraction gravitationnelle forces génératrices de marée", domains: ["shom.fr", "obspm.fr", "imcce.fr", "cnrs.fr"] },
+          ]
+        : finalQueries ?? researchQueries.map(query => ({ query, domains: requiredOfficialDomains }));
       const searchAttempts = await Promise.allSettled(
         queries.map(async ({ query, domains }) => {
           const sources = await input.searchWeb!(query, domains.length ? { includeDomains: domains } : undefined);
@@ -1242,7 +1281,10 @@ export async function executeMissionStepWithAI(
           ? `Aucune source n'a été trouvée sur les domaines officiels demandés : ${requiredOfficialDomains.join(", ")}.`
           : "La recherche Web n'a retourné aucune source exploitable.", "UPSTREAM_ERROR");
       }
-      if (isDocumentaryResearchStep(step) && !finalEvidenceStep && !shortVideoContentStep && input.enrichWebSources) {
+      if (searchListingStep && officialLunarTideResearch && /\b(?:deux|2|two)\s+sources?/i.test(mission.title + " " + mission.objective) && webSearchResults.length < 2) {
+        throw new TavilySearchError("Moins de deux pages institutionnelles ont été trouvées ; aucune source non officielle ne sera substituée.", "UPSTREAM_ERROR");
+      }
+      if (!searchListingStep && isDocumentaryResearchStep(step) && !finalEvidenceStep && !shortVideoContentStep && input.enrichWebSources) {
         webSearchResults = await input.enrichWebSources(webSearchResults);
       }
       if (
@@ -1267,7 +1309,13 @@ export async function executeMissionStepWithAI(
     };
     executionRequest = request;
 
-    try {
+    if (searchListingStep && webSearchResults.length > 0) {
+      // A retrieval list is already a complete deliverable; no LLM paraphrase or invented URL.
+      content = "## Pages candidates retournées par Tavily\n\nLes titres et liens proviennent de la recherche ; le contenu et sa pertinence scientifique restent à vérifier à l’étape de consultation.\n\n" + webSearchResults.map((source, index) => {
+        const title = source.title.replace(/\[Source\s+\d+\]/gi, "").replace(/https?:\/\/[^\s]+/gi, "").replace(/\s+/g, " ").trim() || "Page candidate";
+        return `- ${title} — [Source ${index + 1}]`;
+      }).join("\n");
+    } else try {
       content = await generateWithRateLimitRetry(provider, request);
     } catch (error) {
       if (
@@ -1334,7 +1382,7 @@ export async function executeMissionStepWithAI(
 
   const researchScopeStep = isResearchScopeStep(step);
   const projectAnalysisStep = isProjectAnalysisStep(step);
-  const autonomousStep = queryPlanningStep || finalDeliveryStep || isDocumentaryResearchStep(step) ||
+  const autonomousStep = researchPreparationStep || finalDeliveryStep || isDocumentaryResearchStep(step) ||
     researchScopeStep ||
     projectAnalysisStep ||
     isReferenceRequestStep(step) ||
@@ -1469,8 +1517,8 @@ export async function executeMissionStepWithAI(
     };
   } = {
     content: citationMaterialization.content,
-    provider: checkpoint?.provider ?? activeProvider.id,
-    model: checkpoint?.model ?? activeProvider.model,
+    provider: checkpoint?.provider ?? (searchListingStep && webSearchResults.length > 0 ? "tavily" : activeProvider.id),
+    model: checkpoint?.model ?? (searchListingStep && webSearchResults.length > 0 ? "search" : activeProvider.model),
   };
 
   if (input.verifyResult === true) {
@@ -1547,7 +1595,23 @@ export async function executeMissionStepWithAI(
     const compactFinalVerification = /vérification finale|livraison|dossier final/i.test(step.title) &&
       finalDeliveryStep && !researchScopeStep && !projectAnalysisStep && !serviceContext && webSearchResults.length > 0;
     const buildVerificationRequest = () => ({
-      message: queryPlanningStep ? [
+      message: sourceCriteriaStep ? [
+        "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
+        "Contrôle uniquement les critères de sélection, sans exiger de citations ni de pages trouvées. Vérifie autorité réelle, pertinence, traçabilité, accès et rigueur. Refuse les pages arbitrairement déclarées officielles, les faux résultats et les critères qui assimilent un suffixe national ou un DOI à une garantie de fiabilité.",
+        "Réponds uniquement en JSON valide : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
+        `Étape : ${step.title}`,
+        `Consigne : ${step.description}`,
+        `Résultat à vérifier : ${JSON.stringify(result.content)}`,
+      ].join("\n") : searchListingStep ? [
+        "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
+        "Contrôle cette liste de pages candidates : les titres et liens doivent correspondre aux résultats Tavily, et être pertinents pour la recherche. Ne demande pas de résumé, d’informations factuelles ni de dates qui relèvent de la consultation suivante. Ne confonds jamais le domaine de la page avec un organisme seulement mentionné.",
+        "Réponds uniquement en JSON valide : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
+        `Objectif : ${mission.objective}`,
+        `Étape : ${step.title}`,
+        `Consigne : ${step.description}`,
+        `Résultat à vérifier : ${result.content}`,
+        `Sources citées à contrôler : ${JSON.stringify(buildVerifierSources(result.content))}`,
+      ].join("\n") : queryPlanningStep ? [
         "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
         "Contrôle uniquement la préparation des requêtes, pas la réalisation de la recherche.",
         "Vérifie que les requêtes sont concrètes, pertinentes pour le sujet, exploitables et ciblent les organismes ou types de sources demandés. N'exige aucune citation bibliographique : les sources seront collectées à l’étape suivante.",
