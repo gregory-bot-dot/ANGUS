@@ -1505,6 +1505,7 @@ export async function executeMissionStepWithAI(
 
   const result: {
     content: string;
+    sources?: TavilySearchResult[];
     provider: string;
     model: string;
     verification?: {
@@ -1517,6 +1518,7 @@ export async function executeMissionStepWithAI(
     };
   } = {
     content: citationMaterialization.content,
+    ...(webSearchResults.length > 0 ? { sources: webSearchResults.map(source => ({ ...source, content: source.content.slice(0, 1500) })) } : {}),
     provider: checkpoint?.provider ?? (searchListingStep && webSearchResults.length > 0 ? "tavily" : activeProvider.id),
     model: checkpoint?.model ?? (searchListingStep && webSearchResults.length > 0 ? "search" : activeProvider.model),
   };
