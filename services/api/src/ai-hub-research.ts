@@ -1,6 +1,29 @@
 import { TavilySearchError, type TavilySearchOptions, type TavilySearchResult } from "./tavily-search.js";
 type ResearchEnvironment = { AI_HUB_API_URL?: string; AI_HUB_SERVICE_TOKEN?: string };
 type LegacySearch = (query:string, options?:TavilySearchOptions)=>Promise<TavilySearchResult[]>;
+export type DocumentaryCatalog = "crossref" | "arxiv" | "europe-pmc" | "wikipedia" | "wikidata";
+export type DocumentaryReference = {
+  catalog: DocumentaryCatalog; title: string; url: string; publishedDate: string | null;
+  publicationType: string | null; attribution: string | null; license: string | null;
+  status: "reference-only";
+};
+export type DocumentaryRequest = { catalog: DocumentaryCatalog; query: string };
+
+// A bibliography is not proof of the claims in a publication. One catalogue
+// per research pass, only for a clear documentary subject.
+export function selectDocumentaryCatalog(subject: string, context: string): DocumentaryRequest | undefined {
+  const text = subject + " " + context;
+  if (/sans (?:utiliser|consulter|recherche|sources?)|n'utilise pas|uniquement (?:les )?sources? officielles/i.test(text)) return undefined;
+  const query = subject.replace(/https?:\/\/[^\s]+/g, "").replace(/\s+/g," ").trim().slice(0,200);
+  if (query.length < 3) return undefined;
+  const catalog = /wikidata/i.test(text) ? "wikidata"
+    : /arxiv|pr[eé]publications?/i.test(text) ? "arxiv"
+    : /europe\s+pmc|biom[eé]dical|publications? m[eé]dicales?/i.test(text) ? "europe-pmc"
+    : /crossref|scientifiques?|bibliograph|articles? de recherche|[eé]tudes? acad[eé]miques?/i.test(text) ? "crossref"
+    : /wikip[eé]dia|encyclop[eé]dique/i.test(text) ? "wikipedia" : undefined;
+  return catalog ? {catalog,query} : undefined;
+}
+type Registry = {services?: {id?: string}[]; managed_tavily?: {state?: string;service_id?: string}};
 function normalizedURL(value:unknown):string|null {
   if(typeof value!=="string"||value.length>2048)return null;
   try { const url=new URL(value);if(url.protocol!=="https:"||url.username||url.password)return null;url.hash="";return url.href; }catch{return null;}
@@ -13,16 +36,24 @@ function error(status:number){
 // available only before the owner explicitly opts in (or with an old Hub).
 export function createAIHubResearch(env:ResearchEnvironment,legacy:LegacySearch){
   const base=env.AI_HUB_API_URL?.trim().replace(/\/+$/,""),token=env.AI_HUB_SERVICE_TOKEN?.trim();
-  let selected:Promise<string|null>|undefined;
+  let registry: Promise<Registry | null> | undefined;
+  let selected: Promise<string | null> | undefined;
   let rateLimited=false;
-  const resolve=()=>{
-    if(!selected)selected=(async()=>{
+  let bibliographyStarted=false;
+  const discover=()=>{
+    if(!registry)registry=(async()=>{
       if(!base||!token)return null;
       let response:Response;
       try{response=await fetch(base+"/api/v1/apps/angus/services",{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(8000),redirect:"manual"});}catch(e){const timeout=e instanceof Error&&(e.name==="TimeoutError"||e.name==="AbortError");throw new TavilySearchError(timeout?"Délai du registre AI HUB dépassé ; aucune autre clé n’est utilisée.":"Connexion au registre AI HUB impossible (réseau) ; aucune autre clé n’est utilisée.",timeout?"TIMEOUT":"UPSTREAM_ERROR");}
       if(!response.ok)throw error(response.status);
-      const data=await response.json() as {managed_tavily?:{state?:string;service_id?:string}};
-      if(!data.managed_tavily||data.managed_tavily.state==="not_configured")return null;
+      return await response.json() as Registry;
+    })();
+    return registry;
+  };
+  const resolve=()=>{
+    if(!selected)selected=(async()=>{
+      const data=await discover();
+      if(!data?.managed_tavily||data.managed_tavily.state==="not_configured")return null;
       if(data.managed_tavily.state==="enabled"&&typeof data.managed_tavily.service_id==="string"&&data.managed_tavily.service_id.length>0&&data.managed_tavily.service_id.length<=200)return data.managed_tavily.service_id;
       throw new TavilySearchError("Recherche Tavily centralisée désactivée ou non autorisée dans AI HUB.","NOT_ACTIVE");
     })();
@@ -37,6 +68,33 @@ export function createAIHubResearch(env:ResearchEnvironment,legacy:LegacySearch)
     return data.results;
   };
   return {
+    async references(request: DocumentaryRequest): Promise<DocumentaryReference[]> {
+      if(bibliographyStarted || !base || !token) return [];
+      bibliographyStarted=true;
+      try {
+        const data=await discover();
+        const matches=(data?.services??[]).filter(s=>typeof s.id==="string" && s.id.endsWith(":builtin:public-api-"+request.catalog));
+        if(matches.length!==1)return [];
+        const response=await fetch(base+"/api/v1/apps/angus/services/execute",{
+          method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+          body:JSON.stringify({service_id:matches[0].id,query:request.query.slice(0,200),limit:3,...(["wikipedia","wikidata"].includes(request.catalog)?{language:"fr"}:{})}),
+          signal:AbortSignal.timeout(14000),redirect:"manual"
+        });
+        if(!response.ok)return []; // independent quota: no retries, no effect on Tavily
+        const result=await response.json() as {success?:boolean;service?:string;results?:Array<Record<string,unknown>>};
+        if(result.success!==true||result.service!==request.catalog||!Array.isArray(result.results))return [];
+        const str=(value:unknown,max:number)=>typeof value==="string"&&value.trim()?value.trim().slice(0,max):null;
+        const seen=new Set<string>();
+        return result.results.flatMap((row):DocumentaryReference[]=>{
+          if(!row||typeof row!=="object")return [];
+          const url=normalizedURL(row.url),title=str(row.title,300);
+          if(!url||!title||seen.has(url))return [];
+          seen.add(url);
+          return [{catalog:request.catalog,title,url,publishedDate:str(row.published_date??row.updated_at,100),
+            publicationType:str(row.publication_type,100),attribution:str(row.attribution,200),license:str(row.license,200),status:"reference-only"}];
+        }).slice(0,3);
+      } catch { return []; } // optional catalogue cannot block a mission
+    },
     async search(query:string,options?:TavilySearchOptions):Promise<TavilySearchResult[]>{
       const id=await resolve();
       if(id===null)return legacy(query,options);
@@ -72,3 +130,4 @@ export function createAIHubResearch(env:ResearchEnvironment,legacy:LegacySearch)
     }
   };
 }
+

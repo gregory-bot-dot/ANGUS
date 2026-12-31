@@ -2497,3 +2497,44 @@ describe("ANGUS — Mission step AI executor", () => {
   });
 
 });
+
+
+describe("ANGUS — bibliography independent from factual sources",()=>{
+  const reference={catalog:"crossref" as const,title:"Candidate",url:"https://doi.org/10.1000/test",publishedDate:null,publicationType:"journal-article",attribution:null,license:null,status:"reference-only" as const};
+  const source={title:"Verified source",url:"https://example.com/volcanic-gases",content:"Les volcans émettent du CO₂.",score:0.99,publishedDate:null};
+  const setup=()=>{
+    const mission=createMission({toolIds:["web.search"]});
+    mission.title="Les volcans";
+    mission.objective="Rechercher des publications scientifiques sur les volcans";
+    mission.steps[0].title="Recherche documentaire";
+    mission.steps[0].description="Collecter des sources scientifiques.";
+    return mission;
+  };
+  it("stores catalogue candidates separately, never counts them as evidence, and keeps web research",async()=>{
+    const mock=createDatabase(setup());
+    const provider=createProvider("groq","test",vi.fn().mockResolvedValue("Les volcans émettent du CO₂. [Source 1]"));
+    const loadDocumentaryReferences=vi.fn().mockResolvedValue([reference]);
+    const searchWeb=vi.fn().mockResolvedValue([source]);
+    const loadAIHubServiceContext=vi.fn().mockResolvedValue("DIAGNOSTIC service non autorisé");
+    const result=await executeMissionStepWithAI(mock.database,{...input,loadDocumentaryReferences,searchWeb,loadAIHubServiceContext},provider);
+    expect(result).toMatchObject({status:"completed",result:{documentaryReferences:[reference],sources:[source]}});
+    expect(loadDocumentaryReferences).toHaveBeenCalledTimes(1);
+    expect(searchWeb).toHaveBeenCalled();
+    expect(loadAIHubServiceContext).not.toHaveBeenCalled();
+    expect(provider.generate).toHaveBeenCalledTimes(1);
+    expect(provider.generate.mock.calls[0][0].message).not.toContain(reference.url);
+    expect(mock.getMission().steps[0].result).toMatchObject({documentaryReferences:[reference]});
+  });
+  it("does not let metadata substitute for zero factual web sources",async()=>{
+    const mock=createDatabase(setup());
+    const generate=vi.fn();
+    const result=await executeMissionStepWithAI(mock.database,{...input,loadDocumentaryReferences:vi.fn().mockResolvedValue([reference]),searchWeb:vi.fn().mockResolvedValue([])},createProvider("groq","test",generate));
+    expect(result).toMatchObject({status:"failed"});
+    expect(generate).not.toHaveBeenCalled();
+  });
+  it("continues after optional catalogue failure",async()=>{
+    const mock=createDatabase(setup());
+    const result=await executeMissionStepWithAI(mock.database,{...input,loadDocumentaryReferences:vi.fn().mockRejectedValue(new Error("quota")),searchWeb:vi.fn().mockResolvedValue([source])},createProvider("groq","test",vi.fn().mockResolvedValue("Les volcans émettent du CO₂. [Source 1]")));
+    expect(result).toMatchObject({status:"completed"});
+  });
+});
