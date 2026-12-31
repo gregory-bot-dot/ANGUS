@@ -29,6 +29,7 @@ import {
   type ConsumedApprovalProof,
 } from "./action-approvals.js";
 import { TavilySearchError, type TavilySearchOptions, type TavilySearchResult } from "./tavily-search.js";
+import { selectDocumentaryCatalog, type DocumentaryRequest, type DocumentaryReference } from "./ai-hub-research.js";
 
 export type MissionStepAIExecutionResult =
   | {
@@ -37,6 +38,7 @@ export type MissionStepAIExecutionResult =
       stepId: string;
       result: {
         content: string;
+        documentaryReferences?: DocumentaryReference[];
         provider: string;
         model: string;
         verification?: {
@@ -95,6 +97,8 @@ export interface MissionStepAIExecutionInput {
   searchWeb?: (query: string, options?: TavilySearchOptions) => Promise<TavilySearchResult[]>;
   /** Lecture directe facultative après déduplication des sources documentaires. */
   enrichWebSources?: (sources: TavilySearchResult[]) => Promise<TavilySearchResult[]>;
+  /** Bibliographie facultative ; ne constitue pas une preuve factuelle. */
+  loadDocumentaryReferences?: (request: DocumentaryRequest) => Promise<DocumentaryReference[]>;
   /** Services externes autorisés via AI Hub, injectés par le serveur. */
   loadAIHubServiceContext?: (message: string) => Promise<string>;
 
@@ -812,7 +816,7 @@ function buildExecutionMessage(
     // Structured evidence is supplied separately in the current source list.
     // Avoid duplicating excerpts and consuming the dependency text budget.
     const contextResult = result && typeof result === "object" && !Array.isArray(result) && "sources" in result && Array.isArray(result.sources)
-      ? Object.fromEntries(Object.entries(result).filter(([key]) => key !== "sources"))
+      ? Object.fromEntries(Object.entries(result).filter(([key]) => key !== "sources" && key !== "documentaryReferences"))
       : result;
     const serialized = shortVideoContentStep && result && typeof result === "object" && "content" in result && typeof result.content === "string"
       ? result.content : JSON.stringify(contextResult) ?? String(contextResult);
@@ -1188,6 +1192,7 @@ export async function executeMissionStepWithAI(
   let activeProvider = provider;
   let webSearchResults: TavilySearchResult[] = [];
   let serviceContext = "";
+  let documentaryReferences: DocumentaryReference[] = [];
   let executionRequest: {
     message: string;
     mode: "conversation";
@@ -1203,7 +1208,13 @@ export async function executeMissionStepWithAI(
         mode: "conversation", skills: buildSkillInstructions(step),
       };
     } else {
-    if (input.loadAIHubServiceContext && !researchPreparationStep && !searchListingStep) {
+    const catalogueResearchStep = Boolean(input.loadDocumentaryReferences) && !requiresApproval && !researchPreparationStep &&
+      !searchListingStep && !finalDeliveryStep && !shortVideoContentStep &&
+      (isDocumentaryResearchStep(step) || /recherche documentaire/i.test(step.title));
+    const catalogueRequest = catalogueResearchStep
+      ? selectDocumentaryCatalog(mission.title + " — " + mission.objective, step.title + " " + step.description)
+      : undefined;
+    if (input.loadAIHubServiceContext && !catalogueResearchStep && !researchPreparationStep && !searchListingStep) {
       serviceContext = await input.loadAIHubServiceContext(
         [mission.objective, step.title, step.description, ...Object.values(step.inputAnswers ?? {})].join(" — ")
       );
@@ -1214,7 +1225,7 @@ export async function executeMissionStepWithAI(
     const projectAnalysisStep = isProjectAnalysisStep(step);
     const narrativeStructureStep = isNarrativeStructureStep(step);
     const finalEvidenceStep = finalDeliveryStep && /vérification finale|livraison|dossier final/i.test(step.title) && (/sources?|références?|scientifiques?|documentaire/i.test(step.description) || step.toolIds.includes("web.search"));
-    const requiresWebSearch = !researchPreparationStep && (searchListingStep || shortVideoContentStep || finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
+    const requiresWebSearch = !researchPreparationStep && (catalogueResearchStep || searchListingStep || shortVideoContentStep || finalEvidenceStep || projectAnalysisStep || researchScopeStep || referenceRequestStep || narrativeStructureStep || (!serviceContext && (
       step.toolIds.includes("web.search") ||
       step.skillIds.some((skillId) =>
         getCoreSkillRegistry().get(skillId)?.tools.includes("web.search")
@@ -1275,6 +1286,11 @@ export async function executeMissionStepWithAI(
         : [];
       const reuseEvidence = new Set(inheritedSources.map(source => source.url)).size >= 2 &&
         requiredOfficialDomains.every(domain => inheritedSources.some(source => sourceMatchesOfficialDomain(source, [domain])));
+      // Catalogue rows are candidates only; never count them as Web evidence or
+      // weaken explicit official-domain restrictions. Parallel, at most one call.
+      const bibliography = catalogueRequest && !requiredOfficialDomains.length && !reuseEvidence
+        ? Promise.resolve().then(() => input.loadDocumentaryReferences!(catalogueRequest)).catch(() => [])
+        : Promise.resolve([]);
       const searchAttempts = reuseEvidence ? [] : await Promise.allSettled(
         queries.map(async ({ query, domains }) => {
           const sources = await input.searchWeb!(query, domains.length ? { includeDomains: domains } : undefined);
@@ -1282,6 +1298,7 @@ export async function executeMissionStepWithAI(
           return domains.length ? sources.filter(source => sourceMatchesOfficialDomain(source, domains)) : sources;
         })
       );
+      documentaryReferences = await bibliography;
       const fetchedSources = reuseEvidence ? inheritedSources : searchAttempts.flatMap((attempt) =>
         attempt.status === "fulfilled" ? attempt.value : []
       );
@@ -1545,6 +1562,7 @@ export async function executeMissionStepWithAI(
   const result: {
     content: string;
     sources?: TavilySearchResult[];
+    documentaryReferences?: DocumentaryReference[];
     provider: string;
     model: string;
     verification?: {
@@ -1557,6 +1575,7 @@ export async function executeMissionStepWithAI(
     };
   } = {
     content: citationMaterialization.content,
+    ...(documentaryReferences.length > 0 ? { documentaryReferences } : {}),
     ...(webSearchResults.length > 0 ? { sources: webSearchResults.map(source => ({ ...source, content: source.content.slice(0, 1500) })) } : {}),
     provider: checkpoint?.provider ?? (searchListingStep && webSearchResults.length > 0 ? "tavily" : activeProvider.id),
     model: checkpoint?.model ?? (searchListingStep && webSearchResults.length > 0 ? "search" : activeProvider.model),
@@ -1939,3 +1958,4 @@ export async function executeMissionStepWithAI(
     result,
   };
 }
+
