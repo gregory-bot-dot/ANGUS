@@ -324,6 +324,7 @@ export async function runMissionAdvance(
             reserved: true,
             searchWeb: research.search,
             enrichWebSources: research.enrich,
+            loadDocumentaryReferences: research.references,
             loadAIHubServiceContext: (message) => buildAIHubServiceContext(message, env),
           }, provider!, fallbackProvider);
         }));
@@ -465,6 +466,7 @@ export async function runMissionAdvance(
           verifyResult: step.id === getFinalVerificationStepId(mission.steps),
           searchWeb: research.search,
             enrichWebSources: research.enrich,
+            loadDocumentaryReferences: research.references,
           loadAIHubServiceContext: (message) => buildAIHubServiceContext(message, env),
         },
         provider,
@@ -598,3 +600,4 @@ export async function runMissionAdvance(
     );
   }
 }
+
