@@ -2231,6 +2231,34 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(verifierPrompt).not.toContain("https://example.org/source-2");
   });
 
+
+  it.each([true, false])("corrige les citations du script 30 s sans nouvelle recherche (correction valide : %s)", async (valid) => {
+    const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
+    mission.title = "Et si Louis XIV n'avait pas existé ?";
+    mission.objective = "Réaliser une vidéo de 30 secondes.";
+    mission.steps[0].title = "Création du contenu";
+    mission.steps[0].description = "Rédiger un script de 30 s avec les faits validés et produire un storyboard de 4 séquences.";
+    mission.steps[1].title = "Recherche documentaire";
+    mission.steps[1].result = { content: "Fait historique [Source 12].", provider: "groq", model: "test" };
+    const mock = createDatabase(mission);
+    const searchWeb = vi.fn().mockResolvedValue([{ title: "Archives historiques", url: "https://example.org/archives", content: "Louis XIV a régné sur la France.", score: 0.99, publishedDate: null }]);
+    const generate = vi.fn()
+      .mockResolvedValueOnce("Script et storyboard : Louis XIV a régné [Source 12].")
+      .mockResolvedValueOnce(valid ? "Script et storyboard : Louis XIV a régné [Source 1]." : "Script : Louis XIV a régné [Source 12].");
+    const result = await executeMissionStepWithAI(mock.database, { ...input, searchWeb, verifyResult:false }, createProvider("groq", "test-model", generate));
+    expect(searchWeb).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls[0][0].message).toContain("PRODUCTION VIDÉO COURTE — LIVRABLE COMPACT");
+    expect(generate.mock.calls[0][0].message).not.toContain("[Source 12]");
+    const correction = generate.mock.calls[1][0].message;
+    expect(correction).toContain("CORRECTION AUTOMATIQUE DES RÉFÉRENCES DU SCRIPT");
+    expect(correction).toContain("30 s");
+    expect(correction).toContain("4 séquences");
+    expect(correction).toContain("[Source 1] Archives historiques");
+    if (valid) expect(result).toMatchObject({status:"completed",result:{content:expect.stringContaining("[Source 1] https://example.org/archives")}});
+    else expect(result).toMatchObject({status:"failed",error:expect.stringContaining("référence de source inconnue")});
+  });
+
   it("corrige automatiquement les références inconnues avant la vérification finale", async () => {
     const mission = createMission({
       toolIds: ["web.search"],
