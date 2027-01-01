@@ -27,6 +27,7 @@ export class AIHubProvider implements AIProvider {
   constructor(
     private readonly env: AIHubProviderEnvironment,
     private readonly userId: string,
+    private readonly freeOnly = false,
   ) {
     if (
       !env.AI_HUB_API_URL?.trim() ||
@@ -67,7 +68,7 @@ export class AIHubProvider implements AIProvider {
       new TextEncoder().encode(this.userId + "\n" + timestamp + "\n" + body),
     ));
 
-    const response = await fetch(baseUrl + "/api/v1/apps/angus/ai/complete", {
+    const response = await fetch(baseUrl + (this.freeOnly ? "/api/v1/apps/angus/ai/complete-free" : "/api/v1/apps/angus/ai/complete"), {
       method: "POST",
       headers: {
         Authorization: "Bearer " + serviceToken,
@@ -130,6 +131,7 @@ export class AIHubProvider implements AIProvider {
       provider?: unknown;
       model?: unknown;
       error?: string;
+      billingPolicy?: string;
     };
     if (
       result.status !== "success" ||
@@ -142,6 +144,7 @@ export class AIHubProvider implements AIProvider {
           : "AI HUB a retourné une réponse invalide.",
       );
     }
+    if(this.freeOnly&&(result.billingPolicy!=="free-only"||result.provider!=="openrouter"||result.model!=="openrouter/free"))throw Error("Politique tarifaire Business Hub non confirmée.");
     if (result.provider === "groq" || result.provider === "openrouter" || result.provider === "gemini" || result.provider === "cloudflare") {
       this.activeProviderId = result.provider;
     }
