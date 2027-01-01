@@ -13,6 +13,7 @@ describe("Business Hub read-only",()=>{
   const drafts=parseDrafts(JSON.stringify([product(0,72),product(1,90),product(2,95),idea,{...idea,title:"Other idea"},product(2,93)]),sources);
   expect(drafts).toHaveLength(3);expect(drafts.slice(0,2).map(d=>d.title)).toEqual(["Produit 2","Produit 1"]);
   expect(drafts.every(x=>x.price_cents===null&&x.notes.includes("non vérifié"))).toBe(true);
+  expect(drafts[0].notes).toContain("19/20");expect(drafts[0].notes).toContain("Périodes favorables à vérifier : Non documenté");
  });
  it("rejects invented evidence, absent terms or competition, and upfront resale",()=>{
   const good=product(0);const fake={...good,proof:[{...good.proof[0],excerpt:"This text was invented and is not in the source"},...good.proof.slice(1)]};
@@ -28,5 +29,6 @@ describe("Business Hub read-only",()=>{
   expect(new Set(days.map(d=>dailyQueries(d)[0])).size).toBe(4);
   expect(days.every(d=>dailyQueries(d).length===2)).toBe(true);
  });
+ it("includes bounded seasonal and pack hypotheses without reconfirming them",()=>{const r=parseDrafts(JSON.stringify([{...product(0),seasonality:"Hypothèse : hiver",bundles:"Hypothèse : lot de jeux",keywords:"jeu chien",availability:"Non documenté"}]),sources);expect(r[0].notes).toContain("Périodes favorables à vérifier : Hypothèse : hiver");expect(r[0].notes).toContain("Packs complémentaires à étudier : Hypothèse : lot de jeux");});
  it("returns no filler",()=>{expect(parseDrafts("[]",[])).toEqual([]);expect(localDay(new Date("2027-01-01T23:30:00Z"))).toBe("2027-01-02")});
 });
