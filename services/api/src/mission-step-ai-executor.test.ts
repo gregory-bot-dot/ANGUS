@@ -2326,6 +2326,43 @@ describe("ANGUS — Mission step AI executor", () => {
     expect(mock.getMission().steps[0].status).toBe("completed");
   });
 
+
+  it("reconstruit les URL, titres et dates du tableau final avant chaque verdict sans inventer de métadonnées", async () => {
+    const mission = createMission({ toolIds:["web.search"], dependsOn:["step-dependency"], dependencyStatus:"completed" });
+    mission.title = "Vidéo sur la migration des oiseaux";
+    mission.objective = "Compiler un dossier final de 30 secondes.";
+    mission.steps[0].title = "Vérification finale et livraison";
+    mission.steps[0].description = "Contrôler le script et le storyboard, les sources et la durée totale de 30 s.";
+    const mock = createDatabase(mission);
+    const url = "https://example.org/study";
+    const source = {title:"Migration study | Journal",url,content:"A single study reported partial compensation. Author: Example Author.",score:0.99,publishedDate:null};
+    const draft = [
+      "Des études montrent une compensation. [Source 1]",
+      "| Source | Titre | Organisme/auteur | Date de publication | URL exacte |",
+      "| --- | --- | --- | --- | --- |",
+      "| [Source 1] | Migration study | Example Author | 2024 | https://invented.example/path |",
+    ].join("\n");
+    const corrected = draft.replace("Des études montrent une compensation.", "Une étude rapporte une compensation partielle.");
+    const generate = vi.fn().mockResolvedValueOnce(draft)
+      .mockResolvedValueOnce(JSON.stringify({verdict:"fail",feedback:"Une seule étude et compensation partielle."}))
+      .mockResolvedValueOnce(corrected)
+      .mockResolvedValueOnce(JSON.stringify({verdict:"pass",feedback:"Faits et références conformes."}));
+    const searchWeb = vi.fn().mockResolvedValue([source]);
+    const result = await executeMissionStepWithAI(mock.database,{...input, searchWeb, verifyResult:true}, createProvider("groq","final-model",generate));
+    const expectedRow = "| [Source 1] " + url + " | Migration study \\| Journal | Example Author | non précisée | [Source 1] " + url + " |";
+    for (const index of [1,3]) {
+      const prompt = generate.mock.calls[index][0].message;
+      expect(prompt).toContain(expectedRow);
+      expect(prompt).not.toContain("https://invented.example");
+      expect(prompt).not.toContain("| 2024 |");
+    }
+    expect(generate.mock.calls[2][0].message).toContain('"publishedDate":null');
+    expect(generate.mock.calls[2][0].message).toContain("30 s");
+    expect(generate.mock.calls[2][0].message).toContain("Une seule étude et compensation partielle.");
+    expect(generate).toHaveBeenCalledTimes(4);
+    expect(result).toMatchObject({status:"completed",result:{content:expect.stringContaining(expectedRow),verification:{status:"passed"}}});
+  });
+
   it("réutilise les sources conservées sans relancer Tavily lors de la livraison finale", async () => {
     const mission = createMission({ toolIds: ["web.search"], dependsOn: ["step-dependency"], dependencyStatus: "completed" });
     mission.title = "Dossier documentaire sur les océans";

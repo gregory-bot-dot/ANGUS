@@ -658,10 +658,50 @@ function isUnsuitableFinalSource(source: TavilySearchResult): boolean {
   return sourceMatchesOfficialDomain(source, ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "reddit.com", "x.com", "twitter.com", "futura-sciences.com"]);
 }
 
+// The model must cite sources, but the server owns their bibliographic metadata.
+// In final Markdown source tables, restore exact URLs even when the model put a
+// reference in another column and the raw URL was removed by citation sanitization.
+function normalizeFinalSourceTables(content: string, sources: TavilySearchResult[]): string {
+  const lines = content.split("\n");
+  const cells = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return [];
+    return trimmed.slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim());
+  };
+  const safeCell = (value: string) => value.replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|");
+  for (let i = 0; i + 2 < lines.length; i++) {
+    const headers = cells(lines[i]).map(cell => cell.toLowerCase().replace(/[*_]/g, ""));
+    const titleCol = headers.findIndex(cell => /\btitre\b/.test(cell));
+    const urlCol = headers.findIndex(cell => /\b(?:url|lien)\b/.test(cell));
+    const sourceCol = headers.findIndex(cell => /^(?:n[°o]\s*(?:de\s*)?)?(?:source|référence)(?:\s+n[°o])?$/.test(cell));
+    const dateCol = headers.findIndex(cell => /\bdate\b/.test(cell) && !/mise à jour|consultation|accès/.test(cell));
+    const divider = cells(lines[i + 1]);
+    if (titleCol < 0 || urlCol < 0 || titleCol === urlCol || divider.length !== headers.length ||
+        !divider.every(cell => /^:?-{3,}:?$/.test(cell))) continue;
+    for (let j = i + 2; j < lines.length; j++) {
+      const row = cells(lines[j]);
+      if (row.length !== headers.length) break;
+      const indexes = new Set([...row.join(" ").matchAll(/\[Source\s+(\d+)\]/gi)].map(match => Number(match[1])));
+      const plain = sourceCol < 0 ? null : row[sourceCol].match(/^(?:Source\s*)?(\d+)$/i);
+      if (plain) indexes.add(Number(plain[1]));
+      if (indexes.size !== 1) continue; // Never guess a row's identity.
+      const number = [...indexes][0];
+      const source = sources[number - 1];
+      if (!source) continue;
+      row[titleCol] = safeCell(source.title);
+      row[urlCol] = "[Source " + number + "] " + source.url;
+      if (dateCol >= 0) row[dateCol] = safeCell(source.publishedDate ?? "non précisée");
+      lines[j] = "| " + row.join(" | ") + " |";
+    }
+  }
+  return lines.join("\n");
+}
+
 function materializeSearchCitations(
   content: string,
   sources: TavilySearchResult[],
-  allowUncitedScope = false
+  allowUncitedScope = false,
+  normalizeFinalBibliography = false
 ): { content: string; error: string | null } {
   if (sources.length === 0) return { content, error: null };
 
@@ -672,7 +712,7 @@ function materializeSearchCitations(
   const sanitizedContent = content
     .replace(/\[([^\]]*)\]\(https?:\/\/[^)]+\)/gi, (_match, label: string) =>
       /^Source\s+\d+$/i.test(label.trim()) ? `[${label.trim()}]` : label)
-    .replace(/https?:\/\/[^\s<>()\]}]+/gi, "");
+    .replace(/https?:\/\/[^\s<>()\]}|]+/gi, "");
 
   const materialized = sanitizedContent.replace(
     /\[Source\s+(\d+)\]/gi,
@@ -703,9 +743,10 @@ function materializeSearchCitations(
         };
   }
 
+  const normalized = normalizeFinalBibliography ? normalizeFinalSourceTables(materialized, sources) : materialized;
   return {
-    content: materialized,
-    error: validateSearchCitations(materialized, sources),
+    content: normalized,
+    error: validateSearchCitations(normalized, sources),
   };
 }
 
@@ -917,14 +958,15 @@ function buildExecutionMessage(
     ...(finalDeliveryStep
       ? [
           "RÉVISION FINALE AUTONOME :",
-          ...(step.error?.startsWith("Vérification refusée :") ? ["MOTIF DU REFUS PRÉCÉDENT À CORRIGER : " + step.error.slice(0, 700)] : []),
+          ...(step.error?.startsWith("Vérification refusée :") ? ["MOTIF DU REFUS PRÉCÉDENT À CORRIGER : " + step.error.slice(0, 3000)] : []),
           "- Réserve les affirmations factuelles aux preuves institutionnelles, universitaires ou publications scientifiques pertinentes. Une vidéo, une discussion sociale ou une source seulement liée au sujet ne constitue pas une preuve.",
           "- Reprends les résultats de toutes les étapes préalables terminées, notamment la recherche documentaire et la création du contenu. Ne demande aucune information à l'utilisateur.",
           "- Corrige le script et le storyboard existants au lieu de recommencer la mission. Vérifie la durée, la cohérence et la distinction faits/hypothèses.",
           "- Corrige toute affirmation factuellement fausse ou trop catégorique. Si une affirmation n'est pas étayée par les sources disponibles, retire-la ou indique clairement son incertitude.",
           "- Les références [Source N] doivent impérativement être renumérotées selon la liste SOURCES ISSUES DE LA RECHERCHE WEB affichée dans CETTE étape. N'importe jamais les numéros [Source N] des étapes précédentes.",
           "- Cite uniquement les références de la liste actuelle et n'invente aucune URL, aucun titre ni aucune référence. Chaque fait doit être relié à une source directement pertinente.",
-          "- Compile le script corrigé, le storyboard correspondant et un tableau des sources (titre, organisme/auteur, URL exacte et affirmation justifiée).",
+          "- Compile le script corrigé, le storyboard correspondant et un tableau Markdown des sources : Source | Titre exact | Organisme/auteur | Date de publication | URL exacte | Affirmation justifiée. Une seule source par ligne. Mets [Source N] dans la colonne URL exacte (pas d’URL brute). Échappe les barres verticales des titres avec une barre oblique inverse. Le serveur inscrit le titre, la date et l’URL depuis les métadonnées.",
+          "- Indique « non précisée » si la date de publication fournie est absente ; n’infère jamais une année. Reprends l’auteur et l’organisme uniquement s’ils sont explicitement identifiables dans le titre ou l’extrait, sinon « non précisé ». Place également [Source N] immédiatement après chaque affirmation factuelle dans le script, indépendamment du tableau. Respecte les nuances, le nombre d’études et les techniques réellement décrites par l’extrait ; ne complète pas un extrait tronqué.",
           "- Si aucune source disponible ne permet de vérifier une affirmation, ne la présente pas comme un fait établi et signale la limite.",
         ]
       : []),
@@ -1494,7 +1536,7 @@ export async function executeMissionStepWithAI(
   let citationMaterialization = checkpoint
     ? { content: checkpoint.content, error: validateSearchCitations(checkpoint.content, webSearchResults) }
     : materializeSearchCitations(content.trim(), webSearchResults,
-      researchScopeStep || (isEditorialDecisionStep(step) && !shortVideoContentStep));
+      researchScopeStep || (isEditorialDecisionStep(step) && !shortVideoContentStep), finalDeliveryStep);
   // Only retry citation formatting for safe documentary and short-video work. The original
   // Tavily evidence is reused; no extra search or fabricated reference.
   const documentaryCitationRepair = !researchPreparationStep && !researchScopeStep &&
@@ -1554,7 +1596,8 @@ export async function executeMissionStepWithAI(
         citationMaterialization = materializeSearchCitations(
           content.trim(),
           webSearchResults,
-          false
+          false,
+          finalDeliveryStep
         );
       }
     } catch {
@@ -1722,7 +1765,7 @@ export async function executeMissionStepWithAI(
         "RÔLE : VÉRIFICATEUR INDÉPENDANT ANGUS",
         "Contrôle le dossier complet, sans le réécrire. Vérifie la conformité à la mission, les livrables demandés, la cohérence du script et du storyboard, le ton, les durées des segments et leur somme. Repère les erreurs, oublis et contradictions.",
         "Vérifie chaque fait et chiffre contre les seuls extraits fournis. Exige [Source n] immédiatement après le fait, la référence et l'URL exactes, le domaine officiel si demandé et une pertinence directe. Distingue faits établis et hypothèses. Refuse les preuves manquantes, les sources inventées et les affirmations non étayées. N’exige pas de citation pour les seuls choix créatifs de narration, rythme, style ou montage.",
-        "Le tableau des sources doit reprendre les titres, organismes/auteurs et URL exactes. Distingue date de publication et de mise à jour ; indique « non précisée » si absente. Ne valide aucun droit ou licence non démontré ni aucune donnée horaire non visible dans une source pertinente.",
+        "Le tableau des sources doit reprendre les titres, organismes/auteurs et URL exactes. Une barre verticale échappée dans un titre Markdown représente la barre verticale du titre original. Distingue date de publication et de mise à jour ; indique « non précisée » si absente. Ne valide aucun droit ou licence non démontré ni aucune donnée horaire non visible dans une source pertinente.",
         ...(/\bLune\b/i.test(mission.objective + " " + mission.title)
           ? ["Pour le scénario de disparition de la Lune : les marées solaires subsistent ; pas d'instabilité immédiate certaine de l'axe ni de saisons extrêmes certaines ; aucun chiffre d'éclairement nocturne non directement sourcé."] : []),
         "Réponds uniquement en JSON valide, sans bloc Markdown, avec exactement : {\"verdict\":\"pass\" ou \"fail\",\"feedback\":\"motif concis\"}.",
@@ -1892,7 +1935,7 @@ export async function executeMissionStepWithAI(
     // Une seule réparation éditoriale bornée, puis un nouveau verdict indépendant.
     // Les étapes déjà terminées et toute action nécessitant une approbation restent inchangées.
     if (parsed.verdict === "fail" && finalDeliveryStep && !requiresApproval && webSearchResults.length > 0 && executionRequest) {
-      const firstFeedback = String(parsed.feedback).slice(0, 1200);
+      const firstFeedback = String(parsed.feedback).slice(0, 3000);
       let repairedDraftReady = false;
       try {
         const repaired = await activeProvider.generate({
@@ -1902,15 +1945,17 @@ export async function executeMissionStepWithAI(
             "Supprime toute affirmation factuelle qui ne peut être démontrée ; conserve la durée, le script, le storyboard et la distinction faits/hypothèses.",
             "Ajoute [Source N] immédiatement après CHAQUE phrase factuelle. Les annotations ne sont pas prononcées dans la voix off.",
             "Utilise uniquement les sources et extraits ci-dessous, sans inventer ni compléter une référence. Réponds avec le dossier complet corrigé.",
+            "Utilise un tableau Markdown : Source | Titre exact | Organisme/auteur | Date de publication | URL exacte | Affirmation justifiée. Une référence par ligne ; mets [Source N] dans URL exacte, pas d’URL brute. Copie les titres complets (échappe les barres verticales) et l’auteur s’il figure dans les extraits. Date non précisée lorsque publishedDate est null ; n’invente ni année, ni auteur, ni méthode, ni résultat.",
             "Objectif : " + mission.objective.slice(0, 1500),
+            "Consigne : " + step.description.slice(0, 1500),
             "Motif du refus : " + firstFeedback,
             "Dossier à corriger : " + result.content,
-            "Sources disponibles : " + JSON.stringify(webSearchResults.map((source, i) => ({ reference: "[Source " + (i + 1) + "]", title: source.title, url: source.url, excerpt: source.content.slice(0, 1000) }))),
+            "Sources disponibles : " + JSON.stringify(webSearchResults.map((source, i) => ({ reference: "[Source " + (i + 1) + "]", title: source.title, url: source.url, publishedDate: source.publishedDate ?? null, excerpt: source.content.slice(0, 1000) }))),
           ].join("\n"),
           mode: "conversation",
           skills: [],
         });
-        const revised = materializeSearchCitations(repaired.trim(), webSearchResults, false);
+        const revised = materializeSearchCitations(repaired.trim(), webSearchResults, false, true);
         if (!revised.error && revised.content.trim()) {
           result.content = revised.content;
           result.provider = activeProvider.id;
