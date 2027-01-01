@@ -94,7 +94,7 @@ import type {
   ConversationDatabase,
 } from "./conversation-store.js";
 import { handleMissionJobRequest, processMissionJob, type MissionJobMessage } from "./mission-job-route.js";
-import { handleBusinessHubDaily } from "./business-hub-route.js";
+import { handleBusinessHubDaily, handleBusinessHubAssist } from "./business-hub-route.js";
 const API_PREFIX = "/api/v1";
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
@@ -119,6 +119,7 @@ interface ApiEnvironment {
   BUSINESS_HUB_TOKEN?: string;
   BUSINESS_HUB_OWNER_UID?: string;
   BUSINESS_HUB_FREE_ONLY_CONFIRMED?: string;
+  BUSINESS_HUB_TAVILY_FREE_CONFIRMED?: string;
   GITHUB_APP_ID?: string;
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
@@ -160,6 +161,7 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname;
     if (pathname === `${API_PREFIX}/apps/business-hub/daily`) return handleBusinessHubDaily(request, env);
+    if (pathname === `${API_PREFIX}/apps/business-hub/assist`) return handleBusinessHubAssist(request, env);
     const isMemoryPath =
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);

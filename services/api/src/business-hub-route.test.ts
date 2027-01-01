@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {parseDrafts,validServiceToken,localDay,dailyQueries,handleBusinessHubDaily} from "./business-hub-route.js";
+import {parseDrafts,validServiceToken,localDay,dailyQueries,handleBusinessHubDaily,handleBusinessHubAssist,BUSINESS_HUB_ASSIST_DAILY_LIMIT} from "./business-hub-route.js";
 describe("Business Hub read-only",()=>{
  it("refuses an unset or incorrect service secret",async()=>{const secret="a".repeat(32);expect(await validServiceToken("Bearer "+secret,secret)).toBe(true);expect(await validServiceToken("Bearer "+secret,undefined)).toBe(false);expect(await validServiceToken("Bearer "+"b".repeat(32),secret)).toBe(false)});
  it("keeps the integration closed by default",async()=>{const r=await handleBusinessHubDaily(new Request("https://example.test/api/v1/apps/business-hub/daily",{method:"POST"}),{DB:null as never});expect(r.status).toBe(503)});
@@ -30,5 +30,6 @@ describe("Business Hub read-only",()=>{
   expect(days.every(d=>dailyQueries(d).length===2)).toBe(true);
  });
  it("includes bounded seasonal and pack hypotheses without reconfirming them",()=>{const r=parseDrafts(JSON.stringify([{...product(0),seasonality:"Hypothèse : hiver",bundles:"Hypothèse : lot de jeux",keywords:"jeu chien",availability:"Non documenté"}]),sources);expect(r[0].notes).toContain("Périodes favorables à vérifier : Hypothèse : hiver");expect(r[0].notes).toContain("Packs complémentaires à étudier : Hypothèse : lot de jeux");});
+ it("interactive route is opt-in and limited",async()=>{expect(BUSINESS_HUB_ASSIST_DAILY_LIMIT).toBe(3);const r=await handleBusinessHubAssist(new Request("https://example.test/api/v1/apps/business-hub/assist",{method:"POST"}),{DB:null as never});expect(r.status).toBe(503)});
  it("returns no filler",()=>{expect(parseDrafts("[]",[])).toEqual([]);expect(localDay(new Date("2027-01-01T23:30:00Z"))).toBe("2027-01-02")});
 });
