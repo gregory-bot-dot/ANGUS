@@ -95,6 +95,7 @@ import type {
 } from "./conversation-store.js";
 import { handleMissionJobRequest, processMissionJob, type MissionJobMessage } from "./mission-job-route.js";
 import { handleBusinessHubDaily, handleBusinessHubAssist } from "./business-hub-route.js";
+import { handleStudioText } from "./studio-text-route.js";
 const API_PREFIX = "/api/v1";
 interface ApiEnvironment {
   ANGUS_FIREBASE_PROJECT_ID: string;
@@ -162,6 +163,7 @@ export default {
     const pathname = url.pathname;
     if (pathname === `${API_PREFIX}/apps/business-hub/daily`) return handleBusinessHubDaily(request, env);
     if (pathname === `${API_PREFIX}/apps/business-hub/assist`) return handleBusinessHubAssist(request, env);
+    const isStudioTextPath = pathname === `${API_PREFIX}/apps/studio/text`;
     const isMemoryPath =
       pathname === `${API_PREFIX}/memory` ||
       /^\/api\/v1\/memory\/[^/]+$/.test(pathname);
@@ -198,6 +200,7 @@ export default {
       request.method === "OPTIONS" &&
       (
         pathname === `${API_PREFIX}/requests` ||
+        isStudioTextPath ||
         isMemoryPath ||
         isProjectPath ||
         isProviderConnectionPath ||
@@ -244,6 +247,26 @@ export default {
         }),
         origin
       );
+    }
+    if (isStudioTextPath) {
+      return withCors(await handleStudioText(request, {
+        async authorize(req) {
+          const identity = await authenticateRequest(req, env);
+          if (!identity) return null;
+          const context = await buildAuthenticatedContext(identity, env.DB);
+          return { userId: identity.userId, canRead: context.permissions.includes("read") };
+        },
+        async complete(userId, message) {
+          // Reuse the already confirmed zero-price route; never invoke the general
+          // chat router, local providers, tools, memory or any paid fallback.
+          const provider = new AIHubProvider(env, userId, true);
+          const text = await provider.generate({
+            mode: "conversation", message, history: [], skills: [], tools: [],
+            webSearchContext: "", images: []
+          });
+          return { text, provider: provider.id, model: provider.model, billingPolicy: "free-only" };
+        }
+      }), origin);
     }
     if (
       request.method === "GET" &&
@@ -776,3 +799,4 @@ export default {
     }
   },
 };
+
