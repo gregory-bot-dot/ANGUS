@@ -257,9 +257,9 @@ export default {
           return { userId: identity.userId, canRead: context.permissions.includes("read") };
         },
         async complete(userId, message) {
-          // Reuse the already confirmed zero-price route; never invoke the general
+          // Use the dedicated Studio zero-price route; never invoke the general
           // chat router, local providers, tools, memory or any paid fallback.
-          const provider = new AIHubProvider(env, userId, true);
+          const provider = new AIHubProvider(env, userId, "studio");
           const text = await provider.generate({
             mode: "conversation", message, history: [], skills: [], tools: [],
             webSearchContext: "", images: []

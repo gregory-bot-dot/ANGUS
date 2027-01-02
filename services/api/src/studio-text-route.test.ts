@@ -20,3 +20,14 @@ test("studio text calls the verified user's free completion once; rejects unconf
  const quota=await handleStudioText(req(input),{authorize,complete:async()=>{throw Object.assign(Error("limit"),{status:429});}});
  expect(quota.status).toBe(429);
 });
+
+test("studio accepts confirmed Cloudflare and returns sanitized free routing diagnostics",async()=>{
+ const authorize=async()=>({userId:"u",canRead:true});
+ const ok=await handleStudioText(req(input),{authorize,complete:async()=>({text:"ok",provider:"cloudflare",model:"@cf/meta/llama-3.3-70b-instruct-fp8-fast",billingPolicy:"free-only"})});
+ expect(ok.status).toBe(200);expect((await ok.json()).metadata.provider).toBe("cloudflare");
+ const detail="Studio 0 € : OpenRouter HTTP_429 ; Cloudflare ACCES_ANGUS_NON_AUTORISE. Aucun secours facturable.";
+ const fail=await handleStudioText(req(input),{authorize,complete:async()=>{throw Object.assign(Error("limit"),{status:429,detail})}});
+ expect((await fail.json()).message).toBe(detail);
+ const invalid=await handleStudioText(req(input),{authorize,complete:async()=>({text:"ok",provider:"cloudflare",model:"paid-model",billingPolicy:"free-only"})});
+ expect(invalid.status).toBe(502);
+});

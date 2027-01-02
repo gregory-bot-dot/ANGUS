@@ -27,7 +27,7 @@ export class AIHubProvider implements AIProvider {
   constructor(
     private readonly env: AIHubProviderEnvironment,
     private readonly userId: string,
-    private readonly freeOnly = false,
+    private readonly freeOnly: boolean | "studio" = false,
   ) {
     if (
       !env.AI_HUB_API_URL?.trim() ||
@@ -68,7 +68,7 @@ export class AIHubProvider implements AIProvider {
       new TextEncoder().encode(this.userId + "\n" + timestamp + "\n" + body),
     ));
 
-    const response = await fetch(baseUrl + (this.freeOnly ? "/api/v1/apps/angus/ai/complete-free" : "/api/v1/apps/angus/ai/complete"), {
+    const response = await fetch(baseUrl + (this.freeOnly === "studio" ? "/api/v1/apps/angus/ai/complete-studio-free" : this.freeOnly ? "/api/v1/apps/angus/ai/complete-free" : "/api/v1/apps/angus/ai/complete"), {
       method: "POST",
       headers: {
         Authorization: "Bearer " + serviceToken,
@@ -144,7 +144,8 @@ export class AIHubProvider implements AIProvider {
           : "AI HUB a retourné une réponse invalide.",
       );
     }
-    if(this.freeOnly&&(result.billingPolicy!=="free-only"||result.provider!=="openrouter"||result.model!=="openrouter/free"))throw Error("Politique tarifaire Business Hub non confirmée.");
+    if(this.freeOnly===true&&(result.billingPolicy!=="free-only"||result.provider!=="openrouter"||result.model!=="openrouter/free"))throw Error("Politique tarifaire Business Hub non confirmée.");
+    if(this.freeOnly==="studio"&&(result.billingPolicy!=="free-only"||!((result.provider==="openrouter"&&result.model==="openrouter/free")||(result.provider==="cloudflare"&&result.model==="@cf/meta/llama-3.3-70b-instruct-fp8-fast"))))throw Error("Politique tarifaire Studio non confirmée.");
     if (result.provider === "groq" || result.provider === "openrouter" || result.provider === "gemini" || result.provider === "cloudflare") {
       this.activeProviderId = result.provider;
     }
@@ -154,3 +155,4 @@ export class AIHubProvider implements AIProvider {
     return result.content.trim();
   }
 }
+

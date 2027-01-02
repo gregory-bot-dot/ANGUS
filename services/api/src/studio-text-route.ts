@@ -33,7 +33,7 @@ export async function handleStudioText(request: Request, deps: StudioTextDepende
   if (message.length > 6000) return error("INVALID_REQUEST", "Demande de création trop longue (6000 caractères maximum).", 400);
   try {
     const result = await deps.complete(auth.userId, message);
-    if (result.billingPolicy !== "free-only" || result.provider !== "openrouter" || result.model !== "openrouter/free" ||
+    if (result.billingPolicy !== "free-only" || !((result.provider === "openrouter" && result.model === "openrouter/free") || (result.provider === "cloudflare" && result.model === "@cf/meta/llama-3.3-70b-instruct-fp8-fast")) ||
         typeof result.text !== "string" || !result.text.trim()) {
       return error("FREE_POLICY_NOT_CONFIRMED", "Réponse gratuite non confirmée. Aucun autre fournisseur lancé.", 502);
     }
@@ -42,7 +42,9 @@ export async function handleStudioText(request: Request, deps: StudioTextDepende
     }});
   } catch (e) {
     const status = (e as { status?: number } | null)?.status;
+    const detail = (e as { detail?: string } | null)?.detail;
+    if (typeof detail === "string" && /^Studio 0 € : OpenRouter [A-Z0-9_]{1,60} ; Cloudflare [A-Z0-9_]{1,60}\. Aucun secours facturable\.$/.test(detail)) return error(status === 429 ? "FREE_QUOTA" : "FREE_UNAVAILABLE", detail, status === 429 ? 429 : 503);
     if (status === 429) return error("FREE_QUOTA", "Quota du fournisseur gratuit atteint. Réessaie plus tard.", 429);
-    return error("FREE_UNAVAILABLE", "OpenRouter gratuit indisponible ou non autorisé dans AI Hub. Aucun secours facturable. Vérifie la connexion gratuite ANGUS → AI Hub.", 503);
+    return error("FREE_UNAVAILABLE", "Connexion AI Hub ou route Studio gratuite indisponible. Aucun secours facturable.", 503);
   }
 }
